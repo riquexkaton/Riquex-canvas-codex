@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AppWindow,
@@ -14,7 +14,7 @@ import type { PrototypeMeta } from "@riquex/shared";
 import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
-import { M3_SPRING_FAST } from "../lib/motion";
+import { useReducedMotion } from "motion/react";
 import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
@@ -51,6 +51,7 @@ function ToggleSwitch({
   onChange: () => void;
   ariaLabel: string;
 }) {
+  const reduced = useReducedMotion();
   return (
     <button
       type="button"
@@ -62,16 +63,21 @@ function ToggleSwitch({
         checked ? "justify-end bg-[var(--cs-primary)]" : "justify-start bg-[var(--cs-surface-highest)]"
       }`}
     >
-      <motion.span
-        layout
-        transition={M3_SPRING_FAST}
-        className={`h-5 w-5 rounded-full ${checked ? "bg-[var(--cs-on-primary)]" : "bg-[var(--cs-ink-2)]"}`}
-      />
+      <motion.span layout transition={{ duration: reduced ? 0 : 0.38, ease: [0.42, 0, 0.18, 1] }} className="h-5 w-5">
+        <span key={String(checked)} className="rq-pill rq-pill-x"
+          style={{ background: checked ? "var(--cs-on-primary)" : "var(--cs-ink-2)" }} />
+      </motion.span>
     </button>
   );
 }
 
 export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
+  const [dev, setDev] = useState({...window.rqDev});
+  useEffect(() => {
+    const refresh = () => setDev({...window.rqDev});
+    window.addEventListener("rq:dev", refresh);
+    return () => window.removeEventListener("rq:dev", refresh);
+  }, []);
   const [query, setQuery] = useState("");
 
   const {
@@ -80,6 +86,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     autoRun,
     accentHue,
     accentIntensity,
+    jelly, setJelly,
     showPins,
     prototypes,
     activeConversationId,
@@ -101,6 +108,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
       autoRun: s.autoRun,
       accentHue: s.accentHue,
       accentIntensity: s.accentIntensity,
+      jelly: s.jelly, setJelly: s.setJelly,
       showPins: s.showPins,
       prototypes: s.prototypes,
       activeConversationId: s.activeConversationId,
@@ -208,7 +216,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       key={cat.id}
                       type="button"
                       onClick={() => setSettingsCategory(cat.id)}
-                      className={`os-squircle flex shrink-0 items-center gap-3 px-3.5 py-3 text-left transition-colors ${cornerClass} ${
+                      aria-pressed={active}
+                      className={`rq-category os-squircle flex shrink-0 items-center gap-3 px-3.5 py-3 text-left transition-colors ${cornerClass} ${
                         active
                           ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                           : "bg-[var(--cs-surface)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]"
@@ -379,6 +388,31 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                         />
                       </div>
 
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
+
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-medium">Modo desarrollador</div>
+                          <div className="text-[11px] break-words text-[var(--cs-ink-2)]">{dev.status}</div>
+                        </div>
+                        <ToggleSwitch checked={dev.enabled} onChange={dev.toggle} ariaLabel="Modo desarrollador" />
+                      </div>
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
+                      <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--cs-ink)]">
+                        <span className="flex justify-between">Gelatina al mover frames
+                          <span className="text-[var(--cs-primary)]">{jelly ? jelly + "%" : "Desactivada"}</span>
+                        </span>
+                        <span className="rq-jelly-slider">
+                          <span aria-hidden="true" className="rq-jelly-track">
+                            <span style={{ flexGrow: jelly }} />
+                            <span className="rq-jelly-handle" />
+                            <span style={{ flexGrow: 100 - jelly }} />
+                          </span>
+                          <input type="range" min="0" max="100" step="5" value={jelly}
+                            aria-label="Intensidad de gelatina" aria-valuetext={jelly ? jelly + "%" : "Desactivada"}
+                            onChange={e => setJelly(e.currentTarget.valueAsNumber)} />
+                        </span>
+                      </label>
                       <div className="h-px bg-[var(--cs-outline)]/40" />
 
                       <div className="flex items-center justify-between gap-3">

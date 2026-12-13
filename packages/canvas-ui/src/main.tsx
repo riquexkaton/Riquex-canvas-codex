@@ -46,11 +46,17 @@ class CanvasErrorBoundary extends Component<
   }
 }
 
-window.addEventListener("error", (evt) => {
+const onError = (evt: ErrorEvent) => {
   console.error("[Riquex Canvas] Global error:", evt.error || evt.message);
-});
-
-createRoot(document.getElementById("root")!).render(
+};
+window.rqMount?.();
+window.addEventListener("error", onError);
+const root = createRoot(document.getElementById("root")!);
+window.rqMount = () => {
+  window.removeEventListener("error", onError);
+  root.unmount();
+};
+root.render(
   <StrictMode>
     <CanvasErrorBoundary>
       <MotionConfig reducedMotion="user" transition={M3_SPRING_SPATIAL}>

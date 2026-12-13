@@ -321,6 +321,7 @@ export class CanvasStore {
     if (typeof patch.autoRun === "boolean") {
       merged.autoRun = patch.autoRun;
     }
+    if (typeof patch.jelly === "number") merged.jelly = patch.jelly;
     if (typeof patch.showPins === "boolean") {
       merged.showPins = patch.showPins;
     }

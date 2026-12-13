@@ -113,3 +113,13 @@ test('Una miniatura no cuenta como panel y tampoco invalida el panel activo',asy
  await t.request('api/changes','GET',{displayMode:'inline'})
  assert.equal((await t.context()).panelRecentlyActive,false)
 })
+
+test('Gelatina configurable por conversación',async()=>{
+ const t=await workspace('jelly')
+ assert.equal((await t.state()).settings.jelly,20)
+ for(const jelly of [0,85,100]){
+   await t.request('api/settings','PATCH',{jelly})
+   assert.equal((await t.state()).settings.jelly,jelly)
+ }
+ await assert.rejects(t.request('api/settings','PATCH',{jelly:101}))
+})

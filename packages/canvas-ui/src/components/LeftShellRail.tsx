@@ -1,3 +1,4 @@
+import { MorphPill } from "./MorphPill";
 import { motion } from "motion/react";
 import { useReactFlow } from "@xyflow/react";
 import {
@@ -14,7 +15,7 @@ import {
 import { useShallow } from "zustand/react/shallow";
 import type { CanvasMode } from "@riquex/shared";
 import { useCanvasStore, type TopDrawerTab } from "../store/canvasStore";
-import { M3_SPRING_FAST, M3_SPRING_SPATIAL } from "../lib/motion";
+import { M3_SPRING_FAST } from "../lib/motion";
 import { Tooltip } from "./Tooltip";
 
 const TOOLS: Array<{
@@ -135,18 +136,14 @@ export function LeftShellRail() {
                   whileTap={{ scale: 0.88 }}
                   type="button"
                   onClick={() => setMode(toolMode)}
-                  className={`relative flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                  className={`relative isolate flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                     active
                       ? "text-[var(--cs-on-primary)]"
                       : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                   }`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="cs-rail-active-tool"
-                      transition={M3_SPRING_SPATIAL}
-                      className="absolute inset-0 rounded-full bg-[var(--cs-primary)]"
-                    />
+                    <MorphPill id="cs-rail-active-tool" vertical />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5" />
                 </motion.button>

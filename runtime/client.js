@@ -1,5 +1,5 @@
 import {App} from '@modelcontextprotocol/ext-apps'
-const app=new App({name:'Riquex Canvas',version:'0.3.7'})
+const app=new App({name:'Riquex Canvas',version:'0.3.14'})
 app.ontoolresult=()=>window.dispatchEvent(new Event('rq:sync'))
 const ready=app.connect()
 window.riquex={
@@ -44,3 +44,53 @@ launch.onclick=async()=>{
 app.onhostcontextchanged=updateLaunch
 window.addEventListener('resize',updateLaunch)
 ready.then(updateLaunch)
+
+// Keep this controller outside React so it survives UI rebuilds.
+const sheet=document.getElementById('rq-ui')
+const version=window.rqVersion
+let generation=0, timer, changed=false
+const off='Actualiza la interfaz al guardar cambios locales.'
+const dev=window.rqDev={enabled:false,status:off,toggle(){
+  dev.enabled=!dev.enabled
+  generation++
+  clearTimeout(timer)
+  if(dev.enabled){
+    report('Conectando con Vite…')
+    poll(generation)
+  }else report(changed?'Recarga detenida. Se conserva la última vista.':off)
+}}
+function report(status){
+  if(status===dev.status)return
+  dev.status=status
+  window.dispatchEvent(new Event('rq:dev'))
+}
+async function poll(key){
+  if(key!==generation)return
+  try{
+    if(document.hidden)return
+    const update=await window.riquex.request('api/dev-update','GET',{...version})
+    if(key!==generation)return
+    if(update.error)throw Error(update.error)
+    if(update.building)return
+    if(update.js){
+      const previous=window.rqMount
+      const script=document.createElement('script')
+      script.textContent=update.js
+      document.body.append(script)
+      script.remove()
+      if(window.rqMount===previous)throw Error('No se pudo montar la interfaz.')
+      version.jsId=update.jsId
+      changed=true
+    }
+    if(update.css!==undefined){
+      sheet.textContent=update.css
+      version.cssId=update.cssId
+      changed=true
+    }
+    report(changed?'Cambios aplicados · En vivo':'Conectado · En vivo')
+  }catch(error){
+    report('Error de recarga · '+error.message.slice(0,160))
+  }finally{
+    if(key===generation)timer=setTimeout(()=>poll(key),1000)
+  }
+}

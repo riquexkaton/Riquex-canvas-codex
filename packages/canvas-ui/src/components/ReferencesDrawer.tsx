@@ -1,3 +1,4 @@
+import { MorphPill } from "./MorphPill";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -1717,12 +1718,14 @@ export function ReferencesDrawer() {
                         key={t.id}
                         type="button"
                         onClick={() => setToneFilter(t.id)}
-                        className={`flex-1 rounded-full py-1 text-[10.5px] font-medium transition-colors ${
+                        aria-pressed={active}
+                        className={`relative isolate flex-1 rounded-full py-1 text-[10.5px] font-medium transition-colors ${
                           active
-                            ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
+                            ? "text-[var(--cs-on-primary)]"
                             : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                         }`}
                       >
+                        {active && <MorphPill id="reference-tone" />}
                         {t.label}
                       </button>
                     );
@@ -1750,7 +1753,8 @@ export function ReferencesDrawer() {
                         key={g.id}
                         type="button"
                         onClick={() => setGroup(g.id)}
-                        className={`os-squircle flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors ${cornerClass} ${
+                        aria-pressed={active}
+                        className={`rq-category os-squircle flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors ${cornerClass} ${
                           active
                             ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                             : "bg-[var(--cs-surface)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]"
@@ -1759,7 +1763,7 @@ export function ReferencesDrawer() {
                         <div className="min-w-0">
                           <div className="truncate text-[12px] font-medium">{g.label}</div>
                           <div
-                            className={`hidden truncate text-[10px] md:block ${
+                            className={`rq-category-caption hidden truncate text-[10px] md:block ${
                               active ? "opacity-80" : "text-[var(--cs-ink-3)]"
                             }`}
                           >

@@ -1,3 +1,4 @@
+import { MorphPill } from "./MorphPill";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -667,12 +668,14 @@ export function BottomPromptBar() {
                           <button
                             type="button"
                             onClick={() => setReferenceMode("faithful")}
-                            className={`h-5 rounded-full px-2 transition ${
+                            aria-pressed={referenceMode === "faithful"}
+                            className={`relative isolate h-5 rounded-full px-2 transition ${
                               referenceMode === "faithful"
-                                ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
+                                ? "text-[var(--cs-on-primary)]"
                                 : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                             }`}
                           >
+                            {referenceMode === "faithful" && <MorphPill id="prompt-reference" />}
                             Fiel
                           </button>
                         </Tooltip>
@@ -684,12 +687,14 @@ export function BottomPromptBar() {
                           <button
                             type="button"
                             onClick={() => setReferenceMode("inspire")}
-                            className={`h-5 rounded-full px-2 transition ${
+                            aria-pressed={referenceMode === "inspire"}
+                            className={`relative isolate h-5 rounded-full px-2 transition ${
                               referenceMode === "inspire"
-                                ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
+                                ? "text-[var(--cs-on-primary)]"
                                 : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                             }`}
                           >
+                            {referenceMode === "inspire" && <MorphPill id="prompt-reference" />}
                             Inspiración
                           </button>
                         </Tooltip>
@@ -937,31 +942,19 @@ export function BottomPromptBar() {
                             </Tooltip>
                           )}
 
-                          <div className="flex items-center gap-0.5 rounded-full bg-[var(--cs-surface)] p-0.5">
-                            <button
-                              type="button"
-                              onClick={() => setViewport("desktop")}
-                              className={`flex h-6 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition ${
-                                viewport === "desktop"
-                                  ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
-                                  : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-                              }`}
-                            >
-                              <Monitor className="h-3 w-3" />
-                              <span>Desktop</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setViewport("mobile")}
-                              className={`flex h-6 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition ${
-                                viewport === "mobile"
-                                  ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
-                                  : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-                              }`}
-                            >
-                              <Smartphone className="h-3 w-3" />
-                              <span>Mobile</span>
-                            </button>
+                          <div role="group" aria-label="Dispositivo" className="rq-device-picker" data-active={viewport}>
+                            {(["desktop", "mobile"] as const).map(device => {
+                              const Icon = device === "desktop" ? Monitor : Smartphone;
+                              const label = device === "desktop" ? "Desktop" : "Mobile";
+                              const content = <><Icon className="h-3 w-3" />{label}</>;
+                              return (
+                                <button key={device} type="button" aria-pressed={viewport === device}
+                                  onClick={() => setViewport(device)}>
+                                  <span>{content}</span>
+                                  <span aria-hidden="true">{content}</span>
+                                </button>
+                              );
+                            })}
                           </div>
 
                           <Tooltip
@@ -976,19 +969,21 @@ export function BottomPromptBar() {
                             <button
                               type="button"
                               onClick={() => setInteractive(!interactive)}
-                              className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-medium transition ${
+                              aria-pressed={interactive} className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[10.5px] font-medium transition ${
                                 interactive
                                   ? "bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                                   : "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                               }`}
                             >
+                            <span key={String(interactive)} className="rq-inline-switch flex items-center gap-1.5">
                               {interactive ? (
                                 <MousePointerClick className="h-3 w-3" />
                               ) : (
                                 <Layers className="h-3 w-3" />
                               )}
                               <span>{interactive ? "Interactivo" : "Estático"}</span>
-                            </button>
+                            </span>
+                          </button>
                           </Tooltip>
                         </>
                       )}

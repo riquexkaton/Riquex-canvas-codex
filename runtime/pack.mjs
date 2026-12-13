@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {build} from 'esbuild'
 const read=f=>readFileSync(f,'utf8')
@@ -35,8 +36,10 @@ const styles=read(ui+'assets/app.css').replace(/@font-face\{([^}]+)\}/g,(rule,bo
 if(faces.length!==6)throw Error('Faltan fuentes de Riquex')
 const fontScript='<script id="rq-fonts">('+installFonts.toString()+')('+JSON.stringify(faces)+')</script>'
 const base=read(ui+'index.html').replace('</head>','<link rel="icon" href="'+logo+'"></head>').replace(/<script[^>]*src="[^"]*app.js[^"]*"><\/script>/,'')
- .replace(/<link[^>]*href="[^"]*app.css[^"]*"[^>]*>/,()=>'<style>'+styles+'</style>'+fontScript)
-const page=base.replace('</body>',()=>script('window.rqScripts='+JSON.stringify(assets))+script(client.outputFiles[0].text)+script('window.rqFontReady.then(()=>{'+read(ui+'assets/app.js')+'\n})')+'</body>')
+ .replace(/<link[^>]*href="[^"]*app.css[^"]*"[^>]*>/,()=>'<style id="rq-ui">'+styles+'</style>'+fontScript)
+const hash=value=>createHash('sha256').update(value).digest('hex')
+const ids={jsId:hash(read(ui+'assets/app.js')),cssId:hash(styles)}
+const page=base.replace('</body>',()=>script('window.rqVersion='+JSON.stringify(ids)+';window.rqScripts='+JSON.stringify(assets))+script(client.outputFiles[0].text)+script('window.rqFontReady.then(()=>{'+read(ui+'assets/app.js')+'\n})')+'</body>')
 writeFileSync('runtime/canvas.html',page)
 console.log('Riquex Canvas MCP',page.length)
 

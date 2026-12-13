@@ -172,6 +172,8 @@ export interface CanvasState {
   useCuratedReferences: boolean;
   accentHue: number;
   accentIntensity: number;
+  jelly: number;
+  setJelly: (value: number) => void;
   showPins: boolean;
   zoom: number;
   focusRequestId: string | null;
@@ -275,6 +277,11 @@ export const useCanvasStore = create<CanvasState>()(
       useCuratedReferences: prefs.getItem("rq_use_curated_refs") === "true",
       accentHue: readInitialHue(),
       accentIntensity: readInitialIntensity(),
+      jelly: 20,
+      setJelly: (jelly) => {
+        set({ jelly });
+        persistSettingsToServer({ jelly }, 160);
+      },
       showPins: readInitialBool("rq_show_pins", true),
       zoom: 1,
       focusRequestId: null,
@@ -331,6 +338,7 @@ export const useCanvasStore = create<CanvasState>()(
                   accentHue: settings.accentHue,
                   accentIntensity: settings.accentIntensity,
                   autoRun: settings.autoRun,
+                  jelly: settings.jelly ?? 20,
                   showPins: settings.showPins
                 }
               : {})
@@ -349,6 +357,7 @@ export const useCanvasStore = create<CanvasState>()(
             accentHue: settings.accentHue,
             accentIntensity: settings.accentIntensity,
             autoRun: settings.autoRun,
+            jelly: settings.jelly ?? 20,
             showPins: settings.showPins
           };
         }),

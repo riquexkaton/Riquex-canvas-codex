@@ -1,3 +1,4 @@
+import { MorphPill } from "./MorphPill";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AppWindow, Sparkles, X } from "lucide-react";
@@ -5,7 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { PrototypeMeta, ViewportPreset } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
-import { M3_EASE_EFFECTS, M3_SPRING_FAST, M3_SPRING_SPATIAL } from "../lib/motion";
+import { M3_EASE_EFFECTS, M3_SPRING_SPATIAL } from "../lib/motion";
 
 interface NewPrototypeModalProps {
   open: boolean;
@@ -165,16 +166,12 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                     key={tab.id}
                     type="button"
                     onClick={() => setModalMode(tab.id)}
-                    className={`relative rounded-full py-1.5 text-[11.5px] font-medium transition-colors ${
+                    className={`relative isolate rounded-full py-1.5 text-[11.5px] font-medium transition-colors ${
                       active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                     }`}
                   >
                     {active && (
-                      <motion.span
-                        layoutId="new-proto-mode"
-                        transition={M3_SPRING_FAST}
-                        className="absolute inset-0 rounded-full bg-[var(--cs-primary)]"
-                      />
+                      <MorphPill id="new-proto-mode" />
                     )}
                     <span className="relative z-10">{tab.label}</span>
                   </button>
@@ -238,16 +235,12 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                         key={v}
                         type="button"
                         onClick={() => setViewport(v)}
-                        className={`relative rounded-full py-1.5 text-[11.5px] font-medium capitalize transition-colors ${
+                        className={`relative isolate rounded-full py-1.5 text-[11.5px] font-medium capitalize transition-colors ${
                           active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                         }`}
                       >
                         {active && (
-                          <motion.span
-                            layoutId="new-proto-vp"
-                            transition={M3_SPRING_FAST}
-                            className="absolute inset-0 rounded-full bg-[var(--cs-primary)]"
-                          />
+                          <MorphPill id="new-proto-vp" />
                         )}
                         <span className="relative z-10">{v}</span>
                       </button>
@@ -273,16 +266,12 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                         key={String(opt.id)}
                         type="button"
                         onClick={() => setInteractive(opt.id)}
-                        className={`relative rounded-full py-1.5 text-[11px] font-medium transition-colors ${
+                        className={`relative isolate rounded-full py-1.5 text-[11px] font-medium transition-colors ${
                           active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                         }`}
                       >
                         {active && (
-                          <motion.span
-                            layoutId="new-proto-interactive"
-                            transition={M3_SPRING_FAST}
-                            className="absolute inset-0 rounded-full bg-[var(--cs-primary)]"
-                          />
+                          <MorphPill id="new-proto-interactive" />
                         )}
                         <span className="relative z-10">{opt.label}</span>
                       </button>

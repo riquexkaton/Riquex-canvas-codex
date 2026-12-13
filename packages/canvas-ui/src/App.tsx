@@ -34,7 +34,10 @@ const nodeTypes: NodeTypes = {
 
 export default function App() {
   useCanvasSocket();
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  const { screenToFlowPosition, fitView, getViewport } = useReactFlow();
+  useEffect(() => {
+    if (window.rqDev.enabled && !window.rqView) window.rqView = getViewport();
+  }, [getViewport]);
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newModalPos, setNewModalPos] = useState<{ x: number; y: number } | null>(null);
 
@@ -357,11 +360,13 @@ export default function App() {
             setDraggingNode(true);
           }}
           onNodeDragStop={() => setDraggingNode(false)}
-          onMoveEnd={(_evt, viewport) => setZoom(viewport.zoom)}
+          onMove={(_event, view) => { window.rqView = view; }}
+          onMoveEnd={(_evt, viewport) => { window.rqView = viewport; setZoom(viewport.zoom); }}
           onPaneClick={handlePaneClick}
           onPaneContextMenu={handlePaneContextMenu}
           onNodeContextMenu={handleNodeContextMenu}
-          fitView
+          defaultViewport={window.rqView}
+          fitView={!window.rqView}
           fitViewOptions={{ padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" } }}
           minZoom={0.15}
           maxZoom={2.5}

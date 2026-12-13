@@ -180,3 +180,172 @@ pre,
     animation: none;
   }
 }
+
+/* Stretch the moving fill independently of the tool glyph. */
+.rq-pill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cs-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rq-pill-x { animation: rq-stretch-x 380ms ease-in-out }
+  .rq-pill-y { animation: rq-stretch-y 380ms ease-in-out }
+  .rq-stage { transition: padding 330ms cubic-bezier(.28,.82,.34,1.09) }
+  .rq-device, .rq-board:not([data-viewport="custom"]) {
+    transition-property: width, height, border-radius;
+    transition-duration: 330ms;
+    transition-timing-function: cubic-bezier(.28,.82,.34,1.09);
+  }
+  .rq-board[data-static="true"]:not([data-viewport="custom"]) { transition-property: width }
+  .react-flow__node.resizing .rq-board { transition: none }
+  .rq-board > .rq-frame-shell {
+    transition: border-radius 330ms cubic-bezier(.28,.82,.34,1.09), background-color 150ms;
+  }
+  .rq-board[data-viewport="mobile"] > .rq-frame-shell { border-radius: 52px }
+}
+@keyframes rq-stretch-x {
+  42% { transform: scale(1.58,.9) }
+  80% { transform: scale(.94,1.04) }
+}
+@keyframes rq-stretch-y {
+  42% { transform: scale(.9,1.58) }
+  80% { transform: scale(1.04,.94) }
+}
+
+.rq-board { transform-origin: 50% 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rq-inline-switch { animation: rq-inline-stretch 380ms ease-in-out }
+}
+@keyframes rq-inline-stretch {
+  42% { transform: scale(1.08,.9) }
+  80% { transform: scale(.98,1.03) }
+}
+
+/* One continuous highlight. The foreground follows its edge, even mid-reversal. */
+@property --rq-slide {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.rq-device-picker {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  background: var(--cs-surface);
+  padding: 2px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  --rq-slide: 0;
+  /* Derive both edges from progress so reversing never restarts the stretch. */
+  --rq-phase: sin(calc(clamp(0, var(--rq-slide), 1) * 180deg));
+  --rq-edge: calc(16% * var(--rq-phase));
+  --rq-tuck: calc(1.65px * var(--rq-phase));
+  --rq-center: calc(var(--rq-slide) * 100%);
+}
+.rq-device-picker[data-active="mobile"] { --rq-slide: 1 }
+.rq-device-picker[data-active="tablet"] { --rq-slide: -1 }
+.rq-device-picker button {
+  position: relative;
+  border-radius: 999px;
+  color: var(--cs-ink-2);
+  cursor: pointer;
+}
+.rq-device-picker button:hover { color: var(--cs-ink) }
+.rq-device-picker button:focus-visible { outline: 2px solid var(--cs-primary); outline-offset: 2px }
+.rq-device-picker span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 7px;
+  height: 24px;
+}
+.rq-device-picker span[aria-hidden] {
+  position: absolute;
+  inset: 0;
+  background: var(--cs-primary);
+  color: var(--cs-on-primary);
+  pointer-events: none;
+  clip-path: inset(var(--rq-tuck) calc(0% - var(--rq-center) - var(--rq-edge)) var(--rq-tuck) calc(var(--rq-center) - var(--rq-edge)) round 12px);
+}
+.rq-device-picker button:last-child span[aria-hidden] {
+  clip-path: inset(var(--rq-tuck) calc(100% - var(--rq-center) - var(--rq-edge)) var(--rq-tuck) calc(var(--rq-center) - 100% - var(--rq-edge)) round 12px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rq-device-picker { transition: --rq-slide 370ms cubic-bezier(.38,0,.26,1) }
+}
+
+/* Material slider. The native range remains the keyboard and pointer target. */
+.rq-jelly-slider {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: 36px;
+  margin-block: -4px;
+}
+.rq-jelly-track {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.rq-jelly-track > :first-child,
+.rq-jelly-track > :last-child {
+  height: 12px;
+  flex-basis: 0;
+  background: var(--cs-primary);
+  border-radius: 12px 4px 4px 12px;
+}
+.rq-jelly-track > :last-child {
+  background: color-mix(in oklab, var(--cs-primary) 18%, var(--cs-surface-highest));
+  border-radius: 4px 12px 12px 4px;
+}
+.rq-jelly-handle {
+  width: 5px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--cs-primary);
+  position: relative;
+}
+.rq-jelly-handle::before {
+  content: "";
+  position: absolute;
+  inset: -3px -15.5px;
+  background: var(--cs-primary);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.rq-jelly-slider:hover .rq-jelly-handle::before { opacity: .1 }
+.rq-jelly-slider:has(:focus-visible) .rq-jelly-handle::before,
+.rq-jelly-slider:active .rq-jelly-handle::before { opacity: .25 }
+.rq-jelly-slider input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.rq-jelly-slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 36px;
+}
+@media (forced-colors: active) {
+  .rq-jelly-track { display: none }
+  .rq-jelly-slider input, .rq-jelly-slider input::-webkit-slider-thumb { appearance: auto; opacity: 1 }
+}
+
+.rq-category, .rq-category > span, .rq-category-caption {
+  transition: background-color 210ms cubic-bezier(.2,0,0,1), color 170ms ease-out;
+}
+.rq-category > span { transition-duration: 150ms }
+@media (prefers-reduced-motion: reduce) {
+  .rq-category, .rq-category > span, .rq-category-caption { transition: none }
+}

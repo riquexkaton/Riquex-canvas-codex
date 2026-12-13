@@ -1,3 +1,4 @@
+import { useJelly } from "../hooks/useJelly";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { NodeResizer, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
@@ -35,6 +36,7 @@ export const ArtboardNode = memo(function ArtboardNode({
   selected
 }: NodeProps<ArtboardFlowNode>) {
   const { prototype } = data;
+  const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -423,7 +425,10 @@ export const ArtboardNode = memo(function ArtboardNode({
         e.stopPropagation();
         openMenuAt(e.clientX, e.clientY);
       }}
-      className="relative flex flex-col"
+      ref={board}
+      className="rq-board relative flex flex-col"
+      data-viewport={prototype.viewport}
+      data-static={isStatic}
       style={{
         width: prototype.width + 16,
         height: effectiveHeight + 46
@@ -609,7 +614,7 @@ export const ArtboardNode = memo(function ArtboardNode({
 
       <div
         style={{ backgroundColor: shellFill }}
-        className="os-squircle relative z-10 flex flex-1 overflow-hidden rounded-[40px] p-[8px] transition-colors"
+        className="rq-frame-shell os-squircle relative z-10 flex flex-1 overflow-hidden rounded-[40px] p-[8px] transition-colors"
       >
         <div
           className={`os-squircle relative z-10 flex-1 overflow-hidden rounded-[32px] border bg-[var(--cs-canvas)] transition-colors ${

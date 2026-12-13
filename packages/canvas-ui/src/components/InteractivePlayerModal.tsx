@@ -1,3 +1,4 @@
+import { MorphPill } from "./MorphPill";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -19,7 +20,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch, usePreview } from "../lib/api";
 import { downloadPrototypeHtml } from "../lib/exportHtml";
-import { M3_EASE_EFFECTS, M3_SPRING_FAST, M3_SPRING_SPATIAL } from "../lib/motion";
+import { M3_EASE_EFFECTS } from "../lib/motion";
 import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
@@ -208,18 +209,14 @@ export function InteractivePlayerModal() {
                         <button
                           type="button"
                           onClick={() => setViewport(id)}
-                          className={`relative flex h-6 w-7 items-center justify-center rounded-full transition-colors ${
+                          className={`relative isolate flex h-6 w-7 items-center justify-center rounded-full transition-colors ${
                             active
                               ? "text-[var(--cs-on-primary)]"
                               : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                           }`}
                         >
                           {active && (
-                            <motion.span
-                              layoutId="player-vp-pill"
-                              transition={M3_SPRING_FAST}
-                              className="absolute inset-0 rounded-full bg-[var(--cs-primary)]"
-                            />
+                            <MorphPill id="player-vp-pill" />
                           )}
                           <Icon className="relative z-10 h-3 w-3" />
                         </button>
@@ -240,15 +237,17 @@ export function InteractivePlayerModal() {
                   <button
                     type="button"
                     onClick={() => setMode(isPicking ? "interact" : "pick")}
-                    className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
+                    aria-pressed={isPicking} className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
                       isPicking
                         ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
                         : "bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                     }`}
                   >
+                            <span key={String(isPicking)} className="rq-inline-switch flex items-center gap-1.5">
                     <Crosshair className="h-3 w-3" />
                     <span>{isPicking ? "Señalando" : "Comentar"}</span>
-                  </button>
+                  </span>
+                          </button>
                 </Tooltip>
 
                 {/* Copy / Download Artifact HTML */}
@@ -335,23 +334,21 @@ export function InteractivePlayerModal() {
 
           {/* Interactive Live Webpage Stage */}
           <div
-            className={`flex flex-1 items-center justify-center overflow-hidden ${
+            className={`rq-stage flex flex-1 items-center justify-center overflow-hidden ${
               viewport === "full" ? "p-0" : "px-6 pb-6 pt-14"
             }`}
           >
             <motion.div
-              layout
-              transition={M3_SPRING_SPATIAL}
               style={{
-                width: activeVp.width,
+                width: viewport === "full" ? "100%" : "min(100%, " + activeVp.width + ")",
                 maxWidth: "100%",
-                height: activeVp.height ?? "100%",
+                height: activeVp.height ? "min(100%, " + activeVp.height + ")" : "100%",
                 maxHeight: "100%"
               }}
-              className={`relative overflow-hidden bg-[var(--cs-shell)] ${
+              className={`rq-device relative overflow-hidden bg-[var(--cs-shell)] ${
                 viewport === "full"
                   ? "rounded-none"
-                  : "os-squircle rounded-[28px]"
+                  : viewport === "mobile" ? "os-squircle rounded-[36px]" : "os-squircle rounded-[18px]"
               }`}
             >
               <iframe

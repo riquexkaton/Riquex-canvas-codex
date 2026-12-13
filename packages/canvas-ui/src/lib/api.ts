@@ -2,11 +2,15 @@ import {useEffect,useState} from 'react'
 
 declare global {
   interface Window {
+    rqMount?: () => void
+    rqRevision?: string
+    rqView?: {x:number,y:number,zoom:number}
+    rqDev: {enabled:boolean, status:string, toggle:()=>void}
     riquex: { request:(path:string,method:string,body:any)=>Promise<any>, send:(text:string)=>Promise<void> }
     rqScripts: Record<string,string>
   }
 }
-let revision=''
+let revision=window.rqRevision ?? ''
 async function request(path:string,method='GET',body:any={}){
   const response=await window.riquex.request(path.split('?')[0],method,body)
   if(response.error) throw new Error(response.error)
@@ -25,7 +29,7 @@ export async function apiFetch(path:string, init:RequestInit={}){
         throw error
       }
     }
-    if(r.revision) revision=r.revision
+    if(r.revision) window.rqRevision=revision=r.revision
     return new Response(r.raw??JSON.stringify(r.data??{}),{status:200})
   }catch(e){
     const reason=e instanceof Error?e.message:String(e)
