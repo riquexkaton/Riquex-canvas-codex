@@ -1,0 +1,14 @@
+{
+  "name": "riquex-codex-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node main.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "esbuild": "^0.25.12",
+    "zod": "^4.6.7"
+  }
+}

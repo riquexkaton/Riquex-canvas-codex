@@ -1,0 +1,11 @@
+node_modules/
+dist/
+runtime/canvas.html
+*.tsbuildinfo
+*.log
+
+
+/.codex/config.toml
+/market/plugins/riquex-canvas/.mcp.json
+.env
+.env.*

@@ -1,0 +1,22 @@
+{
+  "name": "riquex-canvas-codex",
+  "private": true,
+  "version": "0.3.6",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @riquex/shared build && pnpm --filter @riquex/bridge build && pnpm --filter @riquex/prototype-kit build && pnpm --filter @riquex/canvas-ui build && pnpm --filter @riquex/server build && node runtime/pack.mjs",
+    "start": "node runtime/main.mjs",
+    "test": "node --test runtime/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
+
+
+

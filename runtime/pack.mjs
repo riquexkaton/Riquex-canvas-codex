@@ -1,0 +1,45 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+import {build} from 'esbuild'
+const read=f=>readFileSync(f,'utf8')
+const ui='packages/canvas-ui/dist/'
+const assets={}
+for(const file of ['tailwind-browser.js','lucide.min.js','chart.umd.min.js','inspector-bridge.js']){
+ assets[file]=read('packages/'+(file.startsWith('inspector')?'bridge':'prototype-kit')+'/dist/'+file)
+}
+const client=await build({entryPoints:['runtime/client.js'],nodePaths:['runtime/node_modules'],bundle:true,minify:true,write:false})
+const script=js=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>'
+const logo='data:image/svg+xml;base64,'+readFileSync(ui+'favicon.svg').toString('base64')
+// Register bundled WOFF2 bytes before React measures the toolbar.
+function installFonts(faces) {
+  const root = document.documentElement
+  root.dataset.rqFonts = 'loading'
+  window.rqFontReady = Promise.allSettled(faces.map(async ({ family, source, descriptors }) => {
+    const bytes = Uint8Array.from(atob(source), c => c.charCodeAt(0))
+    const face = new FontFace(family, bytes, descriptors)
+    document.fonts.add(await face.load())
+    return face
+  })).then(results => {
+    root.dataset.rqFonts = results.every(r => r.status === 'fulfilled') ? 'ready' : 'fallback'
+    for (const r of results) if (r.status === 'rejected') console.warn('Riquex font',r.reason)
+  })
+}
+const faces=[]
+const styles=read(ui+'assets/app.css').replace(/@font-face\{([^}]+)\}/g,(rule,body)=>{
+  const source=body.match(/data:font\/woff2;base64,([A-Za-z0-9+/=]+)/)?.[1]
+  if(!source)return rule
+  const property=name=>body.match(new RegExp('(?:^|;)'+name+':([^;]+)'))?.[1]
+  const descriptors={weight:property('font-weight'),style:property('font-style'),stretch:property('font-stretch'),unicodeRange:property('unicode-range')}
+  faces.push({family:property('font-family').replace(/["']/g,''),descriptors,source})
+  return ''
+})
+if(faces.length!==6)throw Error('Faltan fuentes de Riquex')
+const fontScript='<script id="rq-fonts">('+installFonts.toString()+')('+JSON.stringify(faces)+')</script>'
+const base=read(ui+'index.html').replace('</head>','<link rel="icon" href="'+logo+'"></head>').replace(/<script[^>]*src="[^"]*app.js[^"]*"><\/script>/,'')
+ .replace(/<link[^>]*href="[^"]*app.css[^"]*"[^>]*>/,()=>'<style>'+styles+'</style>'+fontScript)
+const page=base.replace('</body>',()=>script('window.rqScripts='+JSON.stringify(assets))+script(client.outputFiles[0].text)+script('window.rqFontReady.then(()=>{'+read(ui+'assets/app.js')+'\n})')+'</body>')
+writeFileSync('runtime/canvas.html',page)
+console.log('Riquex Canvas MCP',page.length)
+
+
+
+

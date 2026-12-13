@@ -1,0 +1,17 @@
+{
+  "name": "riquex-canvas",
+  "version": "0.3.6",
+  "description": "Canvas infinito para diseñar, comentar y probar prototipos HTML dentro de Codex.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Riquex Canvas",
+    "shortDescription": "Diseña y edita prototipos HTML en el panel lateral.",
+    "defaultPrompt": [
+      "Abre Riquex Canvas usando riquex_open."
+    ],
+    "logo": "./assets/logo.svg",
+    "composerIcon": "./assets/logo.svg"
+  },
+  "skills": "./skills/"
+}
+

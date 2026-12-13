@@ -1,0 +1,23 @@
+{
+  "name": "@riquex/server",
+  "version": "0.2.0-beta.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.9",
+    "@riquex/shared": "workspace:*",
+    "chokidar": "^4.0.3",
+    "hono": "^4.13.19",
+    "playwright-core": "^1.65.1",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "tsx": "^4.20.0"
+  }
+}

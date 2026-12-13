@@ -1,0 +1,1 @@
+{"name":"riquex-codex-probe","private":true,"type":"module","scripts":{"test":"node --test","start":"node server.mjs web","build":"node server.mjs build","pretest":"npm run build"},"dependencies":{"@modelcontextprotocol/ext-apps":"^1.7.5","@modelcontextprotocol/sdk":"^1.32.2","esbuild":"^0.25.12","zod":"^4.6.7"}}

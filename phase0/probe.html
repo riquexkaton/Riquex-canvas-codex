@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riquex Canvas · Prueba de integración</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px 'Segoe UI',sans-serif;color:#22221f;background:#f6f6f3}header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{padding:16px 5%;background:white;border-bottom:1px solid #ddd}strong{font-size:17px;letter-spacing:-.6px}
+mark{background:#e8f4ce;padding:4px 9px;border-radius:6px;font-size:12px}small{margin-left:auto;color:#63655e}
+main{min-height:calc(100dvh - 136px);padding:52px 6%;background:radial-gradient(#d9d9d4 .8px,transparent 1px) 0 0/16px 16px;display:flex;align-items:center;justify-content:center;gap:30px;flex-wrap:wrap}
+button{cursor:pointer;border:1px solid #ddd;border-radius:8px;background:white;padding:9px 14px;font:inherit;color:inherit}button:hover{border-color:#535741}
+.frame{width:min(305px,100%);padding:0;border:0;background:none;text-align:left;font-weight:600;color:#666}
+iframe{display:block;pointer-events:none;width:100%;height:360px;border:none;border-radius:10px;margin-top:10px;box-shadow:0 8px 20px #0001}
+[aria-pressed=true] iframe{outline:3px solid #7064db;outline-offset:3px}
+[aria-pressed=true]{color:#5347c4}
+footer{border-top:1px solid #ddd;justify-content:space-between}#send{background:#262624;color:white}
+@media(max-width:700px){main{padding:25px 5%}iframe{height:245px}}
+</style>
+<header><strong>◈ Riquex Canvas</strong><mark>Prueba local</mark><small id="status" role="status">Conectando…</small></header>
+<main><button class="frame" id="dia">01　Día<iframe title="Día" sandbox="" tabindex="-1"></iframe></button>
+<button class="frame" id="noche">02　Noche<iframe title="Noche" sandbox="" tabindex="-1"></iframe></button></main>
+<footer><span id="selection" aria-live="polite"></span><nav><button id="expand" hidden>Ampliar</button><button id="send" hidden>Enviar selección al chat</button><button id="copy">Copiar para el chat</button></nav></footer>
+<script>
+const $=id=>document.getElementById(id)
+let selected
+window.statusText=text=>$('status').textContent=text
+window.showFrame=id=>{
+  selected=id
+  for(const b of document.querySelectorAll('.frame')) b.setAttribute('aria-pressed',String(b.id===id))
+  $('selection').textContent='Selección · '+(id==='dia'?'Día':'Noche')
+}
+for(const b of document.querySelectorAll('.frame')){
+  const day=b.id==='dia'
+  b.querySelector('iframe').srcdoc=`<style>body{margin:0;background:${day?'#ffd592':'#212849'};color:${day?'#752912':'#f1ead5'};overflow:hidden}h1{margin:24px;font:normal 48px Georgia;letter-spacing:-3px}p{margin:24px;font:11px Arial;letter-spacing:3px}i{position:absolute;top:43%;left:50%;background:${day?'#ff6523':'#ffedaf'};width:115px;height:115px;border-radius:50%}div{position:absolute;left:-10%;bottom:-20%;width:120%;height:60%;background:${day?'#bc4623':'#475381'};border-radius:50%;transform:rotate(-14deg)}div+div{bottom:-34%;transform:rotate(16deg);background:${day?'#732b21':'#121933'}}</style><p>ATLAS　/　0${day?1:2}</p><h1>${day?'Aurora':'Nocturno'}</h1><i></i><div></div><div></div>`
+  b.onclick=async()=>{
+    try{
+      if(window.hostApp){
+        const r=await hostApp.callServerTool({name:'riquex_selection',arguments:{frame:b.id}})
+        showFrame(r.structuredContent.frame)
+      }else{
+        const r=await fetch('/select/'+b.id,{method:'POST',headers:{'X-Riquex':'probe'}})
+        if(!r.ok)throw Error()
+        showFrame(await r.text())
+      }
+    }catch{statusText('No se pudo guardar')}
+  }
+}
+const message=()=> 'Riquex · Prueba de selección. Confirma el frame '+(selected==='dia'?'Día':'Noche')+' sin modificar archivos.'
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(message());statusText('Texto copiado')}catch{statusText(message())}}
+$('send').onclick=async()=>{try{const r=await hostApp.sendMessage({role:'user',content:[{type:'text',text:message()}]});statusText(r.isError?'Envío rechazado':'Solicitud aceptada')}catch{statusText('Envío no disponible')}}
+$('expand').onclick=async()=>{try{statusText((await hostApp.requestDisplayMode({mode:'fullscreen'})).mode)}catch{statusText('Ampliación no disponible')}}
+</script>
+<!--MCP--> <script>
+if(!window.hostApp){
+  async function refresh(){
+    try{const r=await fetch('/selection');if(!r.ok)throw Error();showFrame(await r.text());statusText('Servidor local · conectado')}
+    catch{statusText('Servidor desconectado')}
+  }
+  refresh();setInterval(()=>{if(!document.hidden)refresh()},2000)
+}
+</script></html>
