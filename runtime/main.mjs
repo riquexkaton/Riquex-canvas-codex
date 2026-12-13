@@ -8,7 +8,7 @@ import {workspace} from '../runtime/core.mjs'
 import {createHash} from 'node:crypto'
 const logo=await readFile(new URL('../market/plugins/riquex-canvas/assets/logo.svg',import.meta.url))
 const icons=[{src:'data:image/svg+xml;base64,'+logo.toString('base64'),mimeType:'image/svg+xml',sizes:['128x128']}]
-const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.3.6',icons})
+const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.3.7',icons})
 const page=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
 const uri='ui://riquex/canvas-'+createHash('sha256').update(page).digest('hex').slice(0,16)+'.html'
 const result=structuredContent=>({structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]})

@@ -1,5 +1,5 @@
 import {App} from '@modelcontextprotocol/ext-apps'
-const app=new App({name:'Riquex Canvas',version:'0.3.6'})
+const app=new App({name:'Riquex Canvas',version:'0.3.7'})
 app.ontoolresult=()=>window.dispatchEvent(new Event('rq:sync'))
 const ready=app.connect()
 window.riquex={
