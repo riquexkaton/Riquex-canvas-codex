@@ -38,6 +38,7 @@ export const ArtboardNode = memo(function ArtboardNode({
   selected
 }: NodeProps<ArtboardFlowNode>) {
   const { prototype } = data;
+  const playerOpen = useCanvasStore((s) => Boolean(s.playingPrototypeId));
   const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -647,7 +648,7 @@ export const ArtboardNode = memo(function ArtboardNode({
             sandbox="allow-scripts allow-forms allow-modals"
           />
 
-          {mode === "format" && !activeOperation && iframeRef.current && (
+          {!playerOpen && mode === "format" && !activeOperation && iframeRef.current && (
             <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} />
           )}
           {isScanningOp && (

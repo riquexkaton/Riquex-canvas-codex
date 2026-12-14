@@ -1,5 +1,5 @@
 import { MorphPill } from "./MorphPill";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AppWindow,
@@ -39,8 +39,12 @@ const PLAYER_VIEWPORTS: Array<{
   { id: "mobile", label: "Mobile (390×844)", width: "390px", height: "844px", icon: Smartphone }
 ];
 
+import { FormatEditor } from "./format/FormatEditor";
+import { formatPreview } from "./format/preview";
+
 export function InteractivePlayerModal() {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [playerFrame, setPlayerFrame] = useState<HTMLIFrameElement | null>(null);
+  const closeFormat = useCallback(() => useCanvasStore.getState().setMode("interact"), []);
   const [viewport, setViewport] = useState<PlayerViewport>("full");
   const [notchHidden, setNotchHidden] = useState(false);
   const [notchPeeking, setNotchPeeking] = useState(false);
@@ -105,7 +109,7 @@ export function InteractivePlayerModal() {
   // Sync bridge mode (interact vs DOM pick) with the live interactive iframe
   useEffect(() => {
     if (!prototype) return;
-    const win = iframeRef.current?.contentWindow;
+    const win = playerFrame?.contentWindow;
     if (!win) return;
     const bridgeMode = mode === "pick" ? "pick" : "interact";
     win.postMessage({ type: "rq:set-mode", mode: bridgeMode, prototypeId: prototype.id }, "*");
@@ -113,7 +117,7 @@ export function InteractivePlayerModal() {
       .filter((c) => c.anchorType === "dom" && c.dom?.selector)
       .map((c) => ({ commentId: c.id, selector: c.dom!.selector }));
     win.postMessage({ type: "rq:track-selectors", selectors }, "*");
-  }, [mode, comments, prototype, reloadToken]);
+  }, [playerFrame, mode, comments, prototype, reloadToken]);
 
   const handleCopyHtml = async () => {
     if (!prototype) return;
@@ -325,14 +329,17 @@ export function InteractivePlayerModal() {
               }`}
             >
               <iframe
-                ref={iframeRef}
+                ref={setPlayerFrame}
                 data-player-prototype-id={prototype.id}
                 key={`player-${prototype.id}-${reloadToken}`}
-                srcDoc={preview}
+                srcDoc={preview && preview + formatPreview}
                 title={`${prototype.title} — Interactivo`}
                 className="h-full w-full border-0 bg-[var(--cs-canvas)]"
                 sandbox="allow-scripts allow-forms allow-modals"
               />
+              {mode === "format" && playerFrame && preview && (
+                <FormatEditor frame={playerFrame} id={prototype.id} close={closeFormat} />
+              )}
             </motion.div>
           </div>
         </motion.div>
