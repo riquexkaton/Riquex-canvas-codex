@@ -159,6 +159,12 @@ class Workspace{
    if(kind==='prototypes'){
      if(!id)return data(method==='GET'?await s.listPrototypes():await s.createPrototype({...schema.CreatePrototypeInputSchema.parse(b),linkedConversationId:'codex',html:b.html||'<!doctype html><html><body></body></html>'}))
      const p=await this.frame(id)
+     if(op==='html' && method==='POST'){
+       if(typeof b.html!=='string'||!b.html.trim())throw Error('HTML inválido')
+       if(p.generationStatus==='generating'||b.originalHtml!==await this.html(id))return data({conflict:true})
+       await s.updatePrototypeHtml(id,b.html)
+       return data({saved:true})
+     }
      if(op==='html')return {raw:await this.html(id)}
      if(op==='duplicate')return data(await s.duplicatePrototype(id,b.title))
      if(op==='cancel'){

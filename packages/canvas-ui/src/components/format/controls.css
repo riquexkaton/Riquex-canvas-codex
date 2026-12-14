@@ -1,0 +1,533 @@
+* {
+  box-sizing: border-box;
+}
+
+section {
+  position: relative;
+  z-index: 1;
+}
+.os-squircle {
+  corner-shape: squircle;
+}
+button,
+label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button,
+label,
+input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+button,
+label {
+  position: relative;
+  cursor: pointer;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  color: var(--cs-ink-2);
+}
+button:hover,
+label:hover {
+  background: var(--cs-surface-highest);
+  color: var(--cs-ink);
+}
+button[aria-pressed="true"],
+button[aria-expanded="true"] {
+  background: var(--cs-secondary-container);
+  color: var(--cs-on-secondary);
+}
+button:focus-visible,
+label:focus-within,
+input:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 1px;
+}
+svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.85;
+}
+#apply {
+  background: var(--cs-primary);
+  color: var(--cs-on-primary);
+}
+#apply:hover {
+  background: var(--cs-primary-strong);
+}
+
+#bar,
+.line,
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#bar {
+  padding: 6px;
+  background: var(--cs-shell);
+  border-radius: 22px;
+  position: relative;
+}
+button {
+  height: 34px;
+  width: 36px;
+  border-radius: 14px;
+  corner-shape: squircle;
+}
+svg {
+  stroke-width: 2.6;
+  width: 17px;
+  height: 17px;
+}
+button[aria-expanded="true"],
+button[aria-pressed="true"] {
+  background: var(--cs-primary);
+  color: var(--cs-on-primary);
+  border-radius: 18px;
+}
+#bar button:not(#apply):not([aria-expanded="true"]) {
+  background: var(--cs-surface);
+}
+#bar button:hover:not(#apply):not([aria-expanded="true"]) {
+  background: var(--cs-surface-highest);
+}
+#bar button {
+  height: 36px;
+}
+#bar button[data-view] {
+  width: 45px;
+  gap: 5px;
+}
+#bar button[data-view]::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-left: 1.6px solid;
+  border-top: 1.6px solid;
+  transform: rotate(45deg) translateY(1px);
+}
+#bar button[aria-expanded="true"]::after {
+  transform: rotate(225deg);
+}
+#apply {
+  border-radius: 50%;
+}
+#bar b {
+  height: 18px;
+  width: 1px;
+  background: var(--cs-outline-strong);
+  margin: 0 2px;
+}
+#sheet {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  translate: -50% 0;
+  width: min(286px, 94vw);
+}
+#material {
+  position: absolute;
+  inset: 0;
+  background: var(--cs-surface-high);
+  border-radius: 22px;
+  transform-origin: 0 0;
+}
+article {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+}
+.line > * {
+  min-width: 0;
+}
+.grow,
+.segment button {
+  flex: 1;
+}
+.segment {
+  gap: 2px;
+}
+.segment button {
+  background: var(--cs-surface);
+  border-radius: 6px;
+}
+.segment button:first-child {
+  border-radius: 15px 6px 6px 15px;
+}
+.segment button:last-child {
+  border-radius: 6px 15px 15px 6px;
+}
+.segment button[aria-pressed="true"] {
+  background: var(--cs-primary);
+  border-radius: 16px;
+}
+.segment button:hover:not([aria-pressed="true"]) {
+  background: var(--cs-surface-highest);
+}
+input:not([type="range"]),
+select,
+.field {
+  background: var(--cs-surface);
+  border: none;
+  border-radius: 13px;
+  corner-shape: squircle;
+  padding: 0 10px;
+  height: 34px;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+select {
+  cursor: pointer;
+}
+input[type="number"] {
+  width: 62px;
+}
+.field {
+  color: var(--cs-ink-2);
+  gap: 8px;
+}
+.field input:not([type="range"]) {
+  background: none;
+  padding: 0;
+  color: var(--cs-ink);
+  width: 100%;
+}
+input[type="range"] {
+  accent-color: var(--cs-primary);
+  cursor: pointer;
+  height: 18px;
+  width: 100%;
+}
+output {
+  font-variant-numeric: tabular-nums;
+}
+#swatches {
+  justify-content: space-between;
+}
+#swatches button {
+  width: 23px;
+  height: 23px;
+  border-radius: 100%;
+  background: var(--swatch);
+}
+#swatches button.chosen {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 2px;
+}
+#plane {
+  height: 74px;
+  border-radius: 13px;
+  touch-action: none;
+  cursor: crosshair;
+  position: relative;
+  background:
+    linear-gradient(transparent, black),
+    linear-gradient(to right, white, transparent), hsl(var(--h) 100% 50%);
+}
+#point {
+  width: 13px;
+  height: 13px;
+  border: 2px solid white;
+  outline: 1px solid black;
+  position: absolute;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+#hue {
+  appearance: none;
+  margin: 3px 0;
+  height: 9px;
+  background: linear-gradient(
+    to right,
+    red,
+    yellow,
+    lime,
+    cyan,
+    blue,
+    magenta,
+    red
+  );
+  border-radius: 10px;
+}
+#hue::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  background: transparent;
+  border: 3px solid white;
+  border-radius: 50%;
+  outline: 1px solid var(--cs-shell);
+}
+#chip,
+#dot {
+  background: var(--paint);
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  outline: 1px solid var(--cs-outline-strong);
+}
+#chip {
+  width: 29px;
+  height: 29px;
+}
+
+button,
+input {
+  appearance: none;
+}
+#sheet {
+  width: min(296px, 95vw);
+}
+article {
+  gap: 9px;
+  padding: 12px;
+}
+#plane {
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, white, transparent),
+    conic-gradient(from 90deg, red, yellow, lime, cyan, blue, magenta, red);
+  flex: none;
+}
+#point {
+  width: 15px;
+  height: 15px;
+  background: var(--current);
+  outline-color: var(--cs-shell);
+}
+#swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+#swatches button {
+  width: 26px;
+  height: 26px;
+  border-radius: 10px;
+}
+#swatches .chosen:after {
+  content: "✓";
+  color: var(--cs-shell);
+  font-weight: 700;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+#preview {
+  height: 30px;
+  border-radius: 14px;
+  background: var(--current);
+}
+#hex {
+  text-transform: uppercase;
+}
+.field {
+  height: 36px;
+  gap: 10px;
+}
+.field output {
+  min-width: 37px;
+  text-align: right;
+  color: var(--cs-ink);
+}
+.track {
+  position: relative;
+  flex: 1;
+  height: 30px;
+  touch-action: none;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+.track:before,
+.track:after,
+.track i,
+.track b {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+.track:before {
+  height: 10px;
+  left: 0;
+  width: max(0px, calc(var(--pos) - 5px));
+  background: var(--cs-primary);
+  border-radius: 10px 3px 3px 10px;
+}
+.track:after {
+  height: 10px;
+  right: 0;
+  width: max(0px, calc(100% - var(--pos) - 5px));
+  background: var(--cs-secondary-container);
+  border-radius: 3px 10px 10px 3px;
+}
+.track i {
+  height: 26px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--cs-primary);
+  left: var(--pos);
+  translate: -50% -50%;
+  z-index: 2;
+}
+.track b {
+  right: 4px;
+  height: 3px;
+  width: 3px;
+  border-radius: 50%;
+  background: var(--cs-ink-2);
+  z-index: 1;
+}
+.menu {
+  position: relative;
+}
+.menu > button {
+  background: var(--cs-surface);
+  width: 100%;
+  justify-content: space-between;
+  padding: 0 11px;
+  color: var(--cs-ink);
+}
+.menu > button svg {
+  width: 14px;
+}
+.options {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 5;
+  padding: 5px;
+  background: var(--cs-surface-highest);
+  border-radius: 16px;
+}
+.options button {
+  width: 100%;
+  justify-content: start;
+  padding: 0 10px;
+  height: 29px;
+  color: var(--cs-ink);
+}
+.options button:is(:hover, :focus-visible):not([aria-pressed="true"]) {
+  background: color-mix(
+    in oklch,
+    var(--cs-primary) 36%,
+    var(--cs-surface-highest)
+  );
+  color: var(--cs-primary-strong);
+  outline: none;
+}
+.options button:is(:hover, :focus-visible)::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  width: 4px;
+  height: 15px;
+  border-radius: 9px;
+  background: var(--cs-primary);
+}
+.options button[aria-pressed="true"]:is(:hover, :focus-visible)::after {
+  background: var(--cs-on-primary);
+}
+.options button[aria-pressed="true"] {
+  color: var(--cs-on-primary);
+}
+#shape span {
+  width: 23px;
+  height: 21px;
+  border: 2px solid currentColor;
+  border-radius: 9px;
+}
+#size {
+  width: 42px;
+  text-align: center;
+  padding: 0;
+}
+#sizes {
+  background: var(--cs-surface);
+  border-radius: 14px;
+  gap: 0;
+}
+#sizes button {
+  width: 27px;
+}
+#sizes svg {
+  width: 13px;
+}
+
+#bar {
+  transform-origin: 50% 100%;
+}
+#bar[title] {
+  cursor: default;
+}
+#plane {
+  touch-action: none;
+}
+#weight .options {
+  top: auto;
+  bottom: 0;
+}
+.stack {
+  gap: 6px;
+}
+#preview {
+  height: 22px;
+}
+.stack .field {
+  height: 31px;
+}
+#plane {
+  width: 125px;
+  height: 125px;
+}
+#swatches .chosen:first-child:after {
+  color: var(--cs-ink);
+}
+#swatches .chosen:nth-child(3):after {
+  color: var(--cs-ink);
+}
+#bar button:focus-visible {
+  outline-offset: 2px;
+}
+
+:host {
+  font: 500 12px var(--font-sans);
+  color: var(--cs-ink);
+  letter-spacing: -0.01em;
+}
+[hidden] {
+  display: none !important;
+}
+:host(.below) #sheet {
+  top: calc(100% + 7px);
+  bottom: auto;
+}
+#sheet {
+  max-height: var(--space);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#bar {
+  width: max-content;
+}
+button {
+  line-height: 1;
+}

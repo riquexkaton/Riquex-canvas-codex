@@ -1,5 +1,8 @@
 import { useJelly } from "../hooks/useJelly";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Paintbrush } from "lucide-react";
+import { FormatEditor } from "./format/FormatEditor";
+import { formatPreview } from "./format/preview";
 import { AnimatePresence, motion } from "motion/react";
 import { NodeResizer, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
 import { AppWindow, Layers, Loader2, MoreHorizontal, Play, ScanEye, Square } from "lucide-react";
@@ -39,6 +42,8 @@ export const ArtboardNode = memo(function ArtboardNode({
   const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [formatting, setFormatting] = useState(false);
+  const closeFormat = useCallback(() => setFormatting(false), []);
   const [reviewing, setReviewing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const pinDragRef = useRef<{
@@ -386,6 +391,7 @@ export const ArtboardNode = memo(function ArtboardNode({
   }, [isStatic, isGenerating, prototype.height, displayedToken]);
 
   const handleIframeLoad = () => {
+    closeFormat();
     const win = iframeRef.current?.contentWindow;
     if (win) {
       const bridgeMode = mode === "move" ? "interact" : mode;
@@ -516,6 +522,15 @@ export const ArtboardNode = memo(function ArtboardNode({
             className="absolute -bottom-[1px] -right-[12px]"
           />
 
+          {!activeOperation && isMoveMode && (
+            <Tooltip label="Editar formato" description="Selecciona un elemento del frame. Esc para cancelar." placement="top">
+              <button aria-label="Editar formato" aria-pressed={formatting}
+                className="nodrag grid h-6 w-6 place-items-center rounded-full text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-highest)] aria-pressed:bg-[var(--cs-primary)] aria-pressed:text-[var(--cs-on-primary)]"
+                onClick={e => { e.stopPropagation(); setFormatting(value => !value); }}>
+                <Paintbrush size={14} strokeWidth={2.6}/>
+              </button>
+            </Tooltip>
+          )}
           {isStatic ? (
             <Tooltip
               label="Frame estático"
@@ -634,7 +649,7 @@ export const ArtboardNode = memo(function ArtboardNode({
             ref={iframeRef}
             data-prototype-id={prototype.id}
             key={prototype.id}
-            srcDoc={preview}
+            srcDoc={preview && preview + formatPreview}
             onLoad={handleIframeLoad}
             title={prototype.title}
             scrolling="no"
@@ -644,6 +659,9 @@ export const ArtboardNode = memo(function ArtboardNode({
             sandbox="allow-scripts allow-forms allow-modals"
           />
 
+          {formatting && isMoveMode && !activeOperation && iframeRef.current && (
+            <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} />
+          )}
           {isScanningOp && (
             <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-[var(--cs-canvas)]/20">
               <motion.div
