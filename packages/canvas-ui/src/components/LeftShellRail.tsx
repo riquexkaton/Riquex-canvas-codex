@@ -9,6 +9,7 @@ import {
   Hand,
   Maximize2,
   MessageSquare,
+  Paintbrush,
   Pin,
   SlidersHorizontal
 } from "lucide-react";
@@ -22,7 +23,7 @@ const TOOLS: Array<{
   mode: CanvasMode;
   label: string;
   description: string;
-  shortcut: string;
+  shortcut?: string;
   icon: typeof Hand;
 }> = [
   {
@@ -38,6 +39,12 @@ const TOOLS: Array<{
     description: "Haz clic en cualquier elemento del prototipo",
     shortcut: "C",
     icon: Crosshair
+  },
+  {
+    mode: "format",
+    label: "Editar formato",
+    description: "Selecciona un elemento de cualquier frame para editarlo",
+    icon: Paintbrush
   },
   {
     mode: "free-pin",
@@ -135,7 +142,9 @@ export function LeftShellRail() {
                 <motion.button
                   whileTap={{ scale: 0.88 }}
                   type="button"
-                  onClick={() => setMode(toolMode)}
+                  aria-label={label}
+                  aria-pressed={active}
+                  onClick={() => setMode(active && toolMode === "format" ? "move" : toolMode)}
                   className={`relative isolate flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                     active
                       ? "text-[var(--cs-on-primary)]"

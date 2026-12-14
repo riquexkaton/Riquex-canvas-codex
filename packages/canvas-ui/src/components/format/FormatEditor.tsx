@@ -216,14 +216,9 @@ export function FormatEditor({
     }
     host.addEventListener("keydown", (e) => e.stopPropagation());
     function outside(e: PointerEvent) {
-      if (
-        !e.composedPath().includes(host) &&
-        !e.composedPath().includes(overlay) &&
-        !(e.target as Element).closest(
-          '[aria-label="Editar formato"][aria-pressed="true"]',
-        )
-      )
+      if (selected && !e.composedPath().includes(host) && !e.composedPath().includes(overlay)) {
         cancel();
+      }
     }
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("message", receive);

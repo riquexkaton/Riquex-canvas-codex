@@ -124,7 +124,7 @@ export const CreatePrototypeInputSchema = z.object({
 });
 export type CreatePrototypeInput = z.infer<typeof CreatePrototypeInputSchema>;
 
-export type CanvasMode = "move" | "interact" | "pick" | "free-pin";
+export type CanvasMode = "format" | "move" | "interact" | "pick" | "free-pin";
 
 // ── Persisted Canvas User Settings ──
 

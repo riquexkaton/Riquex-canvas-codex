@@ -320,7 +320,7 @@ export function useCanvasSocket() {
             ? store.mode === "pick"
               ? "pick"
               : "interact"
-            : store.mode === "move"
+            : store.mode === "move" || store.mode === "format"
               ? "interact"
               : store.mode;
           iframe.contentWindow.postMessage(

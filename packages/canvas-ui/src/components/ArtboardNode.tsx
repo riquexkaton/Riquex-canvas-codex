@@ -1,6 +1,5 @@
 import { useJelly } from "../hooks/useJelly";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Paintbrush } from "lucide-react";
 import { FormatEditor } from "./format/FormatEditor";
 import { formatPreview } from "./format/preview";
 import { AnimatePresence, motion } from "motion/react";
@@ -42,8 +41,6 @@ export const ArtboardNode = memo(function ArtboardNode({
   const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [formatting, setFormatting] = useState(false);
-  const closeFormat = useCallback(() => setFormatting(false), []);
   const [reviewing, setReviewing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const pinDragRef = useRef<{
@@ -116,7 +113,7 @@ export const ArtboardNode = memo(function ArtboardNode({
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    const bridgeMode = mode === "move" ? "interact" : mode;
+    const bridgeMode = mode === "move" || mode === "format" ? "interact" : mode;
     win.postMessage({ type: "rq:set-mode", mode: bridgeMode, prototypeId: prototype.id }, "*");
     const selectors = comments
       .filter((c) => c.anchorType === "dom" && c.dom?.selector)
@@ -391,10 +388,9 @@ export const ArtboardNode = memo(function ArtboardNode({
   }, [isStatic, isGenerating, prototype.height, displayedToken]);
 
   const handleIframeLoad = () => {
-    closeFormat();
     const win = iframeRef.current?.contentWindow;
     if (win) {
-      const bridgeMode = mode === "move" ? "interact" : mode;
+      const bridgeMode = mode === "move" || mode === "format" ? "interact" : mode;
       win.postMessage({ type: "rq:set-mode", mode: bridgeMode, prototypeId: prototype.id }, "*");
       const selectors = comments
         .filter((c) => c.anchorType === "dom" && c.dom?.selector)
@@ -420,6 +416,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       setLoadedToken(displayedToken);
     }, 150);
   };
+  const closeFormat = useCallback(() => setMode("move"), [setMode]);
   const isMoveMode = mode === "move";
   const blockIframePointer = (mode !== "pick" && mode !== "free-pin") || draggingNode;
   const shellFill = selected || Boolean(activeOperation) ? "var(--cs-surface-high)" : "var(--cs-surface)";
@@ -522,15 +519,6 @@ export const ArtboardNode = memo(function ArtboardNode({
             className="absolute -bottom-[1px] -right-[12px]"
           />
 
-          {!activeOperation && isMoveMode && (
-            <Tooltip label="Editar formato" description="Selecciona un elemento del frame. Esc para cancelar." placement="top">
-              <button aria-label="Editar formato" aria-pressed={formatting}
-                className="nodrag grid h-6 w-6 place-items-center rounded-full text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-highest)] aria-pressed:bg-[var(--cs-primary)] aria-pressed:text-[var(--cs-on-primary)]"
-                onClick={e => { e.stopPropagation(); setFormatting(value => !value); }}>
-                <Paintbrush size={14} strokeWidth={2.6}/>
-              </button>
-            </Tooltip>
-          )}
           {isStatic ? (
             <Tooltip
               label="Frame estático"
@@ -659,7 +647,7 @@ export const ArtboardNode = memo(function ArtboardNode({
             sandbox="allow-scripts allow-forms allow-modals"
           />
 
-          {formatting && isMoveMode && !activeOperation && iframeRef.current && (
+          {mode === "format" && !activeOperation && iframeRef.current && (
             <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} />
           )}
           {isScanningOp && (

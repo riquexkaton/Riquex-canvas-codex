@@ -6,7 +6,6 @@ import {
   Check,
   ChevronUp,
   Code2,
-  Crosshair,
   Download,
   Laptop,
   Maximize2,
@@ -54,7 +53,6 @@ export function InteractivePlayerModal() {
     mode,
     reloadTokens,
     setPlayingPrototypeId,
-    setMode,
     bumpReload,
     showToast
   } = useCanvasStore(
@@ -65,7 +63,6 @@ export function InteractivePlayerModal() {
       mode: s.mode,
       reloadTokens: s.reloadTokens,
       setPlayingPrototypeId: s.setPlayingPrototypeId,
-      setMode: s.setMode,
       bumpReload: s.bumpReload,
       showToast: s.showToast
     }))
@@ -138,7 +135,6 @@ export function InteractivePlayerModal() {
     await downloadPrototypeHtml(prototype, showToast);
   };
 
-  const isPicking = mode === "pick";
   const activeVp = PLAYER_VIEWPORTS.find((v) => v.id === viewport) || PLAYER_VIEWPORTS[0];
   const isNotchVisible = !notchHidden || notchPeeking;
 
@@ -226,29 +222,6 @@ export function InteractivePlayerModal() {
                 </div>
 
                 <span className="h-4 w-px bg-[var(--cs-outline)]" />
-
-                {/* Comment DOM Element Toggle Right Inside Play Mode */}
-                <Tooltip
-                  label={isPicking ? "Volver a interactuar" : "Comentar un elemento"}
-                  description="Señala cualquier parte de la página viva para pedir cambios"
-                  shortcut="C"
-                  placement="bottom"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setMode(isPicking ? "interact" : "pick")}
-                    aria-pressed={isPicking} className={`flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors ${
-                      isPicking
-                        ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
-                        : "bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                    }`}
-                  >
-                            <span key={String(isPicking)} className="rq-inline-switch flex items-center gap-1.5">
-                    <Crosshair className="h-3 w-3" />
-                    <span>{isPicking ? "Señalando" : "Comentar"}</span>
-                  </span>
-                          </button>
-                </Tooltip>
 
                 {/* Copy / Download Artifact HTML */}
                 <Tooltip label={copiedHtml ? "Copiado" : "Copiar código HTML"} placement="bottom">
