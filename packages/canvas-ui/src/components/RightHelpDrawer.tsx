@@ -1,3 +1,4 @@
+import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -99,6 +100,7 @@ const COMMAND_USAGE_TIPS: Partial<Record<ImpeccableCommand, string>> = {
 };
 
 export function RightHelpDrawer() {
+  const drawerMotion = useSideDrawerMotion();
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [query, setQuery] = useState("");
 
@@ -172,11 +174,8 @@ export function RightHelpDrawer() {
       {helpOpen && (
         <motion.aside
           key="right-help-drawer"
-          initial={{ x: "104%" }}
-          animate={{ x: "0%" }}
-          exit={{ x: "104%" }}
-          transition={{ type: "spring", stiffness: 360, damping: 34, mass: 0.88 }}
-          className="os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(860px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          {...drawerMotion}
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(860px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
         >
           {/* Welded Concave Corners Fusing the Drawer into the Right Bezel (solid on right + drawer edge) */}
           <ConcaveCorner

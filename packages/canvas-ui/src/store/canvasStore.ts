@@ -174,6 +174,10 @@ export interface CanvasState {
   accentIntensity: number;
   jelly: number;
   setJelly: (value: number) => void;
+  reviewMode: CanvasSettings["reviewMode"];
+  setReviewMode: (mode: CanvasSettings["reviewMode"]) => void;
+  showNeko: boolean;
+  setShowNeko: (value: boolean) => void;
   showPins: boolean;
   zoom: number;
   focusRequestId: string | null;
@@ -277,10 +281,21 @@ export const useCanvasStore = create<CanvasState>()(
       useCuratedReferences: prefs.getItem("rq_use_curated_refs") === "true",
       accentHue: readInitialHue(),
       accentIntensity: readInitialIntensity(),
-      jelly: 20,
+      jelly: 0,
       setJelly: (jelly) => {
         set({ jelly });
         persistSettingsToServer({ jelly }, 160);
+      },
+      reviewMode: "balanced",
+      setReviewMode: (reviewMode) => {
+        set({ reviewMode });
+        persistSettingsToServer({ reviewMode });
+      },
+      showNeko: readInitialBool("rq_show_neko", true),
+      setShowNeko: (showNeko) => {
+        prefs.setItem("rq_show_neko", String(showNeko));
+        set({ showNeko });
+        persistSettingsToServer({ showNeko });
       },
       showPins: readInitialBool("rq_show_pins", true),
       zoom: 1,
@@ -308,6 +323,7 @@ export const useCanvasStore = create<CanvasState>()(
             prefs.setItem("rq_accent_hue", String(settings.accentHue));
             prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
             prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
+            prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
             prefs.setItem("rq_show_pins", settings.showPins ? "true" : "false");
             applyAccentToRoot(settings.accentHue, settings.accentIntensity);
           }
@@ -338,7 +354,9 @@ export const useCanvasStore = create<CanvasState>()(
                   accentHue: settings.accentHue,
                   accentIntensity: settings.accentIntensity,
                   autoRun: settings.autoRun,
-                  jelly: settings.jelly ?? 20,
+                  jelly: settings.jelly ?? 0,
+                  reviewMode: settings.reviewMode ?? "balanced",
+                  showNeko: settings.showNeko ?? true,
                   showPins: settings.showPins
                 }
               : {})
@@ -351,13 +369,16 @@ export const useCanvasStore = create<CanvasState>()(
           prefs.setItem("rq_accent_hue", String(settings.accentHue));
           prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
           prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
+          prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
           prefs.setItem("rq_show_pins", settings.showPins ? "true" : "false");
           applyAccentToRoot(settings.accentHue, settings.accentIntensity);
           return {
             accentHue: settings.accentHue,
             accentIntensity: settings.accentIntensity,
             autoRun: settings.autoRun,
-            jelly: settings.jelly ?? 20,
+            jelly: settings.jelly ?? 0,
+            reviewMode: settings.reviewMode ?? "balanced",
+            showNeko: settings.showNeko ?? true,
             showPins: settings.showPins
           };
         }),

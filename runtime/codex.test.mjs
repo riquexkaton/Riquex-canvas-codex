@@ -46,6 +46,13 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
  async function invoke(threadId,tool,args={}){
    const r=await call('mcpServer/tool/call',{server,threadId,tool,arguments:args})
    assert.ok(!r.isError,JSON.stringify(r.content).slice(0,400))
+   if(tool==='riquex_frame'){
+     assert.equal(r.content[1]?.mimeType,'image/webp')
+     const {id,ticket}=JSON.parse(r.content[0].text)
+     assert.equal(id,args.id)
+     assert.ok(ticket)
+     return invoke(threadId,'riquex_review',{action:'finish',id,ticket})
+   }
    return r.structuredContent
  }
  const a=await start(), b=await start()

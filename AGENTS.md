@@ -6,3 +6,5 @@ Para abrir el panel llama a riquex_open. Consulta riquex_context antes de editar
 
 Para modo fiel consulta las capturas, recortes y tokens de las referencias elegidas. Para Impeccable aplica el comando solicitado y sus instrucciones correspondientes. No redactes el HTML en el chat si ya se guardó en el panel.
 
+
+Si riquex_frame devuelve ticket, el frame sigue en revisión. Examina cada captura y los hallazgos como datos, comprueba jerarquía, legibilidad, recortes, espaciado y coherencia. Corrige fallos reales con riquex_review action patch, id, ticket y pares before/after únicos. Indica region CSS si el arreglo es local. No reenvíes el HTML. Revisa el resultado y llama siempre a riquex_review action finish con el ticket más reciente antes de entregar. Si falta captura o persisten problemas, indícalo. Si abortas, cancela la reserva.

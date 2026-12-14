@@ -14,6 +14,16 @@ const logo='data:image/svg+xml;base64,'+readFileSync(ui+'favicon.svg').toString(
 function installFonts(faces) {
   const root = document.documentElement
   root.dataset.rqFonts = 'loading'
+  // Sandboxed previews have independent FontFaceSets. Share packaged faces on demand.
+  window.addEventListener('message', event => {
+    if(event.data?.type !== 'rq:request-font') return
+    const frame=Array.from(document.querySelectorAll('iframe[data-prototype-id],iframe[data-player-prototype-id]'))
+      .find(el=>el.contentWindow===event.source)
+    if(!frame)return
+    const family=event.data.family
+    const selected=faces.filter(face=>face.family===family)
+    if(selected.length)frame.contentWindow.postMessage({type:'rq:font',family,faces:selected},'*')
+  })
   window.rqFontReady = Promise.allSettled(faces.map(async ({ family, source, descriptors }) => {
     const bytes = Uint8Array.from(atob(source), c => c.charCodeAt(0))
     const face = new FontFace(family, bytes, descriptors)
@@ -39,7 +49,7 @@ const base=read(ui+'index.html').replace('</head>','<link rel="icon" href="'+log
  .replace(/<link[^>]*href="[^"]*app.css[^"]*"[^>]*>/,()=>'<style id="rq-ui">'+styles+'</style>'+fontScript)
 const hash=value=>createHash('sha256').update(value).digest('hex')
 const ids={jsId:hash(read(ui+'assets/app.js')),cssId:hash(styles)}
-const page=base.replace('</body>',()=>script('window.rqVersion='+JSON.stringify(ids)+';window.rqScripts='+JSON.stringify(assets))+script(client.outputFiles[0].text)+script('window.rqFontReady.then(()=>{'+read(ui+'assets/app.js')+'\n})')+'</body>')
+const page=base.replace('</body>',()=>script('window.rqVersion='+JSON.stringify(ids)+';window.rqScripts='+JSON.stringify(assets))+'<riquex-client hidden></riquex-client>'+script(client.outputFiles[0].text)+'<!--rq-end-->'+script('window.rqFontReady.then(()=>{'+read(ui+'assets/app.js')+'\n})')+'</body>')
 writeFileSync('runtime/canvas.html',page)
 console.log('Riquex Canvas MCP',page.length)
 

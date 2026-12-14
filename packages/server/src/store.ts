@@ -321,7 +321,10 @@ export class CanvasStore {
     if (typeof patch.autoRun === "boolean") {
       merged.autoRun = patch.autoRun;
     }
+    if (typeof patch.developerMode === "boolean") merged.developerMode = patch.developerMode;
     if (typeof patch.jelly === "number") merged.jelly = patch.jelly;
+    if (patch.reviewMode) merged.reviewMode = patch.reviewMode;
+    if (typeof patch.showNeko === "boolean") merged.showNeko = patch.showNeko;
     if (typeof patch.showPins === "boolean") {
       merged.showPins = patch.showPins;
     }

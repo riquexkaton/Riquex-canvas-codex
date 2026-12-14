@@ -18,7 +18,7 @@ export function FormatEditor({
     const overlay = layer.current!;
     const toast = useCanvasStore.getState().showToast;
     const url = "api/prototypes/" + encodeURIComponent(id) + "/html";
-    const host = document.createElement("div");
+    let host = document.createElement("div");
     const outline = document.createElement("div");
     Object.assign(host.style, { position: "fixed", zIndex: "10000" });
     Object.assign(outline.style, {
@@ -30,26 +30,50 @@ export function FormatEditor({
     });
     let active = true,
       busy = false,
-      done = false,
       raf = 0;
     let edit: ReturnType<typeof editSource>;
+    let controls: ReturnType<typeof mountControls> | undefined;
+    let originalHtml = "";
+    function dirty() {
+      return (
+        !!edit && (edit.render() !== originalHtml || !!controls?.invalid())
+      );
+    }
     let selected: HTMLElement | undefined;
     let rect: DOMRect;
     let observer: MutationObserver | undefined;
-    const session = crypto.randomUUID();
+    let session = crypto.randomUUID();
     const send = (action: string, payload = {}) =>
       frame.contentWindow?.postMessage(
         { type: "rq:format", session, action, ...payload },
         "*",
       );
     let timer: number | undefined;
+    // The tool stays armed independently of the current selection.
+    function release(commit = false) {
+      observer?.disconnect();
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      send(commit ? "commit" : "cancel");
+      session = crypto.randomUUID();
+      controls = undefined;
+      selected = undefined;
+      edit = undefined;
+      outline.remove();
+      host.remove();
+    }
     function cancel() {
-      if (!busy) close();
+      if (busy) return;
+      if (dirty()) controls?.confirm(() => release());
+      else release();
     }
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        cancel();
+        if (selected || busy) {
+          e.stopImmediatePropagation();
+          if (!controls?.escape()) cancel();
+        } else if (!document.querySelector("[data-format-selection]")) close();
       }
       if (e.key === "Escape") e.stopPropagation();
     }
@@ -68,12 +92,20 @@ export function FormatEditor({
         width: w + "px",
         height: h + "px",
       });
-      const below = y < 370 && innerHeight - y - h > y;
-      const top = Math.min(
-        innerHeight - 58,
-        Math.max(10, below ? y + h + 14 : y - 62),
-      );
+      // Keep Play's controls accessible even when the selection fills the viewport.
+      const ceiling = frame.hasAttribute("data-player-prototype-id")
+        ? Math.max(68, box.top + 60)
+        : 12;
+      const aboveSpace = y - ceiling - 62;
+      const belowSpace = innerHeight - y - h - 74;
+      const dock = aboveSpace < 200 && belowSpace < 200;
+      const below = !dock && aboveSpace < 300 && belowSpace > aboveSpace;
+      const top = dock ? innerHeight - 76 : below ? y + h + 14 : y - 62;
       host.classList.toggle("below", below);
+      host.classList.toggle(
+        "short",
+        (below ? innerHeight - top - 65 : top - ceiling - 7) < 285,
+      );
       host.style.top = top + "px";
       host.style.left =
         Math.max(
@@ -83,19 +115,22 @@ export function FormatEditor({
             x + (w - host.offsetWidth) / 2,
           ),
         ) + "px";
+      // Keep the text controls anchored while the menu opens on the roomier side.
+      const center = host.offsetLeft + host.offsetWidth / 2;
+      const left = center - 148;
+      const right = innerWidth - center - 148;
+      const side = Math.max(left,right) < 312 ? "stack" : right >= left ? "right" : "left";
+      if (host.dataset.menuSide !== side) host.dataset.menuSide = side;
       host.style.setProperty(
         "--space",
-        Math.max(90, below ? innerHeight - top - 65 : top - 17) + "px",
+        Math.max(90, below ? innerHeight - top - 65 : top - ceiling - 7) + "px",
       );
       raf = requestAnimationFrame(position);
     }
     async function pick(e: MouseEvent) {
       e.stopPropagation();
       if (busy) return;
-      if (selected) {
-        cancel();
-        return;
-      }
+      if (selected) release();
       const box = frame.getBoundingClientRect();
       busy = true;
       send("pick", {
@@ -148,12 +183,13 @@ export function FormatEditor({
           );
           return;
         }
+        originalHtml = html;
         selected = el;
         async function save() {
-          if (busy || !edit) return;
+          if (busy || !edit || !controls?.validate()) return;
           const next = edit.render();
           if (next === html) {
-            cancel();
+            release();
             return;
           }
           busy = true;
@@ -171,12 +207,10 @@ export function FormatEditor({
                 "El frame cambió. Vuelve a seleccionar el elemento.",
                 "warn",
               );
-              close();
               return;
             }
             if (!saved.saved) throw Error();
-            done = true;
-            close();
+            release(true);
             toast("Formato guardado", "success");
           } catch {
             toast("No se pudo guardar el formato.", "error");
@@ -185,8 +219,12 @@ export function FormatEditor({
             host.inert = false;
           }
         }
+        host = host.cloneNode(false) as HTMLDivElement;
+        host.inert = false;
+        host.dataset.formatSelection = id;
+        host.addEventListener("keydown", (e) => e.stopPropagation());
         document.body.append(outline, host);
-        mountControls(
+        controls = mountControls(
           host,
           el,
           edit.text,
@@ -209,32 +247,35 @@ export function FormatEditor({
         position();
       } catch {
         toast("No se pudo abrir el editor de formato.", "error");
-        close();
+        release();
       } finally {
         busy = false;
       }
     }
-    host.addEventListener("keydown", (e) => e.stopPropagation());
-    function outside(e: PointerEvent) {
-      if (selected && !e.composedPath().includes(host) && !e.composedPath().includes(overlay)) {
-        cancel();
-      }
+
+    // Intercept a change of selection before another frame can start a pick.
+    function outside(e: MouseEvent) {
+      if (!selected || e.composedPath().includes(host)) return;
+      if (busy || dirty()) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (!busy)
+          controls?.confirm(() => {
+            release();
+            if (e.target === overlay) void pick(e);
+          });
+      } else if (!e.composedPath().includes(overlay)) release();
     }
-    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("click", outside, true);
     window.addEventListener("message", receive);
     overlay.addEventListener("click", pick);
     window.addEventListener("keydown", key, true);
     return () => {
       active = false;
-      cancelAnimationFrame(raf);
-      clearTimeout(timer);
       window.removeEventListener("message", receive);
-      observer?.disconnect();
-      send(done ? "commit" : "cancel");
-      host.remove();
-      outline.remove();
+      release();
       window.removeEventListener("keydown", key, true);
-      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("click", outside, true);
       overlay.removeEventListener("click", pick);
     };
   }, [frame, id, close]);

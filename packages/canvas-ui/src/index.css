@@ -349,3 +349,114 @@ pre,
 @media (prefers-reduced-motion: reduce) {
   .rq-category, .rq-category > span, .rq-category-caption { transition: none }
 }
+
+.rq-backdrop {
+  position: absolute;
+  inset: -60px;
+  width: calc(100% + 120px);
+  max-width: none;
+  height: calc(100% + 120px);
+  object-fit: cover;
+  pointer-events: none;
+  filter: blur(8px);
+  opacity: .44;
+}
+.rq-backdrop ~ .react-flow,
+.rq-backdrop ~ .react-flow .react-flow__background { background-color: transparent !important }
+
+.rq-clock {
+  --clock-size: clamp(60px, min(34vw, 25vh), 212px);
+  --clock-ease: cubic-bezier(.38, .05, .16, 1);
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  user-select: none;
+  right: 50%;
+  top: 50%;
+  transform: translate(50%, -50%) scale(1);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--cs-primary);
+  font-size: var(--clock-size);
+  line-height: 1;
+}
+.rq-clock time {
+  display: block;
+  color: color-mix(in oklch, var(--cs-primary) 50%, var(--cs-ink-2));
+}
+.rq-clock .rq-hours { color: var(--cs-ink) }
+.rq-clock time svg { width: 2em; height: 1em }
+.rq-clock span {
+  display: block;
+  margin-top: 10px;
+  color: var(--cs-ink-2);
+  font-size: clamp(14px, 2vw, 23px);
+  font-weight: 500;
+  letter-spacing: -.02em;
+  line-height: 1.4;
+}
+.rq-clock span::first-letter { text-transform: uppercase }
+.rq-clock[data-compact="true"] {
+  right: 52px;
+  top: 37px;
+  transform: translate(50%, -50%) scale(calc(24px / var(--clock-size)));
+}
+.rq-clock time { position: relative }
+.rq-clock time b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono);
+  font-size: .68em;
+  font-weight: 600;
+  letter-spacing: -.05em;
+  color: var(--cs-ink);
+  background: var(--cs-shell);
+  padding: .45em .75em;
+  border-radius: 2em;
+  opacity: 0;
+}
+.rq-clock[data-compact="true"] time svg { opacity: 0 }
+.rq-clock[data-compact="true"] time b { opacity: 1 }
+.rq-clock[data-compact="true"] span { opacity: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .rq-clock {
+    transition: right .8s var(--clock-ease), top .8s var(--clock-ease), transform .8s var(--clock-ease);
+  }
+  .rq-clock time > * { transition: opacity .15s }
+  .rq-clock[data-compact="true"] time > * { transition-delay: .64s }
+  .rq-clock span { transition: opacity .24s .48s }
+  .rq-clock[data-compact="true"] span { transition-delay: 0s }
+
+  [data-rq-in-view] .rq-board { animation: rq-board-enter .72s .14s cubic-bezier(.22,.8,.23,1) backwards }
+  [data-rq-in-view] iframe[data-revealed="true"] { animation: rq-reveal .55s ease-out }
+}
+@keyframes rq-board-enter {
+  from { opacity: 0; translate: 0 42px; scale: .89 }
+  to { opacity: 1; translate: 0 0; scale: 1 }
+}
+@keyframes rq-reveal {
+  from { opacity: 0; scale: .97 }
+  to { opacity: 1; scale: 1 }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root.rq-theme-fade::view-transition-group(root),
+  :root.rq-theme-fade::view-transition-old(root),
+  :root.rq-theme-fade::view-transition-new(root) {
+    animation-duration: 620ms;
+    animation-timing-function: cubic-bezier(.37, 0, .2, 1);
+  }
+  :root.rq-theme-fade::view-transition { pointer-events: none }
+}
+
+/* Extend only the shell surface through the spring's brief overshoot. */
+.rq-side-drawer::after {
+  content: "";
+  position: absolute;
+  inset: 0 -16px 0 auto;
+  width: 17px;
+  pointer-events: none;
+  background: var(--cs-shell);
+}

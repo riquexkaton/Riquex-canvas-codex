@@ -1,3 +1,5 @@
+import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
+import { BackgroundPicker } from "./CanvasBackground";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -72,6 +74,7 @@ function ToggleSwitch({
 }
 
 export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
+  const drawerMotion = useSideDrawerMotion();
   const [dev, setDev] = useState({...window.rqDev});
   useEffect(() => {
     const refresh = () => setDev({...window.rqDev});
@@ -87,6 +90,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     accentHue,
     accentIntensity,
     jelly, setJelly,
+    reviewMode, setReviewMode, showNeko, setShowNeko,
     showPins,
     prototypes,
     activeConversationId,
@@ -109,6 +113,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
       accentHue: s.accentHue,
       accentIntensity: s.accentIntensity,
       jelly: s.jelly, setJelly: s.setJelly,
+      reviewMode: s.reviewMode, setReviewMode: s.setReviewMode,
+      showNeko: s.showNeko, setShowNeko: s.setShowNeko,
       showPins: s.showPins,
       prototypes: s.prototypes,
       activeConversationId: s.activeConversationId,
@@ -186,11 +192,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
       {settingsOpen && (
         <motion.aside
           key="settings-drawer"
-          initial={{ x: "104%" }}
-          animate={{ x: "0%" }}
-          exit={{ x: "104%" }}
-          transition={{ type: "spring", stiffness: 360, damping: 34, mass: 0.88 }}
-          className="os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(760px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          {...drawerMotion}
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(760px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
         >
           <ConcaveCorner
             position="bottom-left"
@@ -390,9 +393,12 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
 
                       <div className="h-px bg-[var(--cs-outline)]/40" />
 
+                      <BackgroundPicker />
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
+
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-[13px] font-medium">Modo desarrollador</div>
+                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Modo desarrollador</div>
                           <div className="text-[11px] break-words text-[var(--cs-ink-2)]">{dev.status}</div>
                         </div>
                         <ToggleSwitch checked={dev.enabled} onChange={dev.toggle} ariaLabel="Modo desarrollador" />
@@ -400,7 +406,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       <div className="h-px bg-[var(--cs-outline)]/40" />
                       <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--cs-ink)]">
                         <span className="flex justify-between">Gelatina al mover frames
-                          <span className="text-[var(--cs-primary)]">{jelly ? jelly + "%" : "Desactivada"}</span>
+                          <span className="text-[var(--cs-primary)]">{jelly}%</span>
                         </span>
                         <span className="rq-jelly-slider">
                           <span aria-hidden="true" className="rq-jelly-track">
@@ -415,6 +421,23 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       </label>
                       <div className="h-px bg-[var(--cs-outline)]/40" />
 
+                      <div role="group" aria-label="Revisión automática" className="space-y-2">
+                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Revisión automática de frames</div>
+                        <div className="grid grid-cols-2 gap-1">
+                          {([["economy","Económica"],["balanced","Equilibrada"],["full","Exhaustiva"],["off","Desactivada"]] as const).map(([mode,label]) =>
+                            <button key={mode} type="button" aria-pressed={reviewMode === mode} onClick={() => setReviewMode(mode)}
+                              className={"rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
+                                ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
+                                : "bg-[var(--cs-surface-highest)] text-[var(--cs-ink)]")}>{label}</button>)}
+                        </div>
+                        <p className="text-xs opacity-75">{{economy:"Una captura reducida y control del DOM.",balanced:"Una captura y otra si hay correcciones.",full:"Varios tamaños y estados, hasta tres capturas.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
+                      </div>
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar a Neko sobre el chat</div>
+                        <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
+                      </div>
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar pines sobre el canvas</div>

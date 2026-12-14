@@ -1,3 +1,4 @@
+import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { MorphPill } from "./MorphPill";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -163,6 +164,7 @@ interface SectionDraftOverrides {
 }
 
 export function ReferencesDrawer() {
+  const drawerMotion = useSideDrawerMotion();
   const [group, setGroup] = useState<CategoryGroup>("all");
   const [toneFilter, setToneFilter] = useState<"all" | ReferenceTone>("all");
   const [query, setQuery] = useState("");
@@ -733,11 +735,8 @@ export function ReferencesDrawer() {
       {referencesOpen && (
         <motion.aside
           key="references-drawer"
-          initial={{ x: "104%" }}
-          animate={{ x: "0%" }}
-          exit={{ x: "104%" }}
-          transition={{ type: "spring", stiffness: 360, damping: 34, mass: 0.88 }}
-          className="os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(960px,calc(100%-16px))] flex-col rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          {...drawerMotion}
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(960px,calc(100%-16px))] flex-col rounded-l-[38px] bg-[var(--cs-shell)] p-5"
         >
           <ConcaveCorner
             position="bottom-left"

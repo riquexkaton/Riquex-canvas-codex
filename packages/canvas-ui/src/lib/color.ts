@@ -89,3 +89,35 @@ export function applyAccentToRoot(hue: number, intensity: number) {
   root.style.setProperty("--cs-hue", String(clampedHue));
   root.style.setProperty("--cs-chroma", chroma);
 }
+
+/** Group related hues in OKLCH, including the red wraparound at 360°. */
+export function dominantAccent(pixels: Uint8ClampedArray) {
+  const bins = Array.from({ length: 24 }, () => ({ weight: 0, x: 0, y: 0, sum: 0 }));
+  let total = 0, colored = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const weight = pixels[i + 3] / 255;
+    if (!weight) continue;
+    total += weight;
+    const rgb = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
+    const { hue, intensity } = hexToAccent(rgb.toString(16).padStart(6, "0"));
+    if (intensity < 10) continue;
+    colored += weight;
+    const angle = hue * Math.PI / 180;
+    const center = Math.round(hue / 15);
+    for (const offset of [-1, 0, 1]) {
+      const bin = bins[(center + offset + 24) % 24];
+      const w = weight * (offset === 0 ? 1 : 0.6);
+      bin.weight += w;
+      bin.x += w * Math.cos(angle);
+      bin.y += w * Math.sin(angle);
+      bin.sum += w * intensity;
+    }
+  }
+  if (!total) return null;
+  if (colored < total * .08) return { hue: 260, intensity: 0 };
+  const best = bins.reduce((a, b) => a.weight >= b.weight ? a : b);
+  return {
+    hue: Math.round(Math.atan2(best.y, best.x) * 180 / Math.PI + 360) % 360,
+    intensity: Math.min(85, Math.round(best.sum / best.weight))
+  };
+}

@@ -13,26 +13,33 @@ export function useJelly(x: number, y: number) {
     if (!el || !intensity) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let a = 0, b = 0, va = 0, vb = 0, frame = 0, time = 0;
-    let lastMove = 0;
-    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    let pendingX = 0, pendingY = 0, targetX = 0, targetY = 0;
+    const gain = Math.pow(intensity / 100, .72);
     function animate(now: number) {
-      const dt = Math.min(0.032, Math.max(0, now - time) / 1000);
+      const dt = Math.min(.05, Math.max(.001, (now - time) / 1000));
       time = now;
+      // Accumulate pointer travel per render and filter velocity over 32 ms.
+      const blend = 1 - Math.exp(-dt / .032);
+      const scale = 1 / (1000 * dt);
+      targetX += blend * (pendingX * scale - targetX);
+      targetY += blend * (pendingY * scale - targetY);
+      pendingX = pendingY = 0;
+      const goalX = Math.tanh(targetX * 1.8);
+      const goalY = Math.tanh(targetY * 1.8);
       // Integrate in short steps so the spring stays stable at low frame rates.
       const steps = Math.ceil(dt * 180);
       for (let i = 0; i < steps; i++) {
-        va -= (285 * a + 10 * va) * dt / steps;
-        vb -= (285 * b + 10 * vb) * dt / steps;
+        va -= (400 * (a - goalX) + 24 * va) * dt / steps;
+        vb -= (400 * (b - goalY) + 24 * vb) * dt / steps;
         a += va * dt / steps;
         b += vb * dt / steps;
       }
-      if (reduced.matches || Math.hypot(a,b,va/20,vb/20) < .003) {
+      if (reduced.matches || Math.hypot(a, b, va / 20, vb / 20, goalX, goalY) < .001) {
         el!.style.removeProperty("transform");
-        frame = 0;
+        a = b = va = vb = targetX = targetY = frame = 0;
         return;
       }
       // The lower edge lags the title bar. Keep the deformation bounded on tall pages.
-      const gain = Math.pow(intensity / 100, .72);
       const sx = Math.tanh(a) * gain;
       const sy = Math.tanh(b) * gain;
       const height = Math.max(320, el!.offsetHeight);
@@ -44,18 +51,8 @@ export function useJelly(x: number, y: number) {
     }
     kick.current = (dx, dy) => {
       if (reduced.matches || (!dx && !dy)) return;
-      // Keep a trailing edge during continuous movement, then let the spring settle.
-      const now = performance.now();
-      const dt = Math.max(12, Math.min(50, now - lastMove));
-      lastMove = now;
-      if (dx) {
-        va *= .25;
-        a = clamp(a * .55 + dx / dt * .95);
-      }
-      if (dy) {
-        vb *= .25;
-        b = clamp(b * .55 + dy / dt * .95);
-      }
+      pendingX += dx;
+      pendingY += dy;
       if (!frame) {
         time = performance.now();
         frame = requestAnimationFrame(animate);

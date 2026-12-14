@@ -1,6 +1,6 @@
 {
   "name": "riquex-canvas",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "description": "Canvas infinito para diseñar, comentar y probar prototipos HTML dentro de Codex.",
   "mcpServers": "./.mcp.json",
   "interface": {

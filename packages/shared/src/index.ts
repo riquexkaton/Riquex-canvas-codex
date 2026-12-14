@@ -132,7 +132,10 @@ export const CanvasSettingsSchema = z.object({
   accentHue: z.number().min(0).max(360).default(290),
   accentIntensity: z.number().min(0).max(100).default(72),
   autoRun: z.boolean().default(true),
-  jelly: z.number().min(0).max(100).default(20),
+  jelly: z.number().min(0).max(100).default(0),
+  developerMode: z.boolean().default(false),
+  reviewMode: z.enum(["economy", "balanced", "full", "off"]).default("balanced"),
+  showNeko: z.boolean().default(true),
   showPins: z.boolean().default(true)
 });
 export type CanvasSettings = z.infer<typeof CanvasSettingsSchema>;

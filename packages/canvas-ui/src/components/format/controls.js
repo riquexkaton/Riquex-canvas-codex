@@ -4,6 +4,8 @@ import {
   Type,
   Palette,
   SquareDashed,
+  Link2,
+  Unlink,
   RotateCcw,
   Check,
   TextCursorInput,
@@ -32,6 +34,8 @@ const icons = {
   Type,
   Palette,
   SquareDashed,
+  Link2,
+  Unlink,
   RotateCcw,
   Check,
   TextCursorInput,
@@ -69,7 +73,7 @@ export function mountControls(
   shadow.innerHTML =
     "<style>" +
     css +
-    '</style><section><div id="sheet" hidden><div id="material" class="os-squircle"></div></div><div id="bar" role="group" aria-label="Formato"></div></section>';
+    '</style><section><div id="panels"><div id="sheet" hidden><div id="material" class="os-squircle"></div></div></div><div id="bar" role="group" aria-label="Formato"></div></section>';
   const $ = (id) => shadow.getElementById(id),
     bar = $("bar");
   const sheet = $("sheet"),
@@ -210,24 +214,60 @@ export function mountControls(
     `
 <div class="line field">${icon("text-cursor-input")}<input id="content" aria-label="Contenido" placeholder="Texto" ></div>
 <div class="line"><div class="menu grow" id="family"></div>
-<div class="line" id="sizes"><input id="size" inputmode="numeric" maxlength="2" aria-label="Tamaño"></div></div>
+<div class="line" id="sizes"><input id="size" inputmode="decimal"  aria-label="Tamaño"></div></div>
 <div class="line"><div class="segment grow" id="format"></div><div class="segment grow" id="align"></div></div>
 <div class="menu" id="weight"></div>`,
   );
   $("content").oninput = (e) => (text.data = e.target.value);
 
-  $("family").onchange = (e) => (sample.style.fontFamily = e.target.value);
-  $("size").oninput = (e) => {
-    if (+e.target.value >= 8 && +e.target.value <= 48)
-      sample.style.fontSize = e.target.value + "px";
+  const setType = (prop, value) =>
+    sample.style.setProperty(prop, value, "important");
+  $("family").onchange = (e) =>
+    setType("font-family", JSON.stringify(e.target.value));
+  const size = $("size");
+  const numericSize = () => Number(size.value.replace(",", "."));
+  function showSize() {
+    size.value = String(
+      +parseFloat(sample.style.fontSize || initialStyle.fontSize).toFixed(2),
+    );
+  }
+  size.oninput = () => {
+    const n = numericSize();
+    const ok = Number.isFinite(n) && n >= 1 && n <= 999;
+    error(size, ok ? "" : "Tamaño válido de 1 a 999 px");
+    if (ok) setType("font-size", n + "px");
   };
-  $("size").onchange = () =>
-    ($("size").value = parseInt(sample.style.fontSize));
+  size.onchange = () => {
+    if (!size.hasAttribute("aria-invalid")) showSize();
+  };
+  size.onkeydown = (e) => {
+    if (e.key === "Enter") size.blur();
+    if (["ArrowUp", "ArrowDown"].includes(e.key)) {
+      e.preventDefault();
+      stepSize((e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1));
+    }
+  };
+  function stepSize(d) {
+    size.value = String(
+      Math.min(
+        999,
+        Math.max(
+          1,
+          +((numericSize() || parseFloat(initialStyle.fontSize)) + d).toFixed(
+            2,
+          ),
+        ),
+      ),
+    );
+    size.oninput();
+  }
+  let normalWeight = "400";
   $("weight").onchange = () => {
-    sample.style.fontWeight = $("weight").value;
+    setType("font-weight", $("weight").value);
+    if (+$("weight").value < 700) normalWeight = $("weight").value;
     $("format").firstChild.setAttribute(
       "aria-pressed",
-      $("weight").value === "700",
+      +$("weight").value >= 700,
     );
   };
   for (const [name, n, key, value] of [
@@ -242,14 +282,24 @@ export function mountControls(
         const on = b.getAttribute("aria-pressed") !== "true";
         b.setAttribute("aria-pressed", on);
         if (key === "fontWeight") {
-          $("weight").value = on ? "700" : "400";
+          $("weight").value = on ? "700" : normalWeight;
           $("weight").onchange();
-        } else
-          sample.style[key] = on
-            ? value
-            : key === "fontStyle"
-              ? "normal"
-              : "none";
+        } else if (key === "fontStyle")
+          setType("font-style", on ? "italic" : "normal");
+        else {
+          const lines = new Set(
+            (
+              sample.style.textDecorationLine || initialStyle.textDecorationLine
+            ).split(" "),
+          );
+          lines.delete("none");
+          if (on) lines.add("underline");
+          else lines.delete("underline");
+          setType(
+            "text-decoration-line",
+            Array.from(lines).join(" ") || "none",
+          );
+        }
       },
       $("format"),
     );
@@ -261,7 +311,7 @@ export function mountControls(
       ["Centrar", "align-center", "center"],
       ["Derecha", "align-right", "right"],
     ],
-    (v) => (sample.style.textAlign = v),
+    (v) => setType("text-align", v),
   );
   const colors = component(
     "paint",
@@ -269,8 +319,8 @@ export function mountControls(
     "palette",
     `
 <div class="segment" id="targets"></div>
-<div class="line" style="gap:15px"><div id="plane"><span id="point"></span></div>
-<div class="stack"><div id="preview"></div><div id="swatches"></div><div class="line field">#<input id="hex" aria-label="HEX" maxlength="6"></div></div></div>
+<div class="line" style="gap:15px"><div id="plane" role="slider" aria-label="Rueda de color" aria-valuemin="0" aria-valuemax="360" tabindex="0"><span id="point"></span></div>
+<div class="stack"><div id="preview"></div><div id="swatches"></div><div class="line field">#<input id="hex" aria-label="HEX" spellcheck="false"></div></div></div>
 <div class="line field">${icon("sun")}<div id="light"></div><output id="lum"></output></div>
 <div class="line field">${icon("blend")}<div id="alpha"></div><output id="pct"></output></div>`,
   );
@@ -280,12 +330,53 @@ export function mountControls(
     "square-dashed",
     `
 <div class="line"><div class="segment grow" id="strokes"></div><button id="chip" title="Color del borde" aria-label="Color del borde"></button></div>
-<div class="line field" title="Grosor">${icon("layers")}<div id="width"></div><output id="px"></output></div>
-<div id="shape" class="segment"></div><div class="line field" title="Radio">${icon("radius")}<div id="radius"></div><output id="round"></output></div>`,
+<div class="line field" title="Grosor">${icon("layers")}<div id="width"></div><input class="metric" id="px" aria-label="Grosor en píxeles" inputmode="decimal"></div>
+<div id="shape" class="segment"></div><div class="line field" title="Radio">${icon("radius")}<div id="radius"></div><input class="metric" id="round" aria-label="Valor del radio"></div>
+<div class="line"><div class="segment grow" id="corners"></div><button id="link">${icon("link2")}${icon("unlink")}</button></div>`,
   );
   bar.insertAdjacentHTML("beforeend", "<b></b>");
   button("Restablecer", "rotate-ccw", reset);
   button("Listo", "check", save).id = "apply";
+
+  const corners = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"];
+  const sides = ["Top", "Right", "Bottom", "Left"];
+  const shapeNames = {
+    "superellipse(0)": "bevel",
+    "superellipse(1)": "round",
+    "superellipse(2)": "squircle",
+    "superellipse(-1)": "scoop",
+    "superellipse(-infinity)": "notch",
+  };
+  let radii, shapes, linked, corner, strokes, widths;
+  const uniform = (values) => values.every((v) => v === values[0]);
+  const visibleStroke = () =>
+    strokes.some((s, i) => !["none", "hidden"].includes(s) && widths[i] > 0);
+  function displayStroke() {
+    const on = visibleStroke(),
+      mixed = !uniform(widths) || !uniform(strokes);
+    choose("strokes", !on ? "none" : uniform(strokes) ? strokes[0] : "");
+    $("width").limit(
+      Math.max(16, Number($("width").getAttribute("aria-valuemax")), ...widths),
+    );
+    $("width").value = on ? widths[0] : 0;
+    $("px").value = !on ? "0px" : mixed ? "Mixto" : widths[0] + "px";
+    $("width").setAttribute("aria-valuetext", $("px").value);
+    $("width").parentElement.classList.toggle("off", !on);
+  }
+  function writeWidth(value) {
+    if (value > 0 && !visibleStroke()) {
+      if (strokes.every((v) => v === "none" || v === "hidden")) {
+        strokes.fill("solid");
+        sample.style.borderStyle = "solid";
+      }
+    }
+    widths.fill(value);
+    sample.style.borderWidth = value + "px";
+    displayStroke();
+  }
+  function ensureBorder() {
+    if (!visibleStroke()) writeWidth(widths.find((n) => n > 0) || 2);
+  }
   segments(
     "strokes",
     [
@@ -294,31 +385,136 @@ export function mountControls(
       ["Discontinuo", "square-dashed", "dashed"],
       ["Punteado", "ellipsis", "dotted"],
     ],
-    (v) => {
-      sample.style.borderStyle = v;
-      if (v !== "none") ensureBorder();
+    (value) => {
+      sample.style.borderStyle = value;
+      strokes.fill(value);
+      if (value !== "none") ensureBorder();
+      displayStroke();
     },
   );
-  function ensureBorder() {
-    if (!+$("width").value) $("width").value = 2;
-    if (!sample.style.borderStyle || sample.style.borderStyle === "none")
-      sample.style.borderStyle = "solid";
-    $("width").oninput();
+  $("width").oninput = () => writeWidth($("width").value);
+  function displayCorners() {
+    $("link").setAttribute("aria-pressed", linked);
+    $("link").setAttribute(
+      "aria-label",
+      linked ? "Desvincular esquinas" : "Vincular esquinas",
+    );
+    $("link").title = $("link").getAttribute("aria-label");
+    $("link")
+      .querySelectorAll("svg,i")
+      .forEach(
+        (el, i) =>
+          (el.style.display = (linked ? i === 0 : i === 1) ? "" : "none"),
+      );
+    const mixed = !uniform(radii) || !uniform(shapes);
+    $("corners").classList.toggle("linked", linked);
+    $("corners").setAttribute(
+      "aria-label",
+      mixed ? "Esquinas con valores distintos" : "Esquinas",
+    );
+    Array.from($("corners").children).forEach((b, i) => {
+      b.setAttribute("aria-pressed", linked || i === corner);
+      b.lastChild.textContent = radii[i];
+      b.title = b.getAttribute("aria-label") + " · " + radii[i];
+    });
+    const value = radii[corner];
+    $("round").value = value;
+    const n = parseFloat(value) || 0;
+    $("radius").limit(
+      Math.max(
+        value.endsWith("%") ? 100 : 64,
+        Number($("radius").getAttribute("aria-valuemax")),
+        n,
+      ),
+    );
+    $("radius").value = n;
+    $("radius").setAttribute("aria-valuetext", value);
+    choose("shape", shapes[corner]);
   }
-  $("width").oninput = () => {
-    const v = $("width").value;
-    if (
-      +v &&
-      (!sample.style.borderStyle || sample.style.borderStyle === "none")
-    )
-      sample.style.borderStyle = "solid";
-    sample.style.borderWidth = v + "px";
-    $("px").textContent = v + "px";
-    choose("strokes", +v ? sample.style.borderStyle : "none");
+  function applyCorner(prop, value) {
+    for (const [i, name] of corners.entries()) {
+      if (!linked && i !== corner) continue;
+      if (prop === "radius") {
+        radii[i] = value;
+        sample.style["border" + name + "Radius"] = value;
+      } else {
+        shapes[i] = value;
+        sample.style["corner" + name + "Shape"] = value;
+      }
+    }
+    displayCorners();
+  }
+  function initBorders(style) {
+    widths = sides.map(
+      (side) => parseFloat(style["border" + side + "Width"]) || 0,
+    );
+    strokes = sides.map((side) => style["border" + side + "Style"] || "none");
+    radii = corners.map((c) => style["border" + c + "Radius"] || "0px");
+    shapes = corners.map((c) => {
+      const shape = style["corner" + c + "Shape"];
+      return shapeNames[shape] || shape || "round";
+    });
+    linked = uniform(radii) && uniform(shapes);
+    corner = 0;
+    displayStroke();
+    displayCorners();
+  }
+  [
+    "Superior izquierda",
+    "Superior derecha",
+    "Inferior derecha",
+    "Inferior izquierda",
+  ].forEach((name, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", name);
+    b.innerHTML = "<i></i><span></span>";
+    b.onclick = () => {
+      corner = i;
+      linked = false;
+      displayCorners();
+    };
+    $("corners").append(b);
+  });
+  $("link").onclick = () => {
+    linked = !linked;
+    displayCorners();
   };
   $("radius").oninput = () =>
-    (sample.style.borderRadius = $("round").textContent =
-      $("radius").value + "px");
+    applyCorner(
+      "radius",
+      $("radius").value + (radii[corner].endsWith("%") ? "%" : "px"),
+    );
+  for (const id of ["round", "px"]) {
+    const field = $(id);
+    field.oninput = () => {
+      const value = field.value.trim().replace(",", ".");
+      const valid =
+        /^(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:px|%)?$/.test(value) &&
+        !(id === "px" && value.endsWith("%")) &&
+        Number.isFinite(parseFloat(value));
+      error(
+        field,
+        valid
+          ? ""
+          : id === "px"
+            ? "Usa un grosor positivo o cero en px"
+            : "Usa un radio en px o %, por ejemplo 12px",
+      );
+    };
+    field.onchange = () => {
+      if (field.hasAttribute("aria-invalid")) return;
+      const n = parseFloat(field.value.replace(",", "."));
+      if (id === "px") writeWidth(n);
+      else
+        applyCorner(
+          "radius",
+          n + (field.value.trim().endsWith("%") ? "%" : "px"),
+        );
+    };
+    field.onkeydown = (e) => {
+      if (e.key === "Enter") field.blur();
+    };
+  }
   $("chip").onclick = () => {
     target("borderColor");
     show(colors);
@@ -333,18 +529,24 @@ export function mountControls(
     el.setAttribute("aria-valuemax", max);
     el.setAttribute("aria-valuemin", 0);
     el.innerHTML = "<i></i><b></b>";
+    el.limit = (value) => {
+      max = value;
+      el.setAttribute("aria-valuemax", max);
+    };
     let n = 0;
     Object.defineProperty(el, "value", {
       get: () => n,
       set: (x) => {
-        n = Math.max(0, Math.min(max, Math.round(x)));
+        n = Math.max(0, Math.min(max, x));
         el.style.setProperty("--pos", 3 + (94 * n) / max + "%");
         el.setAttribute("aria-valuenow", n);
       },
     });
     function move(e) {
       const r = el.getBoundingClientRect();
-      el.value = (((e.clientX - r.left) / r.width - 0.03) * max) / 0.94;
+      el.value = Math.round(
+        (((e.clientX - r.left) / r.width - 0.03) * max) / 0.94,
+      );
       el.oninput();
     }
     el.onpointerdown = (e) => {
@@ -378,81 +580,221 @@ export function mountControls(
     v = $("light").value / 100;
     paint();
   };
+  const probe = document.createElement("canvas").getContext("2d");
+  function available(name) {
+    function width(base) {
+      probe.font = '48px "' + name + '", ' + base;
+      return probe.measureText("Riquex MWim 12345").width;
+    }
+    return width("monospace") === width("serif");
+  }
+  const fonts = [
+    "Google Sans Flex",
+    "Google Sans Code",
+    ...[
+      "Arial",
+      "Arial Black",
+      "Arial Narrow",
+      "Aptos",
+      "Bahnschrift",
+      "Calibri",
+      "Cambria",
+      "Candara",
+      "Century Gothic",
+      "Comic Sans MS",
+      "Consolas",
+      "Constantia",
+      "Corbel",
+      "Courier New",
+      "Ebrima",
+      "Franklin Gothic Medium",
+      "Gabriola",
+      "Gadugi",
+      "Garamond",
+      "Georgia",
+      "Impact",
+      "Ink Free",
+      "Inter",
+      "Lucida Console",
+      "Lucida Sans Unicode",
+      "Malgun Gothic",
+      "Microsoft Sans Serif",
+      "Palatino Linotype",
+      "Roboto",
+      "Segoe Print",
+      "Segoe Script",
+      "Segoe UI",
+      "Segoe UI Variable",
+      "Sitka Text",
+      "Sylfaen",
+      "Tahoma",
+      "Times New Roman",
+      "Trebuchet MS",
+      "Verdana",
+      "Yu Gothic",
+    ].filter(available),
+  ];
+  function fontOption(b, key) {
+    b.style.fontFamily = JSON.stringify(key);
+    b.insertAdjacentHTML("beforeend", icon("check"));
+  }
+  function weightOption(b, key, label) {
+    const sample = document.createElement("span");
+    sample.textContent = "Aa";
+    sample.style.fontWeight = key;
+    sample.setAttribute("aria-hidden", "true");
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.replaceChildren(sample, label.split(" · ")[0]);
+  }
   function menu(id, title, values) {
     const root = $(id),
-      trigger = button(
-        title,
-        "chevron-down",
-        () => {
-          const open = list.hidden;
-          closeMenus();
-          list.hidden = !open;
-          if (open) {
-            bloom(list, 0, 9);
-            Array.from(list.children).forEach((b, i) => bloom(b, i * 24, 4));
-          }
-        },
-        root,
-      );
+      family = id === "family";
+    const list = document.createElement("div");
+    list.className = "options " + id + "-options";
+    list.hidden = true;
+    list.id = id + "-choices";
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Opciones de " + title.toLowerCase());
+    const trigger = button(
+      title,
+      "chevron-down",
+      () => {
+        const open = list.hidden;
+        closeMenus();
+        if (!open) return;
+        list.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+        if (family) {
+          search.value = "";
+          filter();
+          search.focus({ preventScroll: true });
+        }
+        const active = items.querySelector("[aria-pressed=true]");
+        items.scrollTop = active ? active.offsetTop - (items.clientHeight-active.offsetHeight)/2 : 0;
+        if (!family) (active || items.firstElementChild)?.focus({ preventScroll: true });
+        bloom(list, 0, 9);
+      },
+      root,
+    );
+    trigger.setAttribute("aria-controls", list.id);
+    trigger.setAttribute("aria-expanded", "false");
     const caption = document.createElement("span");
     trigger.prepend(caption);
-    const list = document.createElement("div");
-    list.className = "options";
-    list.hidden = true;
-    root.append(list);
+    const items = document.createElement("div");
+    items.className = "choices";
+    const search = document.createElement("input");
+    function filter() {
+      list.querySelector(".line button").hidden = !search.value;
+      items.scrollTop = 0;
+      const q = search.value.trim().toLowerCase();
+      for (const b of items.children)
+        b.hidden = !b.textContent.toLowerCase().includes(q);
+      items.classList.toggle(
+        "empty",
+        !items.querySelector("button:not([hidden])"),
+      );
+    }
+    if (family) {
+      const row = document.createElement("div");
+      row.className = "line";
+      search.placeholder = "Buscar fuente";
+      search.setAttribute("aria-label", search.placeholder);
+      row.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>';
+      row.append(search);
+      const clear = button(
+        "Limpiar búsqueda",
+        "x",
+        () => {
+          search.value = "";
+          filter();
+          search.focus();
+        },
+        row,
+      );
+      clear.hidden = true;
+      search.oninput = filter;
+      list.append(row);
+    }
+    list.append(items);
+    $("panels").append(list);
+    list.onkeydown = (e) => {
+      const visible = Array.from(
+        items.querySelectorAll("button:not([hidden])"),
+      );
+      if (e.key === "Enter" && e.target === search) visible[0]?.click();
+      const step = { ArrowDown: 3, ArrowUp: -3, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!family && step) {
+        e.preventDefault();
+        const index = visible.indexOf(e.target);
+        visible[index < 0 ? 0 : index + step]?.focus();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        visible[
+          Math.max(
+            0,
+            Math.min(
+              visible.length - 1,
+              visible.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1),
+            ),
+          )
+        ]?.focus();
+      }
+    };
     let value;
     Object.defineProperty(root, "value", {
       get: () => value,
       set: (x) => {
-        value = String(x);
+        value = String(x).trim();
         caption.textContent = values[value] ?? value;
-        chooseList();
+        trigger.title = caption.textContent;
+        if (family) caption.style.fontFamily = JSON.stringify(value);
+        for (const b of items.children)
+          b.setAttribute("aria-pressed", b.dataset.value === value);
       },
     });
-    function chooseList() {
-      for (const b of list.children)
-        b.setAttribute("aria-pressed", b.dataset.value === value);
-    }
     for (const [key, label] of Object.entries(values)) {
       const b = document.createElement("button");
       b.textContent = label;
       b.dataset.value = key;
-      if (id === "weight") b.style.fontWeight = key;
+      if (family) fontOption(b, key);
+      else weightOption(b, key, label);
       b.onclick = () => {
         root.value = key;
         root.onchange({ target: root });
         closeMenus();
-        trigger.focus();
+        trigger.focus({ preventScroll: true });
       };
-      list.append(b);
+      items.append(b);
     }
   }
   function closeMenus() {
     shadow.querySelectorAll(".options").forEach((el) => (el.hidden = true));
+    shadow
+      .querySelectorAll(".menu>button")
+      .forEach((el) => el.setAttribute("aria-expanded", "false"));
   }
   shadow.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".menu")) closeMenus();
+    if (!e.target.closest(".menu,.options")) closeMenus();
   });
-  menu(
-    "family",
-    "Fuente",
-    Object.fromEntries(
-      ["Google Sans Flex", "Georgia", "Arial", "Consolas"].map((n) => [n, n]),
-    ),
-  );
+  menu("family", "Fuente", Object.fromEntries(fonts.map((n) => [n, n])));
   menu("weight", "Peso", {
+    100: "Thin · 100",
+    200: "ExtraLight · 200",
+    300: "Light · 300",
     400: "Regular · 400",
     500: "Medium · 500",
     600: "Semibold · 600",
     700: "Bold · 700",
+    800: "ExtraBold · 800",
+    900: "Black · 900",
   });
   for (const d of [-1, 1]) {
     const b = button(
       d < 0 ? "Reducir" : "Aumentar",
       d < 0 ? "minus" : "plus",
       () => {
-        $("size").value = Math.min(48, Math.max(8, +$("size").value + d));
-        $("size").oninput();
+        stepSize(d);
       },
       $("sizes"),
     );
@@ -471,12 +813,12 @@ export function mountControls(
     b.dataset.value = shape;
     b.innerHTML = '<span style="corner-shape:' + shape + '"></span>';
     b.onclick = () => {
-      choose("shape", shape);
-      sample.style.cornerShape = shape;
-      if (!+$("radius").value) {
-        $("radius").value = 16;
-        $("radius").oninput();
-      }
+      applyCorner("shape", shape);
+      if (
+        !parseFloat(radii[corner]) &&
+        (!linked || radii.every((r) => !parseFloat(r)))
+      )
+        applyCorner("radius", "16px");
     };
     $("shape").append(b);
   }
@@ -527,7 +869,7 @@ export function mountControls(
       : 290;
     paint(edit);
   }
-  function paint(edit = true) {
+  function paint(edit = true, adjustingAlpha = false) {
     const hex = [5, 3, 1]
       .map((n) => {
         const k = (n + h / 60) % 6;
@@ -539,7 +881,12 @@ export function mountControls(
       })
       .join("")
       .toUpperCase();
-    if (edit && paints[key].alpha === 0 && !+$("alpha").value)
+    if (
+      !adjustingAlpha &&
+      edit &&
+      paints[key].alpha === 0 &&
+      !+$("alpha").value
+    )
       $("alpha").value = 100;
     const alpha = +$("alpha").value;
     paints[key] = { hex, alpha };
@@ -549,9 +896,23 @@ export function mountControls(
     const angle = (h * Math.PI) / 180;
     $("point").style.left = 50 + 50 * s * Math.cos(angle) + "%";
     $("point").style.top = 50 + 50 * s * Math.sin(angle) + "%";
-    $("light").value = v * 100;
+    $("light").value = Math.round(v * 100);
     $("lum").textContent = $("light").value + "%";
+    error($("hex"), "");
     sheet.style.setProperty("--current", "#" + hex);
+    sheet.style.setProperty(
+      "--rgba",
+      "#" +
+        hex +
+        Math.round(alpha * 2.55)
+          .toString(16)
+          .padStart(2, "0"),
+    );
+    $("plane").setAttribute("aria-valuenow", Math.round(h));
+    $("plane").setAttribute(
+      "aria-valuetext",
+      "Tono " + Math.round(h) + "°, saturación " + Math.round(s * 100) + " %",
+    );
     for (const b of $("swatches").children)
       b.classList.toggle("chosen", b.dataset.hex === hex);
     if (edit) {
@@ -585,12 +946,35 @@ export function mountControls(
     b.onclick = () => readHex(b.dataset.hex);
     $("swatches").append(b);
   }
-  $("hex").onchange = (e) =>
-    /^[a-f0-9]{6}$/i.test(e.target.value)
-      ? readHex(e.target.value)
-      : paint(false);
-
-  $("alpha").oninput = () => paint();
+  const hexField = $("hex");
+  const cleanHex = () => hexField.value.trim().replace(/^#/, "");
+  hexField.oninput = () =>
+    error(
+      hexField,
+      /^(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(cleanHex())
+        ? ""
+        : "Usa 3 o 6 dígitos HEX, por ejemplo #FF00FF",
+    );
+  hexField.onchange = () => {
+    if (hexField.hasAttribute("aria-invalid")) return;
+    const code = cleanHex();
+    readHex(code.length === 3 ? [...code].map((c) => c + c).join("") : code);
+  };
+  hexField.onkeydown = (e) => {
+    if (e.key === "Enter") hexField.blur();
+  };
+  $("alpha").oninput = () => paint(true, true);
+  $("plane").onkeydown = (e) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key))
+      return;
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+      h = (h + (e.key === "ArrowLeft" ? -step : step) + 360) % 360;
+    else s = clamp(s + (e.key === "ArrowUp" ? step : -step) / 100);
+    if (!v) v = 1;
+    paint();
+  };
   const clamp = (x) => Math.min(1, Math.max(0, x));
   $("plane").onpointerdown = (e) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -611,31 +995,30 @@ export function mountControls(
 
   function reset() {
     restore();
+    shadow
+      .querySelectorAll("[aria-invalid=true]")
+      .forEach((field) => error(field, ""));
     const style = initialStyle;
     $("content").disabled = !text;
     $("content").placeholder = text ? "Texto" : "Sin texto directo";
     $("content").value = text?.data.trim() || "";
     $("family").value = style.fontFamily.split(",")[0].replace(/["']/g, "");
     $("weight").value = style.fontWeight;
-    $("size").value = parseFloat(style.fontSize);
+    normalWeight = +style.fontWeight < 700 ? style.fontWeight : "400";
+    size.value = String(+parseFloat(style.fontSize).toFixed(2));
     choose(
       "align",
       { start: "left", end: "right" }[style.textAlign] || style.textAlign,
     );
     const flags = [
       +style.fontWeight >= 700,
-      style.fontStyle === "italic",
+      style.fontStyle !== "normal",
       style.textDecorationLine.includes("underline"),
     ];
     Array.from($("format").children).forEach((b, i) =>
       b.setAttribute("aria-pressed", flags[i]),
     );
-    $("width").value = parseFloat(style.borderTopWidth);
-    $("px").textContent = $("width").value + "px";
-    $("radius").value = parseFloat(style.borderTopLeftRadius);
-    $("round").textContent = $("radius").value + "px";
-    choose("strokes", style.borderTopStyle);
-    choose("shape", sample.style.cornerShape || "round");
+    initBorders(style);
     paints = {};
     for (const key of ["color", "backgroundColor", "borderColor"]) {
       ctx.clearRect(0, 0, 1, 1);
@@ -672,6 +1055,136 @@ export function mountControls(
     );
   }
 
+  const decision = document.createElement("dialog");
+  decision.setAttribute("aria-label", "Cambios sin guardar");
+  decision.innerHTML =
+    '<strong>¿Guardar los cambios?</strong><div class="line"><button id="stay">Seguir editando</button><button id="drop">Descartar</button><button id="keep">Guardar</button></div>';
+  shadow.append(decision);
+  $("stay").onclick = () => decision.close();
+  $("keep").onclick = () => {
+    decision.close();
+    save();
+  };
+  const hint = document.createElement("div");
+  hint.id = "hint";
+  hint.hidden = true;
+  hint.setAttribute("role", "tooltip");
+  shadow.append(hint);
+  const shortcuts = {
+    Listo: "Ctrl + Intro",
+    Cancelar: "Esc",
+    Color: "",
+    "Rueda de color": "← → tono · ↑ ↓ saturación",
+  };
+  let delay;
+  function hideHint() {
+    clearTimeout(delay);
+    hint.hidden = true;
+  }
+  function help(e) {
+    const b = e.target.closest("button,[role=slider],#plane");
+    if (!b || b.closest(".options,dialog")) return;
+    const label = b.getAttribute("aria-label") || b.title;
+    if (!label) return;
+    hideHint();
+    delay = setTimeout(
+      () => {
+        if (!b.isConnected || !b.offsetWidth) return;
+        hint.textContent =
+          label + (shortcuts[label] ? " · " + shortcuts[label] : "");
+        hint.hidden = false;
+        const r = b.getBoundingClientRect();
+        hint.style.left =
+          Math.max(
+            5,
+            Math.min(
+              innerWidth - hint.offsetWidth - 5,
+              r.left + (r.width - hint.offsetWidth) / 2,
+            ),
+          ) + "px";
+        hint.style.top =
+          (r.top > 50 ? r.top - hint.offsetHeight - 6 : r.bottom + 6) + "px";
+      },
+      e.type === "focusin" ? 150 : 420,
+    );
+  }
+  shadow.addEventListener("pointerover", help);
+  shadow.addEventListener("focusin", help);
+  for (const event of ["pointerout", "focusout", "pointerdown", "click"])
+    shadow.addEventListener(event, hideHint);
+  const invalid = () => shadow.querySelector("[aria-invalid=true]");
+  function error(field, message) {
+    const panel = field.closest("article");
+    let status = panel.querySelector(".feedback");
+    if (!status) {
+      status = document.createElement("div");
+      status.className = "feedback";
+      status.setAttribute("role", "alert");
+      status.id = "feedback-" + panel.getAttribute("aria-label");
+      panel.append(status);
+    }
+    if (message) {
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", status.id);
+      field.dataset.problem = message;
+    } else {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    }
+    status.textContent =
+      panel.querySelector("[aria-invalid=true]")?.dataset.problem || "";
+    status.hidden = !status.textContent;
+  }
+  function validate() {
+    if (shadow.activeElement instanceof HTMLInputElement)
+      shadow.activeElement.blur();
+    const field = invalid();
+    if (!field) return true;
+    const part = [textEditor, colors, borders].find((p) =>
+      p.panel.contains(field),
+    );
+    if (part !== current) show(part);
+    closeMenus();
+    field.focus();
+    field.select();
+    return false;
+  }
+  function escape() {
+    hideHint();
+    if (decision.open) {
+      decision.close();
+      return true;
+    }
+    const menu = shadow.querySelector(".menu>button[aria-expanded=true]");
+    if (menu) {
+      closeMenus();
+      menu.focus();
+      return true;
+    }
+    if (current) {
+      const trigger = current.trigger;
+      show(null);
+      trigger.focus();
+      return true;
+    }
+    return false;
+  }
+  function confirm(discard) {
+    if (decision.open) return;
+    hideHint();
+    $("drop").onclick = () => {
+      decision.close();
+      discard();
+    };
+    decision.showModal();
+    $("stay").focus();
+  }
+  shadow.addEventListener("keydown", (e) => {
+    if (!decision.open && (e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      save();
+    }
+  });
   button("Cancelar", "x", cancel);
   for (const node of shadow.querySelectorAll("[data-lucide]")) {
     const name = node.dataset.lucide.replace(/(^|-)(.)/g, (_, dash, c) =>
@@ -725,4 +1238,5 @@ export function mountControls(
       );
     }
   });
+  return { escape, validate, confirm, invalid: () => !!invalid() };
 }

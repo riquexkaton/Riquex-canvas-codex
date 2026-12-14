@@ -1337,7 +1337,7 @@ async function acquireSharedBrowser(): Promise<Browser> {
 
 async function pruneOldReviewCaptures(dir: string, keep = 24): Promise<void> {
   try {
-    const names = (await fsp.readdir(dir)).filter((n) => /^review-.*\.jpg$/i.test(n));
+    const names = (await fsp.readdir(dir)).filter((n) => /^review-.*\.(jpg|webp)$/i.test(n));
     if (names.length <= keep) return;
     const stats = await Promise.all(
       names.map(async (name) => {
@@ -1373,6 +1373,7 @@ export async function inspectLocalPreview(params: {
   height?: number;
   multiDevice?: boolean;
   viewportPreset?: "desktop" | "tablet" | "mobile" | "custom";
+  automatic?: { budget: number; width: number; region?: string };
   isCancelled?: () => boolean;
 }): Promise<VisualReviewReport> {
   const startedAt = Date.now();
@@ -1476,6 +1477,10 @@ export async function inspectLocalPreview(params: {
       ];
 
   const browser = await acquireSharedBrowser();
+  const auto = params.automatic;
+  if (auto && multiDevice) {
+    presets.unshift({ id: "current", label: baseWidth + "×" + baseHeight, width: baseWidth, height: baseHeight, maxCapH: 2200, captureByDefault: true });
+  }
   const firstVp = presets[0];
   const context = await browser.newContext({
     viewport: { width: firstVp.width, height: firstVp.height },
@@ -1511,6 +1516,10 @@ export async function inspectLocalPreview(params: {
       }
     });
 
+    page.on("requestfailed", request => {
+      if (["image","font"].includes(request.resourceType()) && networkErrors.length < 4)
+        networkErrors.push(request.resourceType() + " " + request.url().split("?")[0].slice(0,90));
+    });
     await page.goto(params.url, { waitUntil: "domcontentloaded", timeout: 15000 });
     await page.waitForLoadState("networkidle", { timeout: 2200 }).catch(() => {});
     await page.evaluate(() => document.fonts?.ready).catch(() => {});
@@ -2018,20 +2027,33 @@ export async function inspectLocalPreview(params: {
       labelSuffix = ""
     ) => {
       // Cap capture width at 1024px via Chromium compositor scale (~36% fewer vision tokens, crisp UI text)
-      const cdpScale = vp.width > 1024 ? 1024 / vp.width : 1;
+      let x = 0, width = vp.width;
+      if (auto?.region) {
+        const rect = await page.evaluate(selector => {
+          const r = document.querySelector(selector)?.getBoundingClientRect();
+          return r && { left:r.left, top:r.top + scrollY, right:r.right, bottom:r.bottom + scrollY };
+        }, auto.region).catch(() => null);
+        if (rect && rect.right > 0 && rect.left < width && rect.bottom > rect.top) {
+          x = Math.max(0, Math.floor(rect.left)-40);
+          width = Math.min(width, Math.ceil(rect.right)+40)-x;
+          yStart = Math.max(0, Math.floor(rect.top)-40);
+          capH = Math.max(1, Math.ceil(rect.bottom)+40-yStart);
+        }
+      }
+      const cdpScale = Math.min(1,(auto?.width ?? 1024)/width,auto ? auto.width*1.5/capH : 1);
       const outPath = path.join(
         params.outDir,
-        `review-${params.filePrefix}-${stamp}-${vp.id}${suffix}.jpg`
+        `review-${params.filePrefix}-${stamp}-${vp.id}${suffix}.${auto ? "webp" : "jpg"}`
       );
       const shotData = await cdp.send("Page.captureScreenshot", {
-        format: "jpeg",
+        format: auto ? "webp" : "jpeg",
         quality: vp.width >= 2560 ? 70 : 74,
         captureBeyondViewport: true,
         fromSurface: true,
         clip: {
-          x: 0,
+          x,
           y: yStart,
-          width: vp.width,
+          width,
           height: capH,
           scale: cdpScale
         }
@@ -2068,6 +2090,24 @@ export async function inspectLocalPreview(params: {
         primaryScrollHeight = dims.scrollHeight;
       }
 
+      if (auto) {
+        if (screenshots.length < auto.budget && (idx === 0 || (vp.id === "mobile" && baseWidth > 500) || vp.id === "tablet")) {
+          await captureBand(vp, 0, Math.min(12000, Math.max(dims.scrollHeight, vp.height)));
+        }
+        if (multiDevice && !params.isCancelled?.() && idx === 0) {
+          // Exercise focus and hover without activating links or submitting forms.
+          const control = page.locator("button:visible:enabled, a[href]:visible, input:visible:enabled").first();
+          if (await control.count()) {
+            await control.hover({timeout:600}).catch(() => consoleErrors.push("Control inaccesible al puntero"));
+            await control.focus({timeout:600}).catch(() => consoleErrors.push("Control sin foco"));
+            await page.waitForTimeout(150);
+            await runDomAuditAtViewport(vp.label + " (foco)",vp.width,vp.height,false);
+            await page.evaluate(() => { (document.activeElement as HTMLElement)?.blur?.(); window.scrollTo(0,0); });
+            await page.mouse.move(0,0);
+          }
+        }
+        continue;
+      }
       // Smart capture: always capture primary orthogonal viewports, and auto-escalate Desktop/2K
       // ONLY when their DOM audit discovered a unique issue not already seen.
       const shouldCapture = vp.captureByDefault || dims.newExclusiveCount > 0;
@@ -2184,3 +2224,27 @@ export async function closeCaptureBrowser() {
   await browser?.close();
 }
 
+
+// A low-resolution viewport, rendered separately from the interactive canvas.
+export async function workspaceThumbnail(url: string, width: number, height: number) {
+  const browser = await acquireSharedBrowser();
+  const context = await browser.newContext({
+    viewport: { width: Math.min(3840, Math.round(width)), height: Math.min(2160, Math.round(height)) },
+    deviceScaleFactor: 1
+  });
+  try {
+    const page = await context.newPage();
+    const viewport = page.viewportSize()!;
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 10000 });
+    await page.waitForLoadState("networkidle", { timeout: 1200 }).catch(() => {});
+    const session = await context.newCDPSession(page);
+    const shot = await session.send("Page.captureScreenshot", {
+      format: "webp", quality: 76, captureBeyondViewport: true,
+      clip: { x: 0, y: 0, ...viewport, scale: Math.min(1, 768 / viewport.width, 640 / viewport.height) }
+    });
+    return "data:image/webp;base64," + shot.data;
+  } finally {
+    await context.close();
+    resetSharedBrowserIdleTimer();
+  }
+}

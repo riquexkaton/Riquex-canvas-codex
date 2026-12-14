@@ -1,3 +1,4 @@
+import { WorkspaceRail } from "./WorkspaceRail";
 import { MorphPill } from "./MorphPill";
 import { motion } from "motion/react";
 import { useReactFlow } from "@xyflow/react";
@@ -126,8 +127,18 @@ export function LeftShellRail() {
   };
 
   return (
-    <aside className="z-40 flex h-full w-[48px] shrink-0 flex-col items-center justify-between bg-[var(--cs-shell)] py-2.5 select-none">
-      <div className="flex flex-col items-center">
+    <aside className="z-40 flex h-full w-[56px] shrink-0 flex-col items-center justify-between bg-[var(--cs-shell)] py-2.5 select-none">
+      <div className="flex flex-col items-center gap-3">
+        <svg
+          role="img"
+          aria-label="Riquex Canvas"
+          viewBox="13 10 42 44"
+          fill="currentColor"
+          className="h-5 w-5 shrink-0 text-[var(--cs-primary)]"
+        >
+          <path d="M16 14H35C43.284 14 50 20.716 50 29C50 35.1 46.35 40.35 41.1 42.7L50 52H37.5L29.8 43.5H26V52H16V14ZM26 23V34.5H34.5C37.8 34.5 40 32.2 40 28.75C40 25.3 37.8 23 34.5 23H26Z" />
+          <circle cx="48" cy="16" r="4.5" />
+        </svg>
         <div className="flex flex-col items-center gap-1 rounded-full bg-[var(--cs-surface)] p-1">
           {TOOLS.map(({ mode: toolMode, label, description, shortcut, icon: Icon }) => {
             const active = mode === toolMode;
@@ -162,6 +173,9 @@ export function LeftShellRail() {
         </div>
       </div>
 
+      {visiblePrototypes.length > 1 ? (
+        <WorkspaceRail frames={visiblePrototypes} />
+      ) : (
       <Tooltip
         label={activeProto ? activeProto.title : "Sin frames"}
         description={activeProto ? "Clic para centrar este frame" : "Crea un frame para empezar"}
@@ -181,8 +195,9 @@ export function LeftShellRail() {
           </span>
         </button>
       </Tooltip>
+      )}
 
-      <div className="flex flex-col items-center gap-1.5">
+      <div className="flex flex-col items-center gap-1.5 rounded-full bg-[var(--cs-surface)] p-1">
         <Tooltip
           label="Comentarios"
           description={

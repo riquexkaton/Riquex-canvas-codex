@@ -1,4 +1,5 @@
-import {readFile,writeFile,mkdir,stat} from 'node:fs/promises'
+import {discard} from './review.mjs'
+import {readFile,writeFile,mkdir,stat,rm,rename} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
 import {createHash,randomUUID} from 'node:crypto'
@@ -7,7 +8,7 @@ import {once} from 'node:events'
 import {CanvasStore} from '../packages/server/dist/store.js'
 import {ReferenceLibraryRegistry} from '../packages/server/dist/references.js'
 import {enhancePrototypeHtml} from '../packages/server/dist/preview.js'
-import {inspectLocalPreview} from '../packages/server/dist/urlExtractor.js'
+import {inspectLocalPreview,workspaceThumbnail} from '../packages/server/dist/urlExtractor.js'
 import * as schema from '../packages/shared/dist/index.js'
 
 const root=process.env.RIQUEX_CODEX_DATA||join(homedir(),'.riquex-canvas-codex')
@@ -60,6 +61,7 @@ async function library(){
 class Workspace{
  constructor(store){
    this.s=store
+   this.backgroundFile=join(store.canvasDir,'background.webp')
    this.contextFile=join(store.canvasDir,'selection.json')
    this.queue=Promise.resolve()
    this.focus=null
@@ -78,14 +80,18 @@ class Workspace{
    return p
  }
  async html(id){await this.frame(id);return readFile(this.s.prototypeHtmlPath(id),'utf8')}
+ async backgroundVersion(){
+   try{return String((await stat(this.backgroundFile,{bigint:true})).mtimeNs)}
+   catch(error){if(error.code==='ENOENT')return '';throw error}
+ }
  async state(){
-   return {prototypes:await this.s.listPrototypes(),comments:await this.s.listComments(),
+   return {backgroundVersion:await this.backgroundVersion(),prototypes:await this.s.listPrototypes(),comments:await this.s.listComments(),
      settings:await this.s.readSettings(),serverConversationId:'codex',agentapiAvailable:true,
      workspaceDir:this.s.workspaceDir,...await library()}
  }
  async context(id){
    const {prototypes,comments,references}=await this.state()
-   return {panelRecentlyActive:Date.now()-this.panelSeenAt<12000,prototypes,comments,selection:await json(this.contextFile),
+   return {reviewMode:(await this.s.readSettings()).reviewMode,panelRecentlyActive:Date.now()-this.panelSeenAt<12000,prototypes,comments,selection:await json(this.contextFile),
      references:references.map(({id,title,desktopImagePath,sectionImagePaths})=>({id,title,desktopImagePath,sectionImagePaths})),
      ...(id?{html:await this.html(id)}:{})}
  }
@@ -106,6 +112,26 @@ class Workspace{
    const p=await this.s.updatePrototype(id,{generationStatus:'generating',generationKind:'edit',generationLabel:'Editando…'})
    this.focus=id
    return p
+ }
+ thumbnails=new Map()
+ async thumbnail(id){
+   const p=await this.frame(id)
+   if(p.generationStatus!=='ready')return {raw:null}
+   const html=await this.html(id)
+   const key=hash(JSON.stringify([id,p.width,p.height,html]))
+   if(!this.thumbnails.has(key)){
+     const render=inline(enhancePrototypeHtml(html,id)).then(preview=>
+       withPreview(preview,url=>workspaceThumbnail(url,p.width,p.height)))
+     this.thumbnails.set(key,render)
+     if(this.thumbnails.size>64)this.thumbnails.delete(this.thumbnails.keys().next().value)
+     render.catch(()=>this.thumbnails.delete(key))
+   }
+   return {raw:await this.thumbnails.get(key)}
+ }
+ async inspectDraft(html,p,options){
+   if(options.viewport) p={...p,...schema.VIEWPORT_DIMENSIONS[options.viewport],viewport:options.viewport}
+   const preview=await inline(enhancePrototypeHtml(html,p.id))
+   return withPreview(preview,url=>inspectLocalPreview({url,outDir:this.s.capturesDir,filePrefix:p.id,width:p.width,height:p.height,viewportPreset:p.viewport,...options}))
  }
  async save({id,html,title,viewport,interactive,commentIds}){
    let p
@@ -146,6 +172,21 @@ class Workspace{
    const s=this.s
    if(path.startsWith('preview/'))return {raw:enhancePrototypeHtml(await this.html(kind),kind,b.freeze)}
    if(!path.startsWith('api/'))throw Error('Ruta desconocida')
+   if(path==='api/background'){
+     const file=this.backgroundFile
+     if(method==='GET'){
+       const version=await this.backgroundVersion()
+       return data({version,image:version?'data:image/webp;base64,'+await readFile(file,'base64'):''})
+     }
+     if(method==='DELETE'){await rm(file,{force:true});return data({version:''})}
+     const image=b.image
+     if(method!=='POST'||typeof image!=='string'||image.length>3000000||!image.startsWith('data:image/webp;base64,'))throw Error('Fondo inválido')
+     const bytes=Buffer.from(image.slice(23),'base64')
+     if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Formato inválido')
+     await writeFile(file+'.tmp',bytes)
+     await rename(file+'.tmp',file)
+     return data({version:await this.backgroundVersion()})
+   }
    if(path==='api/state')return data({...await this.state(),selection:await json(this.contextFile)})
    if(path==='api/changes'){
      if(b.displayMode==='fullscreen')this.panelSeenAt=Date.now()
@@ -155,8 +196,15 @@ class Workspace{
      await writeFile(this.contextFile,JSON.stringify(schema.UiContextPayloadSchema.parse(b)))
      return data({ok:true})
    }
-   if(kind==='settings')return data(method==='GET'?await s.readSettings():await s.updateSettings(schema.CanvasSettingsSchema.partial().parse(b)))
+   if(kind==='settings'){
+     if(method==='GET')return data(await s.readSettings())
+     // Partial schemas can still apply defaults. Only persist explicitly supplied fields.
+     const parsed=schema.CanvasSettingsSchema.partial().parse(b)
+     const patch=Object.fromEntries(Object.entries(parsed).filter(([key])=>Object.hasOwn(b,key)))
+     return data(await s.updateSettings(patch))
+   }
    if(kind==='prototypes'){
+     if(op==='thumbnail' && method==='GET')return this.thumbnail(id)
      if(!id)return data(method==='GET'?await s.listPrototypes():await s.createPrototype({...schema.CreatePrototypeInputSchema.parse(b),linkedConversationId:'codex',html:b.html||'<!doctype html><html><body></body></html>'}))
      const p=await this.frame(id)
      if(op==='html' && method==='POST'){
@@ -166,8 +214,10 @@ class Workspace{
        return data({saved:true})
      }
      if(op==='html')return {raw:await this.html(id)}
+     if(method==='DELETE' && !op)discard(this,id)
      if(op==='duplicate')return data(await s.duplicatePrototype(id,b.title))
      if(op==='cancel'){
+       discard(this,id)
        if(p.generationKind==='create'&&(await this.html(id)).includes('data-rq-loader="true"'))return data({ok:await s.deletePrototype(id),action:'deleted'})
        else await s.updatePrototype(id,{generationStatus:'ready'})
        return data({ok:true})

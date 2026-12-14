@@ -1,5 +1,6 @@
+import { CanvasBackground } from "./components/CanvasBackground";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { CanvasClock } from "./components/CanvasClock";
 import {
   Background,
   BackgroundVariant,
@@ -126,7 +127,7 @@ export default function App() {
       }
       else if (key === "c") setMode("pick");
       else if (key === "n") setMode("free-pin");
-      else if (e.key === "/") {
+      else if (e.key === "/" && !document.documentElement.hasAttribute("data-rq-floating")) {
         if (!useCanvasStore.getState().playingPrototypeId) {
           e.preventDefault();
           setLauncherOpen(true);
@@ -347,6 +348,7 @@ export default function App() {
           mode === "free-pin" ? "cursor-crosshair" : ""
         }`}
       >
+        <CanvasBackground />
         <TopShellDrawer />
 
         <ReactFlow<ArtboardFlowNode>
@@ -382,27 +384,8 @@ export default function App() {
             color="var(--cs-outline)"
           />
           <CommentPinsLayer />
+          <CanvasClock />
         </ReactFlow>
-
-        <AnimatePresence>
-          {visiblePrototypes.length === 0 && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6"
-            >
-              <div className="os-squircle pointer-events-auto max-w-sm rounded-[24px] bg-[var(--cs-shell)] p-6 text-center">
-                <h3 className="text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--cs-ink)]">
-                  Lienzo limpio para este chat
-                </h3>
-                <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--cs-ink-2)]">
-                  Escribe abajo (o pega imágenes / fija referencias) para crear tu primer frame.
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         <BottomPromptBar />
         <RightHelpDrawer />

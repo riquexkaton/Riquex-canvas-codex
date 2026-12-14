@@ -6,4 +6,9 @@ export function mountControls(
   save: () => void,
   cancel: () => void,
   initialStyle: CSSStyleDeclaration,
-): void;
+): {
+  escape(): boolean;
+  confirm(discard: () => void): void;
+  invalid(): boolean;
+  validate(): boolean;
+};

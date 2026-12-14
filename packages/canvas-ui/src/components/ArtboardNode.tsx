@@ -237,11 +237,12 @@ export const ArtboardNode = memo(function ArtboardNode({
       };
     }
     if (isGenerating) {
+      if (genLabel === "Corrigiendo…") return { kind: "scan", badge: genLabel, detail: "Ajustando el diseño…" };
       if (genLabel === "Revisando…") {
         return {
           kind: "scan",
           badge: "Revisando…",
-          detail: "IA revisando y corrigiendo diseño…"
+          detail: "Comprobando el diseño renderizado…"
         };
       }
       if (prototype.generationKind === "scan") {
@@ -636,6 +637,7 @@ export const ArtboardNode = memo(function ArtboardNode({
         >
           <iframe
             ref={iframeRef}
+            data-revealed={!showMorphLoader}
             data-prototype-id={prototype.id}
             key={prototype.id}
             srcDoc={preview && preview + formatPreview}

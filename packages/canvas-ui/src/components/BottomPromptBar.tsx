@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
+import { Neko } from "./Neko";
 import { MorphPill } from "./MorphPill";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AppWindow,
@@ -89,6 +91,13 @@ function compressReferenceImage(file: File): Promise<string | null> {
   });
 }
 
+function subscribeLayout(update: () => void) {
+  window.addEventListener("rq:prompt-layout", update);
+  return () => window.removeEventListener("rq:prompt-layout", update);
+}
+
+const floatingComposer = () => document.documentElement.hasAttribute("data-rq-floating");
+
 export function BottomPromptBar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -102,6 +111,12 @@ export function BottomPromptBar() {
   const [manualTargetId, setManualTargetId] = useState<string | null>(null);
   const [targetMenuOpen, setTargetMenuOpen] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [result, setResult] = useState<"sent" | "error" | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), 1100);
+    return () => clearTimeout(timer);
+  }, [result]);
   const [sending, setSending] = useState(false);
   const [collapsedWidth, setCollapsedWidth] = useState(218);
   const [expandedHeight, setExpandedHeight] = useState(118);
@@ -245,18 +260,19 @@ export function BottomPromptBar() {
     el.style.height = `${Math.min(240, Math.max(60, el.scrollHeight))}px`;
   }, [text, launcherOpen]);
 
+  const floating = useSyncExternalStore(subscribeLayout, floatingComposer);
   useLayoutEffect(() => {
     const el = collapsedMeasureRef.current;
     if (!el) return;
     const measure = () => {
       const w = Math.ceil(el.getBoundingClientRect().width);
-      if (w > 120) setCollapsedWidth(w);
+      if (w > 120) setCollapsedWidth(Math.max(218, w));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [text, pinnedRefObjects.length, referenceMode]);
+  }, [floating, text, pinnedRefObjects.length, referenceMode]);
 
   useEffect(() => {
     if (!launcherOpen) return;
@@ -340,6 +356,7 @@ export function BottomPromptBar() {
     setManualTargetId(null);
     setTargetMenuOpen(false);
     setLauncherOpen(false);
+    setResult(null);
     setSending(true);
     try {
       const res = await apiFetch("api/impeccable/run", {
@@ -357,6 +374,7 @@ export function BottomPromptBar() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.dispatched) {
+        setResult("sent");
         if (data.prototype && typeof data.prototype.id === "string") {
           useCanvasStore.getState().upsertPrototype(data.prototype);
           useCanvasStore.getState().requestFocusPrototype(data.prototype.id);
@@ -368,10 +386,12 @@ export function BottomPromptBar() {
           "success"
         );
       } else {
+        setResult("error");
         setText((curr) => (curr ? curr : prevText));
         showToast(data.reason || "No se pudo ejecutar Impeccable.", "warn");
       }
     } catch {
+      setResult("error");
       setText((curr) => (curr ? curr : prevText));
       showToast("Error de red al ejecutar Impeccable.", "error");
     } finally {
@@ -439,6 +459,7 @@ export function BottomPromptBar() {
     clearPinnedReferences();
     setLauncherOpen(false);
 
+    setResult(null);
     setSending(true);
     try {
       const res = await apiFetch("api/prompt", {
@@ -448,6 +469,7 @@ export function BottomPromptBar() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.dispatched) {
+        setResult("sent");
         if (typeof data.conversationId === "string" && data.conversationId.trim()) {
           const nextConvId = data.conversationId.trim();
           if (nextConvId !== activeConversationId) {
@@ -494,11 +516,13 @@ export function BottomPromptBar() {
       } else if (data.cancelled) {
         // Cancelled via Detener during grace window
       } else {
+        setResult("error");
         setText((curr) => (curr ? curr : prevText));
         setAttachments((curr) => (curr.length > 0 ? curr : prevAttachments));
         showToast(data.reason || "No se pudo enviar el mensaje.", "warn");
       }
     } catch {
+      setResult("error");
       setText((curr) => (curr ? curr : prevText));
       setAttachments((curr) => (curr.length > 0 ? curr : prevAttachments));
       showToast("Error de red al enviar el mensaje.", "error");
@@ -522,12 +546,23 @@ export function BottomPromptBar() {
       };
 
   const targetWidth = Math.min(EXPANDED_WIDTH, Math.max(320, viewportWidth - 108));
+  const showNeko = useCanvasStore(s => s.showNeko);
   const collapsedPreview = text.trim() ? text.trim() : "Escribir a Codex…";
+
 
   if (playingPrototypeId) return null;
 
+  // The centered Codex composer occupies the lower edge on narrow windows.
+  const lift = floating && (launcherOpen || viewportWidth < 880);
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-[60] flex justify-center">
+    <div
+      className="pointer-events-none absolute left-0 z-[60] flex motion-safe:transition-[bottom] motion-safe:duration-200 motion-safe:ease-out"
+      style={{
+        bottom: floating ? (lift ? 68 : 16) : 0,
+        right: floating ? 16 : 0,
+        justifyContent: floating ? "flex-end" : "center",
+      }}
+    >
       <div
         ref={collapsedMeasureRef}
         aria-hidden="true"
@@ -547,18 +582,22 @@ export function BottomPromptBar() {
       </div>
 
       <div ref={containerRef} className="pointer-events-none relative">
+        {showNeko && (
+          <Neko open={launcherOpen} text={text} sending={sending} result={result} />
+        )}
         <motion.div
           initial={false}
           animate={{
-            width: launcherOpen ? targetWidth : collapsedWidth,
-            height: launcherOpen ? expandedHeight : COLLAPSED_HEIGHT,
+            width: launcherOpen ? targetWidth : floating ? 96 : collapsedWidth,
+            height: launcherOpen ? expandedHeight : floating ? 42 : COLLAPSED_HEIGHT,
             borderTopLeftRadius: launcherOpen ? 26 : 18,
             borderTopRightRadius: launcherOpen ? 26 : 18
           }}
           transition={shellTransition}
-          style={{ maxWidth: "calc(100vw - 108px)" }}
+          style={{ maxWidth: "calc(100vw - 108px)", borderBottomLeftRadius: floating ? 18 : 0, borderBottomRightRadius: floating ? 18 : 0 }}
           className="os-squircle pointer-events-auto relative bg-[var(--cs-shell)]"
         >
+          {!floating && <>
           <ConcaveCorner
             position="bottom-left"
             size={16}
@@ -570,9 +609,26 @@ export function BottomPromptBar() {
             className="absolute -bottom-[1px] -right-[16px]"
           />
 
+          </>}
           <div className="os-squircle relative h-full w-full overflow-hidden rounded-[inherit]">
             <AnimatePresence initial={false}>
-              {!launcherOpen && (
+              {floating && !launcherOpen && (
+                <motion.button
+                  key="corner-chat"
+                  type="button"
+                  aria-label="Abrir chat de Riquex Canvas"
+                  onClick={() => setLauncherOpen(true)}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.12 }}
+                  className="absolute inset-0 flex items-center justify-center gap-2 bg-[var(--cs-primary)] text-[12px] font-semibold text-[var(--cs-on-primary)] transition-colors hover:bg-[var(--cs-primary-strong)]"
+                >
+                  <MessageSquareText className="size-4" />
+                  Chat
+                </motion.button>
+              )}
+              {!floating && !launcherOpen && (
                 <motion.button
                   key="bottom-pill-content"
                   type="button"

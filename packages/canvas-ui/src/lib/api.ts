@@ -39,19 +39,21 @@ export async function apiFetch(path:string, init:RequestInit={}){
   }
 }
 
-export function usePreview(id:string|undefined, token:number, freeze:boolean) {
-  const [doc,setDoc]=useState<string>()
+export function usePreview(id:string|undefined, token:number, freeze:boolean, miniature=false) {
+  const [doc,setDoc]=useState<{id:string,html:string}>()
   useEffect(()=>{
     let live=true
     if(!id){setDoc(undefined);return}
     request('preview/'+id,'GET',{freeze}).then(({raw})=>{
       if(!live)return
-      setDoc(raw.replace(/<script src="\.\.\/\.\.\/(?:kit|__bridge)\/([^"]+)"><\/script>/g,
-        (_:string,key:string)=>'<script>'+window.rqScripts[key].replace(/<\/script/gi,'<\\/script')+'</script>'))
-    }).catch(()=>{if(live)setDoc('<p>No se pudo cargar el frame.</p>')})
+      // Miniatures must not send selection or geometry events to the editor.
+      if(miniature) raw=raw.replace('<script src="../../__bridge/inspector-bridge.js"></script>', "")
+      setDoc({id,html:raw.replace(/<script src="\.\.\/\.\.\/(?:kit|__bridge)\/([^"]+)"><\/script>/g,
+        (_:string,key:string)=>'<script>'+window.rqScripts[key].replace(/<\/script/gi,'<\\/script')+'</script>')})
+    }).catch(()=>{if(live)setDoc({id,html:'<p>No se pudo cargar el frame.</p>'})})
     return ()=>{live=false}
-  },[id,token,freeze])
-  return doc
+  },[id,token,freeze,miniature])
+  return doc?.id===id ? doc?.html : undefined
 }
 
 const images=new Map<string,string>()

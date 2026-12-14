@@ -1,0 +1,74 @@
+.rq-neko .neko-head {
+  transform-origin: 40px 56px;
+  animation: neko-rest 4s ease-in-out infinite;
+}
+.rq-neko .neko-ear { transform-origin: 19px 25px; animation: neko-flick 5s ease-in-out infinite }
+.rq-neko .right-ear { transform-origin: 61px 24px; animation-delay: -2s }
+.rq-neko .neko-eyes { transform-origin: 37px 46px; animation: neko-blink 5.3s ease-in-out infinite }
+.rq-neko .neko-smile { display: none }
+.rq-neko[data-mood="alert"] .neko-head { animation: neko-listen .55s ease-out both }
+.rq-neko[data-mood="typing"] .neko-head { animation: neko-read 1.4s ease-in-out infinite }
+.rq-neko[data-mood="sending"] .neko-head { animation: neko-wait 1.2s ease-in-out infinite }
+.rq-neko[data-mood="sent"] .neko-head { animation: neko-hop .72s ease-out }
+.rq-neko[data-mood="sent"] .neko-eyes { display: none }
+.rq-neko[data-mood="sent"] .neko-smile { display: block }
+.rq-neko[data-mood="error"] .neko-head { animation: neko-shake .65s ease-in-out }
+@keyframes neko-rest { 50% { transform: translateY(-2px) rotate(-2deg) } }
+@keyframes neko-flick { 40%,52% { transform: rotate(0) } 44% { transform: rotate(-11deg) } 48% { transform: rotate(4deg) } }
+@keyframes neko-blink { 0%,40%,46%,100% { transform: scaleY(1) } 43% { transform: scaleY(.11) } }
+@keyframes neko-listen { 55% { transform: translateY(-4px) rotate(-7deg) } to { transform: translateY(-2px) rotate(-4deg) } }
+@keyframes neko-read { 0%,100% { transform: rotate(-4deg) } 50% { transform: translate(2px,2px) rotate(3deg) } }
+@keyframes neko-wait { 25% { transform: rotate(-6deg) } 75% { transform: rotate(6deg) } }
+@keyframes neko-hop { 20% { transform: translateY(2px) } 50% { transform: translateY(-5px) } 75% { transform: translateY(1px) } }
+@keyframes neko-shake { 25%,75% { transform: translateX(-3px) } 50% { transform: translateX(3px) } }
+@media (prefers-reduced-motion: reduce) {
+  .rq-neko * { animation: none !important }
+}
+
+.rq-neko-comment {
+  position: absolute;
+  right: 98px;
+  bottom: calc(100% + 36px);
+  transform: translateY(50%);
+  width: max-content;
+  max-width: calc(100% - 114px);
+  pointer-events: none;
+  user-select: none;
+  padding: 10px 15px;
+  border-radius: 18px 18px 5px 18px;
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-wrap: pretty;
+  transform-origin: right center;
+}
+.rq-neko-comment span { display: block }
+@media (prefers-reduced-motion: no-preference) {
+  .rq-neko-comment { animation: neko-speak .28s .24s cubic-bezier(.2,.8,.2,1) backwards }
+  .rq-neko-comment span { animation: neko-line .28s ease-out }
+}
+@keyframes neko-speak {
+  from { opacity: 0; transform: translateY(50%) scale(.86); border-radius: 28px }
+}
+@keyframes neko-line {
+  from { opacity: 0; transform: translateY(3px) }
+}
+@media (max-width: 430px) {
+  .rq-neko-comment { right: 86px; max-width: calc(100% - 90px); font-size: 11px; padding: 7px 10px; overflow-wrap: anywhere }
+}
+
+.rq-neko-comment[data-open="false"] {
+  right: 92px;
+  max-width: min(320px, calc(50vw - 46px));
+}
+@media (max-width: 600px) {
+  .rq-neko-comment[data-open="false"] {
+    bottom: calc(100% + 80px);
+    right: 6px;
+    max-width: min(100%, 260px);
+    transform: none;
+    animation-name: neko-line;
+  }
+}

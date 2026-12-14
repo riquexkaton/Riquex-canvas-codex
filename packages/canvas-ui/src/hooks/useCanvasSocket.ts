@@ -1,3 +1,4 @@
+import { syncBackground } from "../components/CanvasBackground";
 import { useEffect } from "react";
 import type { DesignReferenceEntry, DomSnapshot, WsEvent } from "@riquex/shared";
 import { readHostConversationId, useCanvasStore } from "../store/canvasStore";
@@ -124,6 +125,7 @@ export function useCanvasSocket() {
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (!disposed && data && Array.isArray(data.prototypes)) {
+            void syncBackground(data.backgroundVersion);
             useCanvasStore.getState().setFullState({
               prototypes: data.prototypes,
               comments: data.comments ?? [],
@@ -229,6 +231,7 @@ export function useCanvasSocket() {
         const changes = await response.json();
         if (disposed) return;
         useCanvasStore.getState().setConnected(true);
+        if(changes.state) void syncBackground(changes.state.backgroundVersion);
         if(changes.state) applyRealtimeEvent({...changes.state,type:"state:sync"});
         for(const id of changes.reload || []) useCanvasStore.getState().bumpReload(id);
         if(changes.focus) useCanvasStore.getState().requestFocusPrototype(changes.focus);

@@ -45,8 +45,7 @@ button[aria-expanded="true"] {
   color: var(--cs-on-secondary);
 }
 button:focus-visible,
-label:focus-within,
-input:focus-visible {
+label:focus-within {
   outline: 2px solid var(--cs-primary);
   outline-offset: 1px;
 }
@@ -126,12 +125,15 @@ button[aria-pressed="true"] {
   background: var(--cs-outline-strong);
   margin: 0 2px;
 }
-#sheet {
+#panels {
   position: absolute;
   bottom: calc(100% + 7px);
   left: 50%;
   translate: -50% 0;
-  width: min(286px, 94vw);
+  width: min(296px, 94vw);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 7px;
 }
 #material {
   position: absolute;
@@ -288,7 +290,8 @@ input {
   appearance: none;
 }
 #sheet {
-  width: min(296px, 95vw);
+  position: relative;
+  width: 100%;
 }
 article {
   gap: 9px;
@@ -410,14 +413,29 @@ article {
 }
 .options {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
+  bottom: 0;
+  width: 296px;
+  max-height: min(280px, var(--space));
+  background: var(--cs-surface-high);
+  border-radius: 20px;
   z-index: 5;
-  padding: 5px;
-  background: var(--cs-surface-highest);
-  border-radius: 16px;
 }
+:host(.below) .options {top:0;bottom:auto}
+:host([data-menu-side="right"]) .options {left:calc(100% + 8px)}
+:host([data-menu-side="left"]) .options {right:calc(100% + 8px)}
+:host([data-menu-side="stack"]) #panels {max-height:var(--space)}
+:host([data-menu-side="stack"]) .options {
+  position:relative;
+  inset:auto;
+  width:100%;
+  max-height: min(222px, max(112px, var(--space) - 196px));
+  flex-shrink:0;
+}
+:host([data-menu-side="stack"]) #sheet {min-height:0;scrollbar-width:thin}
+:host([data-menu-side="stack"].short) .options {max-height: min(160px, max(86px, var(--space) - 148px))}
+.options .line {flex:none}
+.options .choices {position:relative;min-height:0}
+
 .options button {
   width: 100%;
   justify-content: start;
@@ -434,18 +452,6 @@ article {
   color: var(--cs-primary-strong);
   outline: none;
 }
-.options button:is(:hover, :focus-visible)::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  width: 4px;
-  height: 15px;
-  border-radius: 9px;
-  background: var(--cs-primary);
-}
-.options button[aria-pressed="true"]:is(:hover, :focus-visible)::after {
-  background: var(--cs-on-primary);
-}
 .options button[aria-pressed="true"] {
   color: var(--cs-on-primary);
 }
@@ -455,6 +461,24 @@ article {
   border: 2px solid currentColor;
   border-radius: 9px;
 }
+.options {padding:10px;gap:7px}
+.options .choices {display:grid;gap:3px;overflow-x:hidden}
+.options .choices button {height:32px;border-radius:10px;justify-content:space-between}
+.options .choices button[aria-pressed=true] {border-radius:20px;background:var(--cs-primary)}
+.options .choices button[aria-pressed=false]:not(:hover,:focus-visible) {background:var(--cs-surface)}
+.options .choices button:focus-visible {outline:2px solid currentColor;outline-offset:-3px}
+.family-options .line {background:var(--cs-shell);border-radius:16px;padding:0 10px;height:36px}
+.family-options .line svg {width:16px;height:16px}
+.family-options .line input {background:transparent;min-width:0}
+input:focus {outline:none}
+.family-options .line:focus-within {background:color-mix(in srgb,var(--cs-primary) 9%,var(--cs-shell))}
+.family-options .choices button[aria-pressed=false] svg {display:none}
+.weight-options .choices {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.options.weight-options .choices button {
+  height:clamp(54px,calc((var(--space) - 30px)/3),80px);
+  flex-direction:column;justify-content:center;gap:4px;padding:0;font-size:11px;
+}
+.weight-options .choices span {font-size:26px;line-height:1.1}
 #size {
   width: 42px;
   text-align: center;
@@ -481,10 +505,7 @@ article {
 #plane {
   touch-action: none;
 }
-#weight .options {
-  top: auto;
-  bottom: 0;
-}
+
 .stack {
   gap: 6px;
 }
@@ -516,18 +537,266 @@ article {
 [hidden] {
   display: none !important;
 }
-:host(.below) #sheet {
+:host(.below) #panels {
+  flex-direction: column;
   top: calc(100% + 7px);
   bottom: auto;
 }
 #sheet {
   max-height: var(--space);
-  overflow: auto;
-  scrollbar-width: thin;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 22px;
+  corner-shape: squircle;
+  overscroll-behavior: contain;
 }
 #bar {
   width: max-content;
 }
 button {
   line-height: 1;
+}
+
+.menu > button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.menu > button svg {
+  flex: none;
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  corner-shape: squircle;
+}
+.options .choices {
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.choices.empty:after {
+  content: "Sin resultados";
+  display: block;
+  padding: 12px;
+  color: var(--cs-ink-2);
+}
+.options .line input {
+  flex: 1;
+}
+.options .line button {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.options .choices button {
+  font-size: 13px;
+}
+#size {
+  width: 51px;
+  font-variant-numeric: tabular-nums;
+}
+
+#bar button[aria-expanded="true"] {
+  background: var(--cs-secondary-container);
+  color: var(--cs-on-secondary);
+}
+:host(.below) #bar button[data-view]::after {
+  transform: rotate(225deg);
+}
+:host(.below) #bar button[aria-expanded="true"]::after {
+  transform: rotate(45deg);
+}
+#preview {
+  background:
+    linear-gradient(var(--rgba), var(--rgba)),
+    repeating-conic-gradient(var(--cs-ink-3) 0 25%, var(--cs-surface) 0 50%)
+      0/12px 12px;
+}
+#plane:focus-visible,
+.track:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 3px;
+}
+.field input.metric:not([type="range"]) {
+  width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.off .track,
+.off svg {
+  opacity: 0.55;
+}
+#corners button {
+  width: auto;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10px;
+}
+#corners button i {
+  height: 9px;
+  width: 9px;
+  border-top: 2px solid;
+  border-left: 2px solid;
+  border-radius: 5px 0 0 0;
+  flex: none;
+}
+#corners button:nth-child(2) i {
+  rotate: 90deg;
+}
+#corners button:nth-child(3) i {
+  rotate: 180deg;
+}
+#corners button:nth-child(4) i {
+  rotate: 270deg;
+}
+#corners button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#corners.linked button {
+  background: var(--cs-secondary-container);
+  color: var(--cs-on-secondary);
+}
+#link {
+  flex: none;
+}
+#hint {
+  position: fixed;
+  pointer-events: none;
+  z-index: 8;
+  max-width: min(260px, 92vw);
+  background: var(--cs-ink);
+  color: var(--cs-shell);
+  border-radius: 11px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+.feedback {
+  color: var(--cs-coral);
+  font-size: 11px;
+  padding: 0 4px;
+}
+input[aria-invalid="true"] {
+  outline: 1px solid var(--cs-coral);
+  outline-offset: -2px;
+}
+dialog {
+  position: fixed;
+  margin: auto;
+  border: 0;
+  background: var(--cs-surface-high);
+  color: var(--cs-ink);
+  padding: 18px;
+  border-radius: 24px;
+  corner-shape: squircle;
+  font: inherit;
+  max-width: 95vw;
+}
+dialog::backdrop {
+  background: color-mix(in oklch, var(--cs-canvas) 52%, transparent);
+}
+dialog strong {
+  font-size: 14px;
+}
+dialog .line {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+dialog button {
+  width: auto;
+  padding: 0 10px;
+  color: var(--cs-ink);
+  background: var(--cs-surface-highest);
+}
+#keep {
+  background: var(--cs-primary);
+  color: var(--cs-on-primary);
+}
+#drop {
+  color: var(--cs-coral);
+}
+:host(.short) article {
+  gap: 4px;
+  padding: 7px;
+}
+:host(.short) .field,
+:host(.short) .segment button,
+:host(.short) .menu > button,
+:host(.short) #link {
+  height: 27px;
+}
+:host(.short) #plane {
+  width: 95px;
+  height: 95px;
+}
+:host(.short) #swatches button {
+  height: 19px;
+  width: 23px;
+}
+:host(.short) #preview {
+  height: 12px;
+}
+:host(.short) .stack,
+:host(.short) #swatches {
+  gap: 3px;
+}
+:host(.short) .track i {
+  height: 21px;
+}
+:host(.short) .track {
+  height: 24px;
+}
+:host(.short) #sheet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cs-primary) var(--cs-surface-high);
+}
+@media (max-width: 335px) {
+  #bar {
+    gap: 2px;
+    padding: 4px;
+  }
+  #bar button[data-view] {
+    width: 39px;
+  }
+  #bar button {
+    width: 30px;
+  }
+}
+
+:host(.short) article[aria-label="Color"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 5px 7px;
+}
+:host(.short)
+  article[aria-label="Color"]
+  > :is(#targets, .line:not(.field), .feedback) {
+  grid-column: 1/-1;
+}
+:host(.short) article[aria-label="Color"] > .field {
+  padding: 0 6px;
+  gap: 5px;
+}
+:host(.short) article[aria-label="Color"] > .field output {
+  min-width: 31px;
+  font-size: 11px;
+}
+:host(.short) #plane {
+  width: 87px;
+  height: 87px;
+}
+:host(.short) #swatches button {
+  width: 24px;
+  height: 19px;
+}
+:host(.short) .stack .field input:not([type="range"]) {
+  height: 26px;
+}
+:host(.short) #sheet {
+  max-height: var(--space);
 }
