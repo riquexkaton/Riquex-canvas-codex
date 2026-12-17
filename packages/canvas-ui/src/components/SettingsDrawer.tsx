@@ -72,6 +72,35 @@ const CATEGORIES: Array<{
   }
 ];
 
+function ColorRange({ label, value, max, gradient, onChange }: {
+  label: string;
+  value: number;
+  max: number;
+  gradient?: string;
+  onChange: (value: number) => void;
+}) {
+  const display = value + (max === 100 ? "%" : "\u00b0");
+  return (
+    <label className="flex flex-col gap-2 text-xs text-[var(--cs-ink-2)]">
+      <span className="rq-jelly-caption flex justify-between">
+        {label}
+        <span className="font-mono tabular-nums text-[var(--cs-ink)]">{display}</span>
+      </span>
+      <span className="rq-jelly-slider rq-color-slider">
+        <span aria-hidden="true" className="rq-jelly-track">
+          <span style={{ flexGrow: value, backgroundImage: gradient }} />
+          <span className="rq-jelly-handle">
+            <span className="rq-jelly-value">{display}</span>
+          </span>
+          <span style={{ flexGrow: max - value, backgroundImage: gradient }} />
+        </span>
+        <input type="range" min={0} max={max} value={value} aria-label={label}
+          aria-valuetext={display} onChange={e => onChange(e.currentTarget.valueAsNumber)} />
+      </span>
+    </label>
+  );
+}
+
 function ToggleSwitch({
   checked,
   onChange,
@@ -324,44 +353,11 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       </div>
 
                       <div className="space-y-4">
-                        <div>
-                          <div className="mb-1.5 flex items-center justify-between text-[12px] text-[var(--cs-ink-2)]">
-                            <span>Tono (Hue)</span>
-                            <span className="font-mono tabular-nums text-[var(--cs-ink)]">
-                              {accentHue}°
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Tono" aria-valuetext={accentHue + "°"}
-                            min={0}
-                            max={360}
-                            value={accentHue}
-                            onChange={(e) => setAccent(Number(e.target.value))}
-                            className="cs-slider cs-hue-track w-full"
-                          />
-                        </div>
-
-                        <div>
-                          <div className="mb-1.5 flex items-center justify-between text-[12px] text-[var(--cs-ink-2)]">
-                            <span>Intensidad tonal</span>
-                            <span className="font-mono tabular-nums text-[var(--cs-ink)]">
-                              {accentIntensity}%
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            aria-label="Intensidad tonal" aria-valuetext={accentIntensity + "%"}
-                            min={0}
-                            max={100}
-                            value={accentIntensity}
-                            onChange={(e) => setAccent(accentHue, Number(e.target.value))}
-                            style={{
-                              background: `linear-gradient(to right, oklch(0.32 0 ${accentHue}), oklch(0.84 0.13 ${accentHue}))`
-                            }}
-                            className="cs-slider w-full"
-                          />
-                        </div>
+                        <ColorRange label="Tono" max={359} value={accentHue}
+                          onChange={hue => setAccent(hue)} />
+                        <ColorRange label="Intensidad tonal" max={100} value={accentIntensity}
+                          gradient={`linear-gradient(to right, oklch(0.42 0 0), oklch(0.82 0.16 ${accentHue}))`}
+                          onChange={intensity => setAccent(accentHue, intensity)} />
                       </div>
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">

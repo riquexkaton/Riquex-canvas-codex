@@ -1,7 +1,7 @@
 import { syncBackground } from "../components/CanvasBackground";
 import { useEffect } from "react";
 import type { DesignReferenceEntry, DomSnapshot, WsEvent } from "@riquex/shared";
-import { readHostConversationId, useCanvasStore } from "../store/canvasStore";
+import { flushPendingSettings, readHostConversationId, useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 
 export function refreshReferencesFromServer(opts?: { updatedIds?: string[] }) {
@@ -195,7 +195,8 @@ export function useCanvasSocket() {
     };
 
     const handleVisibilityOrFocus = () => {
-      if (disposed || document.visibilityState === "hidden") return;
+      if (disposed) return;
+      if (document.visibilityState === "hidden") return flushPendingSettings();
       syncHostConversation();
       void sync();
       if (Date.now() - lastResyncAt > 3000) {
@@ -203,6 +204,7 @@ export function useCanvasSocket() {
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("pagehide", flushPendingSettings);
     window.addEventListener("focus", handleVisibilityOrFocus);
 
     syncHostConversation();
@@ -367,6 +369,7 @@ export function useCanvasSocket() {
       window.removeEventListener("rq:sync", sync);
       window.removeEventListener("message", handleMessage);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("pagehide", flushPendingSettings);
       window.removeEventListener("focus", handleVisibilityOrFocus);
     };
   }, []);

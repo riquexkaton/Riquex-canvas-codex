@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 
-const slide = { duration: 0.38, ease: [0.42, 0, 0.18, 1] } as const;
+export const slide = { duration: 0.38, ease: [0.42, 0, 0.18, 1] } as const;
 
 export function PillGroup({ value, label, className, children, vertical = false }: {
   value: string | boolean;
@@ -51,9 +51,8 @@ export function MorphPill() {
   );
 }
 
-export function SlidingPill({ index, steps, moving, className, background }: {
+export function SlidingPill({ index, moving, className, background }: {
   index: number;
-  steps?: number;
   moving: boolean;
   className: string;
   background?: string;
@@ -70,7 +69,7 @@ export function SlidingPill({ index, steps, moving, className, background }: {
     >
       {/* Stretch toward the available space, keeping both round ends visible. */}
       <span key={index} className={moving && !reduced ? "rq-pill rq-pill-x" : "rq-pill"}
-        style={{ background, transformOrigin: steps ? `calc(var(--rq-slide) * 100% / ${steps}) center` : undefined }} />
+        style={{ background }} />
     </motion.span>
   );
 }

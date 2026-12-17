@@ -247,8 +247,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
   const { getNode, setViewport } = useReactFlow();
   const selected = useCanvasStore(s => s.selectedPrototypeIds.length === 1 ? s.selectedPrototypeIds[0] : null);
   const playing = useCanvasStore(s => s.playingPrototypeId);
-  const focus = useCanvasStore(s => s.focusRequestId);
-  const [last, setLast] = useState<string | null>(null);
+  const last = useCanvasStore(s => s.lastActiveId);
   const [peek, setPeek] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const reduced = useReducedMotion();
@@ -268,10 +267,9 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
     observer.observe(nav.current!);
     return () => { observer.disconnect(); clearTimeout(timer.current); };
   }, []);
-  useEffect(() => { if (focus || selected) setLast(focus || selected); }, [focus, selected]);
   function hide() { clearTimeout(timer.current); setPeek(null); }
   function choose(id: string) {
-    hide(); setOpen(false); setLast(id);
+    hide(); setOpen(false);
     const state = useCanvasStore.getState();
     state.setSelectedPrototypeIds([id]);
     const target = frames.find(f => f.id === id);

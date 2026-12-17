@@ -6,6 +6,26 @@ import {tmpdir} from 'node:os'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-test-'))
 const {workspace}=await import('./core.mjs')
 const w=await workspace('A')
+test('Apariencia compartida entre conversaciones sin compartir preferencias del canvas',async()=>{
+ const a=await workspace('colors-a')
+ await a.request('api/settings','PATCH',{accentHue:71,accentIntensity:18,translucentUI:true,jelly:65})
+ const image='data:image/webp;base64,'+Buffer.from('RIFF0000WEBP').toString('base64')
+ await a.request('api/background','POST',{image})
+ const b=await workspace('colors-b')
+ const {settings}=await b.state()
+ assert.equal(settings.accentHue,71)
+ assert.equal(settings.accentIntensity,18)
+ assert.equal(settings.translucentUI,true)
+ assert.equal(settings.jelly,0)
+ assert.equal((await b.request('api/background','GET')).data.image,image)
+ await b.request('api/background','DELETE')
+ assert.equal((await a.request('api/background','GET')).data.image,'')
+ await Promise.all([a.request('api/settings','PATCH',{accentHue:33}),b.request('api/settings','PATCH',{translucentUI:false})])
+ const updated=(await a.request('api/settings','GET')).data
+ assert.equal(updated.accentHue,33)
+ assert.equal(updated.translucentUI,false)
+ assert.equal(updated.jelly,65)
+})
 const html='<!doctype html><html><head></head><body><h1>Contenido</h1></body></html>'
 test('Reserva, edición, actualización, selección y aislamiento',async()=>{
  const r=await w.request('api/prompt','POST',{intentMode:'create',prompt:'Tienda',viewport:'mobile'})

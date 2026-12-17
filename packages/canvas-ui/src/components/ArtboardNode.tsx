@@ -2,16 +2,15 @@ import { useJelly } from "../hooks/useJelly";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormatEditor } from "./format/FormatEditor";
 import { formatPreview } from "./format/preview";
-import { AnimatePresence, motion } from "motion/react";
-import { NodeResizer, useReactFlow, type Node, type NodeProps } from "@xyflow/react";
-import { AppWindow, Layers, Loader2, MoreHorizontal, Play, ScanEye, Square } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { NodeResizer, useReactFlow, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
+import { AppWindow, Layers, Loader2, MoreHorizontal, RotateCw, ScanEye } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import type { CanvasComment, PrototypeMeta } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch, usePreviewDocument } from "../lib/api";
 import { LiquidIslands } from "./LiquidIslands";
 import { M3_SPRING_FAST } from "../lib/motion";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { CommentPinMorphLoader, MORPH_SHAPES, MORPH_VALUES } from "./CommentPinMorphLoader";
 import { Tooltip } from "./Tooltip";
 
@@ -39,7 +38,15 @@ export const ArtboardNode = memo(function ArtboardNode({
   selected
 }: NodeProps<ArtboardFlowNode>) {
   const { prototype } = data;
+  const reduced = useReducedMotion();
   const playerOpen = useCanvasStore((s) => Boolean(s.playingPrototypeId));
+  const zoom = useViewportStore(s => s.transform[2]);
+  const active = useCanvasStore(s => {
+    const id = s.selectedPrototypeIds.length === 1 ? s.selectedPrototypeIds[0] : s.lastActiveId;
+    return (s.prototypes.find(p => p.id === id && p.linkedConversationId === s.activeConversationId)
+      ?? s.prototypes.find(p => p.linkedConversationId === s.activeConversationId))?.id === prototype.id;
+  });
+  const [retry, setRetry] = useState(false);
   const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -171,6 +178,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       showToast("Vincula primero este frame a una conversación para revisarlo.", "warn");
       return;
     }
+    setRetry(false);
     setReviewing(true);
     try {
       const res = await apiFetch(`api/prototypes/${encodeURIComponent(prototype.id)}/visual-review`, {
@@ -191,10 +199,12 @@ export const ArtboardNode = memo(function ArtboardNode({
       } else if (payload?.cancelled) {
         showToast("Revisión cancelada", "info");
       } else {
-        showToast(payload?.reason || "No se pudo iniciar la revisión visual.", "warn");
+        setRetry(true);
+        showToast(payload?.reason || "No se pudo iniciar la revisión. Pulsa Reintentar.", "warn");
       }
     } catch {
-      showToast("Error de red al revisar el frame.", "error");
+      setRetry(true);
+      showToast("Comprueba la conexión y pulsa Reintentar.", "error");
     } finally {
       setReviewing(false);
     }
@@ -451,49 +461,39 @@ export const ArtboardNode = memo(function ArtboardNode({
         }}
       />
 
-      {/* Paint the overlapping tabs and bezel opaque, then composite them together.
-          The subgrid follows the actual title and action widths at every zoom. */}
-      <div aria-hidden="true" className="rq-frame-skin pointer-events-none">
-        {["title", "actions"].map(tab => (
-          <div key={tab} className="rq-frame-tab os-squircle relative rounded-t-[14px]">
-            <ConcaveCorner position="bottom-left" size={12} fill="currentColor" className="absolute bottom-px -left-3" />
-            <ConcaveCorner position="bottom-right" size={12} fill="currentColor" className="absolute bottom-px -right-3" />
-          </div>
-        ))}
-        <div className="rq-bezel os-squircle rounded-[40px] bg-current" />
-      </div>
+      <div aria-hidden="true" className="rq-frame-skin rq-bezel os-squircle pointer-events-none rounded-[40px] bg-current" />
 
-      <div className="rq-frame-header relative z-20 cursor-grab active:cursor-grabbing">
+      <div className="rq-frame-header os-squircle absolute z-20 cursor-grab active:cursor-grabbing"
+        data-active={active || !!activeOperation || retry} data-busy={!!activeOperation}
+        data-tiny={(prototype.width + 16) * zoom < 180}
+        data-compact={prototype.width * zoom < 350}
+        style={{ transform: "translateX(-50%) scale(" + Math.max(1, 1 / zoom) + ")",
+          maxWidth: Math.max(194, (prototype.width - 36) * Math.min(1, zoom)) }}>
         <div className="flex min-w-0 items-center gap-2 px-3">
-          {activeOperation ? (
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--cs-primary)]" />
+          {activeOperation && !isScanningOp ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin text-[var(--cs-primary)]" />
           ) : (
             <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
           )}
-          <span
-            className={`min-w-0 truncate text-[11.5px] font-medium tracking-[-0.01em] text-[var(--cs-ink)] ${
-              activeOperation && prototype.width <= 460 ? "hidden" : ""
-            }`}
-          >
+          <span title={prototype.title} className="rq-tab-title min-w-0 truncate text-xs font-medium tracking-[-0.01em] text-[var(--cs-ink)]">
             {prototype.title}
           </span>
-          {activeOperation ? (
-            <span className="inline-flex h-[18px] min-w-0 max-w-[160px] items-center rounded-full bg-[var(--cs-primary)] px-2.5 pt-[1.5px] text-[9.5px] font-semibold leading-none text-[var(--cs-on-primary)]">
-              <span className="truncate">{activeOperation.badge}</span>
-            </span>
-          ) : null}
+          <span role="status" aria-hidden={!activeOperation} className="rq-tab-status inline-flex h-[18px] min-w-0 max-w-[160px] items-center rounded-full bg-[var(--cs-primary)] px-2.5 pt-[1.5px] text-[9.5px] font-semibold leading-none text-[var(--cs-on-primary)]">
+              <span className="truncate">{activeOperation?.badge ?? "Revisando…"}</span>
+          </span>
         </div>
 
-        <div className="nodrag flex items-center gap-1 px-2">
+        <div className="rq-tab-actions nodrag flex items-center gap-1 pr-2">
+          <div className="rq-tab-wing" inert={!!activeOperation}>
           {isStatic ? (
             <Tooltip
               label="Frame estático"
               description="Diseño completo visible en el lienzo (solo visualización y comentarios)"
               placement="top"
             >
-              <span className="flex h-5 items-center gap-1 rounded-full bg-[var(--cs-surface-highest)] px-2.5 text-[10.5px] font-medium text-[var(--cs-ink-2)]">
+              <span className="grid size-6 place-items-center os-squircle rounded-[10px] bg-[var(--cs-surface-highest)] text-[10.5px] font-medium text-[var(--cs-ink-2)]">
                 <Layers className="h-2.5 w-2.5 text-[var(--cs-primary)]" />
-                <span>Estático</span>
+                <span className="sr-only">Estático</span>
               </span>
             </Tooltip>
           ) : (
@@ -510,11 +510,17 @@ export const ArtboardNode = memo(function ArtboardNode({
                 }}
                 className="flex h-5 items-center gap-1 rounded-full bg-[var(--cs-primary)] px-2.5 text-[10.5px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105"
               >
-                <Play className="h-2.5 w-2.5 fill-current" />
-                <span>Play</span>
+                <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                  <motion.path initial={false} animate={{ d: playerOpen
+                    ? "M3 5 Q3 3 3 3 L13 3 Q13 3 13 3 L13 13 Q13 13 13 13 L3 13 Q3 13 3 11 Z"
+                    : "M4 4 Q4 1.6 6.1 2.8 L12.7 6.6 Q13.9 7.3 13.9 8 L13.9 8 Q13.9 8.7 12.7 9.4 L6.1 13.2 Q4 14.4 4 12 Z" }}
+                    transition={{ duration: reduced ? 0 : .16, ease: "easeOut" }} />
+                </svg>
+                <span className="sr-only">Probar prototipo</span>
               </button>
             </Tooltip>
           )}
+          </div>
 
           {activeOperation ? (
             <Tooltip
@@ -535,14 +541,20 @@ export const ArtboardNode = memo(function ArtboardNode({
                 }}
                 className="flex h-5 items-center gap-1 rounded-full bg-[var(--cs-coral)]/20 px-2.5 text-[10.5px] font-semibold text-[var(--cs-coral)] transition hover:bg-[var(--cs-coral)] hover:text-white disabled:opacity-50"
               >
-                <Square className="h-2.5 w-2.5 fill-current" />
-                <span>{cancelling ? "Deteniendo…" : "Detener"}</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="rq-progress-eye">
+                  <motion.path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                    initial={reduced ? false : { d: "M2 12 C7 2 17 2 22 12 C17 22 7 22 2 12" }}
+                    animate={{ d: "M2 12 C2 -1 22 -1 22 12 C22 25 2 25 2 12" }}
+                    transition={{ duration: reduced ? 0 : .24 }} />
+                  <rect x="8" y="8" width="8" height="8" rx="1.5" fill="currentColor" />
+                </svg>
+                <span className="sr-only">{cancelling ? "Deteniendo…" : isScanningOp ? "Detener revisión" : "Detener operación"}</span>
               </button>
             </Tooltip>
           ) : (
             <Tooltip
-              label="Revisión visual multi-dispositivo"
-              description="Audita DOM en 6 viewports (0 tokens) + capturas inteligentes (Mobile → 4K) para corregir con máxima precisión"
+              label={retry ? "Reintentar revisión" : "Revisar y corregir"}
+              description={`Analiza la vista actual de ${prototype.width} × ${prototype.height} px y solicita correcciones a Codex.`}
               placement="top"
             >
               <button
@@ -554,12 +566,13 @@ export const ArtboardNode = memo(function ArtboardNode({
                 }}
                 className="flex h-5 items-center gap-1 rounded-full bg-[var(--cs-surface-highest)] px-2 text-[10.5px] font-medium text-[var(--cs-ink)] transition hover:bg-[var(--cs-secondary-container)] hover:text-[var(--cs-on-secondary)] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <ScanEye className="h-2.5 w-2.5 text-[var(--cs-primary)]" />
-                <span>Revisar</span>
+                {retry ? <RotateCw /> : <ScanEye className="text-[var(--cs-primary)]" />}
+                <span className="sr-only">{retry ? "Reintentar revisión" : "Revisar y corregir"}</span>
               </button>
             </Tooltip>
           )}
 
+          <div className="rq-tab-wing" inert={!!activeOperation}>
           <Tooltip
             label={isAnyGenerating ? "Menú bloqueado durante la generación" : "Acciones del frame"}
             placement="top"
@@ -575,9 +588,10 @@ export const ArtboardNode = memo(function ArtboardNode({
               }}
               className="flex h-5 w-5 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-shell)]/60 hover:text-[var(--cs-ink)] disabled:cursor-not-allowed disabled:opacity-35"
             >
-              <MoreHorizontal className="h-3.5 w-3.5" />
+              <span className="sr-only">Acciones del frame</span><MoreHorizontal className="h-3.5 w-3.5" />
             </button>
           </Tooltip>
+          </div>
         </div>
       </div>
 

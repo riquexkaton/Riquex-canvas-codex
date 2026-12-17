@@ -321,6 +321,7 @@ export class CanvasStore {
     if (typeof patch.autoRun === "boolean") {
       merged.autoRun = patch.autoRun;
     }
+    if (typeof patch.translucentUI === "boolean") merged.translucentUI = patch.translucentUI;
     if (typeof patch.developerMode === "boolean") merged.developerMode = patch.developerMode;
     if (typeof patch.jelly === "number") merged.jelly = patch.jelly;
     if (patch.reviewMode) merged.reviewMode = patch.reviewMode;

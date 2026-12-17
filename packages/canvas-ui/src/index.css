@@ -97,33 +97,13 @@ pre,
   box-shadow: none;
 }
 
-/* Custom M3 Expressive range sliders for Hue & Tint Intensity */
-.cs-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 12px;
-  border-radius: 999px;
-  outline: none;
-  cursor: pointer;
-}
-
-.cs-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--cs-primary-strong);
-  border: 2.5px solid var(--cs-shell);
-  transition: transform 0.14s ease;
-}
-
-.cs-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
-}
-
-.cs-hue-track {
-  background: linear-gradient(
+/* Both segments sample the same gradient across the handle gap. */
+.rq-color-slider { container-type: inline-size }
+.rq-color-slider .rq-jelly-value { font-size: 14px }
+.rq-color-slider .rq-jelly-track > :is(:first-child, :last-child) {
+  height: 16px;
+  background-size: 100cqw 100%;
+  background-image: linear-gradient(
     to right,
     oklch(0.78 0.13 0),
     oklch(0.78 0.13 60),
@@ -133,6 +113,12 @@ pre,
     oklch(0.78 0.13 300),
     oklch(0.78 0.13 360)
   );
+}
+
+.rq-color-slider .rq-jelly-track > :last-child {
+  height: 6px;
+  background-position: right;
+  opacity: .43;
 }
 
 /* Subtle M3 scrollbar */
@@ -196,12 +182,36 @@ pre,
   border-radius: 999px;
   background: var(--cs-primary);
 }
+@property --rq-extra {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.rq-option-fill {
+  /* Same moving origin as the pill, with two pixels of inset per side. */
+  --step: calc(100% / var(--rq-count));
+  --width: calc(var(--step) - 4px);
+  --extra: calc(var(--width) * var(--rq-extra));
+  --left: calc(2px + var(--rq-slide) * (var(--step) - var(--extra) / (var(--rq-count) - 1)));
+  --right: calc(100% - var(--left) - var(--width) - var(--extra));
+  clip-path: inset(var(--rq-inset-y, 0%) var(--right) var(--rq-inset-y, 0%) var(--left) round 999px);
+  display: flex;
+  align-items: center;
+  height: 100%;
+  color: var(--cs-on-primary);
+  background: var(--cs-primary);
+}
+@property --rq-inset-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@keyframes rq-option-stretch {
+  42% { --rq-extra: .58; --rq-inset-y: 5% }
+  80% { --rq-extra: -.06; --rq-inset-y: -2% }
+}
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep both labels readable under the moving selection, including reversals. */
-  .rq-options:has(.rq-pill-x) button {
-    color: var(--cs-ink);
-    mix-blend-mode: difference;
-  }
+  .rq-option-moving { animation: rq-option-stretch 380ms ease-in-out }
   .rq-pill-x { animation: rq-stretch-x 380ms ease-in-out }
   .rq-pill-y { animation: rq-stretch-y 380ms ease-in-out }
   .rq-stage { transition: padding 330ms cubic-bezier(.28,.82,.34,1.09) }
@@ -228,25 +238,16 @@ pre,
 }
 
 .rq-board {
-  --tab-inset: 44px;
   transform-origin: 50% 14px;
   display: grid;
-  grid-template-columns: var(--tab-inset) minmax(0, max-content) minmax(24px, 1fr) max-content var(--tab-inset);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 30px minmax(0, 1fr);
 }
-.rq-board[data-narrow="true"] { --tab-inset: 34px }
 .rq-board[data-narrow="true"] :is(.rq-frame-shell, .rq-bezel) {
   border-top-left-radius: 32px;
   border-top-right-radius: 32px;
 }
-.rq-frame-skin, .rq-frame-header {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-area: 1 / 1 / 2 / -1;
-}
 .rq-frame-skin {
-  grid-row-end: -1;
-  grid-template-rows: subgrid;
   color: var(--cs-surface);
   opacity: var(--rq-frame-alpha);
 }
@@ -254,9 +255,70 @@ pre,
   color: var(--cs-surface-high);
   opacity: var(--rq-frame-active-alpha);
 }
-:is(.rq-frame-header, .rq-frame-skin) > :first-child { grid-area: 1 / 2 }
-:is(.rq-frame-header, .rq-frame-skin) > :nth-child(2) { grid-area: 1 / 4 }
-.rq-frame-tab { background: currentColor; margin-bottom: -1px; margin-top: 1px }
+.rq-frame-header {
+  left: 50%; bottom: calc(100% - 30px);
+  transform-origin: bottom center;
+  display: flex; width: max-content; height: 36px;
+  border-radius: 22px 22px 0 0;
+  background: color-mix(in srgb, var(--cs-surface) calc(100% * var(--rq-frame-alpha)), transparent);
+}
+.rq-frame-header[data-active=true] {
+  background: color-mix(in srgb, var(--cs-secondary-container) calc(100% * var(--rq-frame-active-alpha)), transparent);
+}
+.rq-frame-header > :first-child { max-width: 285px }
+.rq-frame-header { --morph: 235ms cubic-bezier(.22,.8,.28,1); interpolate-size: allow-keywords }
+.rq-frame-header > :first-child { gap: 0 }
+.rq-tab-title, .rq-tab-status { width: max-content; margin-left: 8px }
+.rq-tab-status { overflow: hidden; white-space: nowrap; transform-origin: right center }
+.rq-frame-header[data-busy=false] .rq-tab-status,
+.rq-frame-header[data-tiny=true][data-busy=false]:not(:hover,:focus-within) .rq-tab-title {
+  width: 0; margin-left: 0; padding-inline: 0; opacity: 0; transform: scale(.8,.55);
+}
+.rq-tab-wing { display: grid; place-items: center; width: 28px; flex: none; overflow: clip }
+.rq-frame-header[data-busy=true] .rq-tab-wing { width: 0; opacity: 0; transform: scale(.65) }
+.rq-frame-header[data-busy=true] .rq-tab-actions { gap: 0 }
+.rq-frame-header[data-tiny=true][data-busy=false]:not(:hover,:focus-within) { height: 28px }
+.rq-frame-header[data-active=true][data-tiny=true]:not(:hover,:focus-within) { color: var(--cs-primary) }
+.rq-frame-header[data-busy=false] .rq-tab-actions button:focus-visible:first-child { outline-color: var(--cs-on-primary) }
+.rq-frame-header[data-compact=true] .rq-tab-status { position:absolute; clip-path:inset(50%) }
+.rq-tab-actions {
+  flex-shrink: 0; overflow: clip; max-width: 104px; transform-origin: left bottom;
+}
+.rq-frame-header:is([data-active=false],[data-tiny=true][data-busy=false]):not(:hover,:focus-within) .rq-tab-actions {
+  max-width: 0; padding-right: 0; opacity: 0; pointer-events: none; transform: translateY(4px) scale(.78,.62);
+}
+.rq-tab-actions button {
+  flex: none; width: 28px; height: 28px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 11px;
+  corner-shape: squircle;
+}
+.rq-tab-actions button:focus-visible { outline: 2px solid var(--cs-ink); outline-offset: -2px }
+.rq-tab-actions button svg.rq-progress-eye { width: 20px; height: 20px }
+.rq-tab-actions button svg { width: 14px; height: 14px }
+@media (prefers-reduced-motion: no-preference) {
+  .rq-tab-actions {
+    transition: max-width var(--morph), gap var(--morph), padding-right var(--morph), opacity .15s ease-out, transform var(--morph);
+  }
+  .rq-tab-wing, .rq-tab-title, .rq-tab-status {
+    transition: width var(--morph), padding-inline var(--morph), margin-left var(--morph), transform var(--morph), opacity .15s ease-out;
+  }
+  .rq-frame-header {
+    transition: background-color .2s, border-radius var(--morph), height var(--morph);
+  }
+  .rq-frame-header[data-active=false]:not(:hover,:focus-within) { height: 30px; border-radius: 12px 12px 0 0 }
+  .rq-frame-header[data-busy=true] { height: 38px; border-radius: 32px 32px 0 0 }
+  .rq-tab-actions button { transition: border-radius var(--morph), background-color .16s ease-out, scale .14s ease-out }
+  .rq-tab-actions button:is(:hover,:focus-visible) { border-radius: 15px }
+  .rq-frame-header[data-busy=true] .rq-tab-actions button { border-radius: 50% }
+  @starting-style {
+    .rq-frame-header[data-busy=true] .rq-tab-actions button { border-radius: 9px; background-color: var(--cs-surface-highest) }
+  }
+  .rq-progress-eye path { stroke-dasharray: 46 16; animation: rq-progress-ring 1.25s linear infinite }
+  @keyframes rq-progress-ring { to { stroke-dashoffset: -62 } }
+  .rq-tab-actions button:active { scale: .94 }
+}
 .rq-frame-shell, .rq-bezel { grid-area: 2 / 1 / 3 / -1; min-width: 0 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -585,6 +647,14 @@ pre,
 .rq-panel {
   background-color: var(--rq-chrome);
   backdrop-filter: var(--rq-glass-filter);
+}
+
+/* The floating composer can overlap a drawer painted with the shell color. */
+.rq-floating-chat {
+  background-color: color-mix(in oklab, var(--rq-raised-menu) 94%, var(--cs-primary));
+}
+.rq-floating-chat .rq-composer-input::placeholder {
+  color: var(--cs-ink-2);
 }
 
 .rq-floating-menu {

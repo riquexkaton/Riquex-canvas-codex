@@ -1,6 +1,6 @@
-import { SlidingPill } from "./MorphPill";
+import { slide } from "./MorphPill";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AppWindow, Sparkles, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import type { PrototypeMeta, ViewportPreset } from "@riquex/shared";
@@ -24,20 +24,24 @@ function FrameOptions<T extends string | boolean>({ label, options, value, onCha
   className: string;
 }) {
   const [requested, setRequested] = useState<T>();
+  const reduced = useReducedMotion();
+  const moving = requested === value && !reduced;
   const index = options.findIndex(option => option.id === value);
   return (
     <div role="group" aria-label={label}
       onAnimationEnd={() => setRequested(undefined)}
       className={`rq-options relative isolate flex overflow-hidden rounded-full bg-[var(--cs-surface)] px-0.5 py-1 font-medium ${className}`}>
-      {/* Keep the slide in row coordinates when the form changes height. */}
-      <div className="pointer-events-none absolute inset-x-0.5 inset-y-1">
-        <SlidingPill
-          index={index}
-          steps={options.length - 1}
-          moving={requested === value}
-          className={options.length === 2 ? "h-full w-1/2 px-0.5" : "h-full w-1/3 px-0.5"}
-        />
-      </div>
+      {/* Clip the selected colors together so the glyphs never stretch or blend. */}
+      <motion.div aria-hidden="true" initial={false}
+        animate={{ "--rq-slide": index, "--rq-count": options.length }}
+        transition={moving ? slide : { duration: 0 }}
+        className="pointer-events-none absolute inset-x-0.5 inset-y-1 z-10">
+        <div key={index} className={moving ? "rq-option-fill rq-option-moving" : "rq-option-fill"}>
+          {options.map(option => (
+            <span key={String(option.id)} className="mx-0.5 min-w-0 flex-1 text-center">{option.label}</span>
+          ))}
+        </div>
+      </motion.div>
       {options.map(option => (
         <button
           key={String(option.id)}
@@ -48,9 +52,7 @@ function FrameOptions<T extends string | boolean>({ label, options, value, onCha
             setRequested(option.id);
             onChange(option.id);
           }}
-          className={`relative mx-0.5 min-w-0 flex-1 rounded-full py-1.5 ${
-            value === option.id ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-          }`}
+          className="relative mx-0.5 min-w-0 flex-1 rounded-full py-1.5 text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
         >
           {option.label}
         </button>

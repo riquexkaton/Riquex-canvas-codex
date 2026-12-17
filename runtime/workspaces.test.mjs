@@ -23,6 +23,26 @@ test('Panel: foco modal, nombres accesibles y espacio para escribir en 320 px',a
    await page.getByRole('button',{name:'Ajustes y color'}).click()
    await page.getByRole('slider',{name:'Tono',exact:true}).waitFor()
    await page.getByRole('slider',{name:'Intensidad tonal'}).waitFor()
+   const restore=page.getByRole('button',{name:'Obtener color dominante'})
+   assert.equal(await restore.count(),0)
+   const photo=await page.evaluate(()=>{
+     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+     ctx.fillStyle='#27ac87'
+     ctx.fillRect(0,0,canvas.width,canvas.height)
+     return canvas.toDataURL().split(',')[1]
+   })
+   await page.locator('input[type=file][accept*="image/webp"]').first().setInputFiles({
+     name:'fondo.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')
+   })
+   await restore.waitFor()
+   const hue=page.getByRole('slider',{name:'Tono',exact:true})
+   const dominant=await hue.inputValue()
+   await hue.press('End')
+   assert.equal(await hue.inputValue(),'359')
+   await restore.click()
+   assert.equal(await hue.inputValue(),dominant)
+   await page.getByRole('button',{name:'Quitar',exact:true}).click()
+   await restore.waitFor({state:'hidden'})
    await page.getByRole('button',{name:'Cerrar ajustes'}).click()
    await page.locator('.rq-side-drawer').waitFor({state:'hidden'})
    await page.mouse.click(1200,320,{button:'right'})
@@ -65,7 +85,7 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
    await page.evaluate(()=>{
      window.stretches=[]
      document.addEventListener('animationstart',event=>{
-       if(event.animationName==='rq-stretch-x')
+       if(['rq-stretch-x','rq-option-stretch'].includes(event.animationName))
          window.stretches.push(event.target.closest('[role="group"], [role="switch"]').ariaLabel)
      })
    })
@@ -101,9 +121,14 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
    assert.ok(Math.abs((await row.boundingBox()).y-top)<1)
    for(const group of await dialog.getByRole('group').all()){
      const aligned=await group.evaluate(el=>{
-       const pill=el.querySelector('.rq-pill').getBoundingClientRect()
+       const fill=el.querySelector('.rq-option-fill')
+       const pill=fill.getBoundingClientRect()
        const option=el.querySelector('button[aria-pressed=true]').getBoundingClientRect()
-       return Math.abs(pill.top+pill.height/2-option.top-option.height/2)<1
+       const style=getComputedStyle(fill)
+       return style.clipPath.startsWith('inset(')
+         && [...el.querySelectorAll('button')].every(button=>
+           getComputedStyle(button).mixBlendMode==='normal' && getComputedStyle(button).fontWeight===style.fontWeight)
+         && Math.abs(pill.top+pill.height/2-option.top-option.height/2)<1
      })
      assert.ok(aligned)
    }

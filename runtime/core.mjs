@@ -1,5 +1,5 @@
 import {discard,reviewFeedback,reviewPreview,startManualReview} from './review.mjs'
-import {readFile,writeFile,mkdir,stat,rm,rename} from 'node:fs/promises'
+import {readFile,writeFile,mkdir,stat,rm,rename,readdir,copyFile} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
 import {createHash,randomUUID} from 'node:crypto'
@@ -21,12 +21,64 @@ function valid(id){
  return id
 }
 const json=async path=>JSON.parse(await readFile(path,'utf8').catch(()=>'{}'))
+const appearanceFile=join(root,'appearance.json')
+const wallpaper=join(root,'background.webp')
+const appearanceSchema=schema.CanvasSettingsSchema.pick({accentHue:true,accentIntensity:true,translucentUI:true})
+let appearanceReady
+let appearanceWrites=Promise.resolve()
+async function replaceFile(file,contents){
+ const tmp=file+'.'+randomUUID()+'.tmp'
+ await writeFile(tmp,contents)
+ await rename(tmp,file)
+}
+async function migrateAppearance(){
+ // A saved profile also records that a removed wallpaper must stay removed.
+ if(await stat(appearanceFile).catch(()=>null))return
+ const defaults=appearanceSchema.parse({})
+ let latest=0,appearance=defaults,background
+ const threads=join(root,'threads')
+ for(const key of await readdir(threads)){
+   if(!/^[a-f0-9]{64}$/.test(key))continue
+   const dir=join(threads,key,'.canvas')
+   const file=join(dir,'settings.json'),image=join(dir,'background.webp')
+   const settings=await stat(file).catch(()=>null),photo=await stat(image).catch(()=>null)
+   const modified=Math.max(settings?.mtimeMs||0,photo?.mtimeMs||0)
+   if(modified<=latest)continue
+   const result=appearanceSchema.safeParse(await json(file).catch(()=>null))
+   if(!result.success||(!photo&&JSON.stringify(result.data)===JSON.stringify(defaults)))continue
+   latest=modified
+   appearance=result.data
+   background=photo&&image
+ }
+ if(background)await copyFile(background,wallpaper)
+ await replaceFile(appearanceFile,JSON.stringify(appearance))
+}
+async function settingsFor(store,patch={}){
+ const local={},shared={}
+ for(const [key,value] of Object.entries(patch)){
+   if(Object.hasOwn(appearanceSchema.shape,key))shared[key]=value
+   else local[key]=value
+ }
+ if(Object.keys(shared).length){
+   const save=appearanceWrites.then(async()=>{
+     const next=appearanceSchema.parse({...await json(appearanceFile),...shared})
+     await replaceFile(appearanceFile,JSON.stringify(next))
+   })
+   appearanceWrites=save.catch(()=>{})
+   await save
+ }
+ const settings=Object.keys(local).length?await store.updateSettings(local):await store.readSettings()
+ return {...settings,...appearanceSchema.parse(await json(appearanceFile))}
+}
 export async function workspace(thread){
  if(!thread)throw Error('Abre Riquex desde una conversación de Codex.')
  const key=hash(thread)
  if(!workspaces.has(key)){
    const store=new CanvasStore(join(root,'threads',key))
-   workspaces.set(key,store.init().then(()=>new Workspace(store)))
+   workspaces.set(key,store.init().then(async()=>{
+     await (appearanceReady??=migrateAppearance())
+     return new Workspace(store)
+   }))
  }
  return workspaces.get(key)
 }
@@ -63,7 +115,7 @@ async function library(){
 class Workspace{
  constructor(store){
    this.s=store
-   this.backgroundFile=join(store.canvasDir,'background.webp')
+   this.backgroundFile=wallpaper
    this.contextFile=join(store.canvasDir,'selection.json')
    this.queue=Promise.resolve()
    this.focus=null
@@ -89,7 +141,7 @@ class Workspace{
  }
  async state(){
    return {backgroundVersion:await this.backgroundVersion(),prototypes:await this.s.listPrototypes(),comments:await this.s.listComments(),
-     settings:await this.s.readSettings(),serverConversationId:'codex',agentapiAvailable:true,
+     settings:await settingsFor(this.s),serverConversationId:'codex',agentapiAvailable:true,
      workspaceDir:this.s.workspaceDir,...await library()}
  }
  async context(id){
@@ -197,8 +249,7 @@ class Workspace{
      if(method!=='POST'||typeof image!=='string'||image.length>3000000||!image.startsWith('data:image/webp;base64,'))throw Error('Fondo inválido')
      const bytes=Buffer.from(image.slice(23),'base64')
      if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')throw Error('Formato inválido')
-     await writeFile(file+'.tmp',bytes)
-     await rename(file+'.tmp',file)
+     await replaceFile(file,bytes)
      return data({version:await this.backgroundVersion()})
    }
    if(path==='api/state')return data({...await this.panelState(),selection:await json(this.contextFile)})
@@ -211,11 +262,11 @@ class Workspace{
      return data({ok:true})
    }
    if(kind==='settings'){
-     if(method==='GET')return data(await s.readSettings())
+     if(method==='GET')return data(await settingsFor(s))
      // Partial schemas can still apply defaults. Only persist explicitly supplied fields.
      const parsed=schema.CanvasSettingsSchema.partial().parse(b)
      const patch=Object.fromEntries(Object.entries(parsed).filter(([key])=>Object.hasOwn(b,key)))
-     return data(await s.updateSettings(patch))
+     return data(await settingsFor(s,patch))
    }
    if(kind==='prototypes'){
      if(op==='thumbnail' && method==='GET')return this.thumbnail(id)

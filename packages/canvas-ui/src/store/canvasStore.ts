@@ -112,29 +112,27 @@ let pendingSettingsPatch: Partial<CanvasSettings> = {};
 let settingsSaveTimer: number | null = null;
 let lastLocalSettingsWriteAt = 0;
 
+export function flushPendingSettings() {
+  if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = null;
+  const payload = pendingSettingsPatch;
+  pendingSettingsPatch = {};
+  if (Object.keys(payload).length === 0) return;
+  void apiFetch("api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  }).catch(() => {});
+}
+
 function persistSettingsToServer(patch: Partial<CanvasSettings>, debounceMs = 0) {
   lastLocalSettingsWriteAt = Date.now();
   pendingSettingsPatch = { ...pendingSettingsPatch, ...patch };
-  const flush = () => {
-    const payload = pendingSettingsPatch;
-    pendingSettingsPatch = {};
-    settingsSaveTimer = null;
-    if (Object.keys(payload).length === 0) return;
-    void apiFetch("api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }).catch(() => {});
-  };
-
-  if (settingsSaveTimer !== null) {
-    window.clearTimeout(settingsSaveTimer);
-    settingsSaveTimer = null;
-  }
   if (debounceMs > 0) {
-    settingsSaveTimer = window.setTimeout(flush, debounceMs);
+    if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
+    settingsSaveTimer = window.setTimeout(flushPendingSettings, debounceMs);
   } else {
-    flush();
+    flushPendingSettings();
   }
 }
 
@@ -188,6 +186,7 @@ export interface CanvasState {
   setShowNeko: (value: boolean) => void;
   showPins: boolean;
   zoom: number;
+  lastActiveId: string | null;
   focusRequestId: string | null;
   playingPrototypeId: string | null;
   toast: { message: string; tone: "info" | "warn" | "error" | "success" } | null;
@@ -307,6 +306,7 @@ export const useCanvasStore = create<CanvasState>()(
       setTranslucentUI: (translucentUI) => {
         prefs.setItem("rq_translucent_rail", String(translucentUI));
         set({ translucentUI });
+        persistSettingsToServer({ translucentUI });
       },
       hydrated: false,
       nekoLevel: "balanced",
@@ -322,6 +322,7 @@ export const useCanvasStore = create<CanvasState>()(
       },
       showPins: readInitialBool("rq_show_pins", true),
       zoom: 1,
+      lastActiveId: null,
       focusRequestId: null,
       playingPrototypeId: null,
       toast: null,
@@ -344,6 +345,7 @@ export const useCanvasStore = create<CanvasState>()(
             Boolean(settings) && Date.now() - lastLocalSettingsWriteAt > 1200;
           if (canApplySettings && settings) {
             prefs.setItem("rq_accent_hue", String(settings.accentHue));
+            if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
             prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
             prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
             prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
@@ -376,6 +378,7 @@ export const useCanvasStore = create<CanvasState>()(
             ...(canApplySettings && settings
               ? {
                   accentHue: settings.accentHue,
+                  translucentUI: settings.translucentUI ?? state.translucentUI,
                   accentIntensity: settings.accentIntensity,
                   autoRun: settings.autoRun,
                   jelly: settings.jelly ?? 0,
@@ -392,6 +395,7 @@ export const useCanvasStore = create<CanvasState>()(
         set((state) => {
           if (Date.now() - lastLocalSettingsWriteAt <= 1200) return state;
           prefs.setItem("rq_accent_hue", String(settings.accentHue));
+          if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
           prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
           prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
           prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
@@ -399,6 +403,7 @@ export const useCanvasStore = create<CanvasState>()(
           applyAccentToRoot(settings.accentHue, settings.accentIntensity);
           return {
             accentHue: settings.accentHue,
+            translucentUI: settings.translucentUI ?? state.translucentUI,
             accentIntensity: settings.accentIntensity,
             autoRun: settings.autoRun,
             jelly: settings.jelly ?? 0,
@@ -510,7 +515,7 @@ export const useCanvasStore = create<CanvasState>()(
 
       setDraftComment: (draftComment) => set({ draftComment }),
       setSelectedCommentId: (selectedCommentId) => set({ selectedCommentId }),
-      setSelectedPrototypeIds: (selectedPrototypeIds) => set({ selectedPrototypeIds }),
+      setSelectedPrototypeIds: (selectedPrototypeIds) => set({ selectedPrototypeIds, ...(selectedPrototypeIds.length === 1 && { lastActiveId: selectedPrototypeIds[0] }) }),
       setDraggingNode: (draggingNode) => set({ draggingNode }),
       setContextMenu: (contextMenu) =>
         set((state) => {
@@ -657,7 +662,7 @@ export const useCanvasStore = create<CanvasState>()(
         set({ showPins });
       },
       setZoom: (zoom) => set({ zoom }),
-      requestFocusPrototype: (focusRequestId) => set({ focusRequestId }),
+      requestFocusPrototype: (focusRequestId) => set({ focusRequestId, ...(focusRequestId && { lastActiveId: focusRequestId }) }),
       setPlayingPrototypeId: (playingPrototypeId) =>
         set({
           playingPrototypeId,

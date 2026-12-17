@@ -145,7 +145,15 @@ El menú deja 20 px de margen total en cada eje y limita el ancho a 262 px. Usa 
 
 Los adjuntos se presentan en cápsulas de hasta 200 px con texto truncado. La pestaña del artboard reúne el título, el estado y las acciones. Durante el redimensionamiento manual se suspenden las transiciones de tamaño para seguir el puntero.
 
+### Controles de apariencia
+
+El tono, la intensidad tonal, la imagen de fondo y la transparencia se comparten entre conversaciones. Con una imagen guardada, muestra «Obtener color dominante» junto a su miniatura.
+
+Para tono e intensidad usa el recorrido atenuado de Gelatina. El degradado es continuo a ambos lados del tirador de 5 × 30 px. El tramo recorrido mide 16 px de alto y el restante 6 px con 43 % de opacidad. Muestra el valor con su unidad al arrastrar o enfocar con el teclado.
+
 ### Movimiento
+
+En Nuevo frame, recorta juntos el fondo activo y su texto. Mantén el peso y la posición de las letras durante todo el recorrido, sin modos de mezcla.
 
 Usa los [resortes compartidos](src/lib/motion.ts) para respuestas rápidas y desplazamientos. El cambio de tamaño del dispositivo emplea 330 ms con `cubic-bezier(.28,.82,.34,1.09)` cuando se permite movimiento. Mantén la selección comprensible con movimiento reducido.
 

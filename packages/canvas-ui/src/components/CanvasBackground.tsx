@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { flushSync } from "react-dom";
 import { dominantAccent } from "../lib/color";
 import { create } from "zustand";
@@ -18,6 +19,14 @@ export async function syncBackground(version?: string) {
   if (id === requestId) useBackground.setState(data);
 }
 
+function sampleAccent(source: CanvasImageSource) {
+  const sample = document.createElement("canvas");
+  sample.width = sample.height = 64;
+  const ctx = sample.getContext("2d")!;
+  ctx.drawImage(source, 0, 0, 64, 64);
+  return dominantAccent(ctx.getImageData(0, 0, 64, 64).data);
+}
+
 async function optimize(file: File) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024)
     throw Error("Elige una imagen PNG, JPG o WebP de hasta 20 MB.");
@@ -28,12 +37,7 @@ async function optimize(file: File) {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const sample = document.createElement("canvas");
-    sample.width = sample.height = 64;
-    const ctx = sample.getContext("2d")!;
-    ctx.drawImage(bitmap, 0, 0, 64, 64);
-    const accent = dominantAccent(ctx.getImageData(0, 0, 64, 64).data);
-    return { image: canvas.toDataURL("image/webp", .78), accent };
+    return { image: canvas.toDataURL("image/webp", .78) };
   } finally { bitmap.close(); }
 }
 
@@ -42,11 +46,13 @@ async function save(file?: File) {
   ++requestId;
   useBackground.setState({ busy: true });
   try {
-    const { image, accent } = file ? await optimize(file) : { image: "", accent: null };
+    const { image } = file ? await optimize(file) : { image: "" };
+    let accent: ReturnType<typeof sampleAccent> = null;
     if (image) {
       const next = new Image();
       next.src = image;
       await next.decode();
+      accent = sampleAccent(next);
     }
     const res = await apiFetch("api/background", {
       method: file ? "POST" : "DELETE", body: JSON.stringify({ image })
@@ -92,14 +98,27 @@ export function DockSurface() {
 
 export function BackgroundPicker() {
   const { image, busy } = useBackground();
+  const thumbnail = useRef<HTMLImageElement>(null);
+  function restoreAccent() {
+    const img = thumbnail.current;
+    const accent = img?.naturalWidth ? sampleAccent(img) : null;
+    const store = useCanvasStore.getState();
+    if (!accent) return store.showToast("No se pudo obtener el color del fondo.", "error");
+    store.setAccent(accent.hue, accent.intensity);
+  }
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {image && <img alt="" src={image} className="h-11 w-14 os-squircle rounded-xl object-cover" />}
-      <div className="min-w-0 flex-1">
+      {image && <img ref={thumbnail} alt="" src={image} className="h-11 w-14 os-squircle rounded-xl object-cover" />}
+      <div className="min-w-0 flex-[1_1_155px]">
         <div className="text-[13px] font-medium text-[var(--cs-ink)]">Fondo del canvas</div>
         <div className="text-[11px] text-[var(--cs-ink-2)]">
-          PNG, JPG o WebP · Hasta 20 MB<br />Al subir una foto, el tema adopta su color dominante.
+          PNG, JPG o WebP · Hasta 20 MB
+          {!image && <><br />Al subir una foto, el tema adopta su color dominante.</>}
         </div>
+        {image && <button type="button" disabled={busy} onClick={restoreAccent}
+          className="mt-0.5 rounded-full py-1 text-left text-xs font-medium text-[var(--cs-primary)] hover:underline">
+          Obtener color dominante
+        </button>}
       </div>
       <div className="flex items-center gap-2 text-xs font-medium">
         {image && <button type="button" disabled={busy} onClick={() => void save()} className="rounded-full px-2 py-2 text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]">Quitar</button>}
