@@ -12,9 +12,27 @@ export function reviewPreview(w,id){
  const draft=sessions.get(w)?.get(id)
  return draft && !draft.manual ? {html:draft.input.html,version:draft.ticket} : undefined
 }
-export async function startManualReview(w,id,base,mode){
+// Only expose a category and dimensions from the latest pass to the UI.
+// Selectors, page text, tickets and screenshot paths stay out of the assistant.
+function mainFinding(findings=[]){
+ const visual=findings.filter(f=>f.category!=='console' && f.category!=='network')
+ const item=visual.find(f=>f.severity==='error') ?? visual[0] ?? findings[0]
+ if(!item)return
+ return {category:item.category,viewport:item.viewport?.match(/\d{2,5}×\d{2,5}/)?.[0]}
+}
+export function reviewFeedback(w,p){
+ const d=sessions.get(w)?.get(p.id)
+ if(d && p.generationStatus==='generating'){
+   const phase=d.busy ? (d.pass>1?'adjustment':'capture') : 'analysis'
+   return {phase,pass:d.pass,incomplete:d.incomplete}
+ }
+ const last=w.reviewResults.get(p.id)
+ if(last && last.updatedAt===p.updatedAt)return last.feedback
+}
+export async function startManualReview(w,id,base,mode,report){
  const frame=await w.s.updatePrototype(id,{generationStatus:'generating',generationKind:'scan',generationLabel:'Revisando…'})
- const draft={id,frame,base,input:{id,html:base},manual:mode,mode:'balanced',left:2,pass:1,ticket:randomUUID()}
+ const draft={id,frame,base,input:{id,html:base},manual:mode,mode:'balanced',left:2,pass:1,ticket:randomUUID(),
+   finding:mainFinding(report.findings),incomplete:!report.screenshots?.length}
  pending(w).set(id,draft)
  expire(w,draft)
  return {frame,ticket:draft.ticket}
@@ -40,13 +58,14 @@ function expire(w,d){
 async function audit(w,d,region){
  const ticket=d.ticket
  const images=[]
- let findings=[],failure
+ let findings=[],failure,finding
  try{
    const report=await w.inspectDraft(d.input.html,d.frame,{
      viewport:d.input.viewport,
      multiDevice:d.mode==='full',
      automatic:{budget:Math.min(d.left,d.pass===1 && d.mode==='full'?2:1),width:d.mode==='economy'?720:1024,region}
    })
+   finding=mainFinding(report.findings)
    findings=report.findings.slice(0,6).map(f=>[f.viewport,f.category,f.selector?.slice(0,65),f.message.slice(0,125)])
    for(const shot of report.screenshots){
      const data=await readFile(shot.path)
@@ -60,6 +79,8 @@ async function audit(w,d,region){
    await check(w,d)
    if(ticket!==d.ticket)throw Error('Revisión obsoleta')
    d.left-=images.length
+   d.finding=finding
+   d.incomplete=Boolean(failure)
    if(d.pass>1)await w.s.updatePrototype(d.id,{generationLabel:'Revisando…'})
    d.busy=false
    expire(w,d)
@@ -92,6 +113,9 @@ export async function review(w,{id,ticket,action,patches,region}){
    await check(w,draft)
    if(action==='finish'){
      const saved=draft.manual ? await w.s.updatePrototype(id,{generationStatus:'ready'}) : await w.save(draft.input)
+     w.reviewResults.set(id,{updatedAt:saved.updatedAt,feedback:{
+       phase:'finished',pass:draft.pass,incomplete:draft.incomplete,finding:draft.finding
+     }})
      clear(w,draft)
      return {saved}
    }
@@ -115,6 +139,7 @@ export async function review(w,{id,ticket,action,patches,region}){
  return d.saved?{content:[text({id,status:'ready'})]}:audit(w,d,region)
 }
 export function discard(w,id){
+ w.reviewResults.delete(id)
  const d=pending(w).get(id)
  if(d)clear(w,d)
 }

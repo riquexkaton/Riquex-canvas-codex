@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
+import { dismissCue, type NekoCue } from "../hooks/useNekoFeedback";
+import { useCanvasStore } from "../store/canvasStore";
 import "./neko.css";
 
 const remarks = [
@@ -60,92 +64,111 @@ const remarks = [
   "Un punto rojo sin nada nuevo. Me ha vuelto a ganar.",
 ];
 
-function NekoComment({ open, typing }: { open: boolean; typing: boolean }) {
-  const [chatIndex, setChatIndex] = useState(() => Math.floor(Math.random() * remarks.length));
-  useEffect(() => {
-    if (!open || typing) return;
-    const interval = window.setInterval(() => {
-      setChatIndex(i => (i + 1) % remarks.length);
-    }, 18000);
-    return () => window.clearInterval(interval);
-  }, [open, typing]);
+type Mood = NekoCue["mood"] | "idle" | "typing" | "sending" | "sleep" | "stretch" | "yawn";
 
-  const [index, setIndex] = useState<number | null>(null);
-  useEffect(() => {
-    if (open) return;
-    let timer: number;
-    let last = -1;
-    let shown = false;
-    let activity = Date.now();
-    const delay = () => 45000 + Math.random() * 75000;
-    let wait = delay();
+function useIdleNeko(enabled: boolean, expressive: boolean) {
+  const [mood, setMood] = useState<Mood>("idle");
+  const [remark, setRemark] = useState("");
+  const avatar = useRef<SVGSVGElement>(null);
+  const reduced = useReducedMotion();
 
-    function hide() {
-      if (shown) setIndex(null);
-      shown = false;
-    }
-    function reset() {
-      activity = Date.now();
-      if (shown) {
-        hide();
-        window.clearTimeout(timer);
-        schedule();
-      }
-    }
+  useEffect(() => {
+    const svg = avatar.current;
+    setMood("idle");
+    setRemark("");
+    if (!svg || !enabled) return;
+    let idleTimer: number, gestureTimer: number, remarkTimer: number, lookTimer: number;
+    let sleeping = false, speaking = false;
+    let lookAgain = Date.now() + 4000, lookUntil = 0, lastLook = 0;
+    let lastActivity = 0;
+
     function schedule() {
-      activity = Date.now();
-      wait = delay();
-      timer = window.setTimeout(check, wait);
-    }
-    function check() {
-      const remaining = wait - (Date.now() - activity);
+      window.clearTimeout(idleTimer);
       if (document.hidden) return;
-      if (remaining > 0) {
-        timer = window.setTimeout(check, remaining);
-        return;
-      }
-      last = (last + 1 + Math.floor(Math.random() * (remarks.length - (last < 0 ? 0 : 1)))) % remarks.length;
-      shown = true;
-      setIndex(last);
-      timer = window.setTimeout(() => {
-        hide();
-        schedule();
-      }, 7000);
+      idleTimer = window.setTimeout(() => {
+        if (expressive) {
+          speaking = true;
+          setRemark(remarks[Math.floor(Math.random() * remarks.length)]);
+          remarkTimer = window.setTimeout(() => {
+            speaking = false;
+            setRemark("");
+          }, 7000);
+        }
+        idleTimer = window.setTimeout(() => {
+          sleeping = true;
+          setMood("yawn");
+          gestureTimer = window.setTimeout(() => setMood("sleep"), 1700);
+        }, 16000);
+      }, 30000);
     }
-    function visibility() {
-      window.clearTimeout(timer);
-      hide();
-      if (!document.hidden) schedule();
-    }
-    const events = ["pointermove", "pointerdown", "keydown", "wheel", "input"];
-    events.forEach(name => window.addEventListener(name, reset, { capture: true, passive: true }));
-    document.addEventListener("visibilitychange", visibility);
-    visibility();
-    return () => {
-      window.clearTimeout(timer);
-      events.forEach(name => window.removeEventListener(name, reset, true));
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [open]);
 
-  const current = open ? chatIndex : index;
-  if (current === null) return null;
-  return (
-    <div className="rq-neko-comment" data-open={open} aria-live="off">
-      <span key={current}>{remarks[current]}</span>
-    </div>
-  );
+    function activity(event: Event) {
+      const now = Date.now();
+      if (event.type === "pointermove" && now - lastActivity < 60) return;
+      lastActivity = now;
+      if (sleeping) {
+        sleeping = false;
+        window.clearTimeout(gestureTimer);
+        setMood("stretch");
+        gestureTimer = window.setTimeout(() => setMood("idle"), 1200);
+      }
+      if (speaking) {
+        speaking = false;
+        window.clearTimeout(remarkTimer);
+        setRemark("");
+      }
+      schedule();
+
+      // Brief glances only, with no React renders on pointer movement.
+      if (reduced || !(event instanceof PointerEvent) || event.pointerType !== "mouse" || event.buttons) return;
+      if (now > lookAgain) {
+        lookUntil = now + 1900;
+        lookAgain = now + (expressive ? 10000 : 24000);
+        lookTimer = window.setTimeout(resetLook, 2000);
+      }
+      if (now > lookUntil || now - lastLook < 60) return;
+      lastLook = now;
+      const box = svg!.getBoundingClientRect();
+      const dx = Math.max(-1, Math.min(1, (event.clientX - box.x - 40) / 220));
+      const dy = Math.max(-1, Math.min(1, (event.clientY - box.y - 40) / 220));
+      svg!.style.setProperty("--gaze-x", dx * 2.6 + "px");
+      svg!.style.setProperty("--gaze-y", dy * 2 + "px");
+    }
+    function resetLook() {
+      svg!.style.removeProperty("--gaze-x");
+      svg!.style.removeProperty("--gaze-y");
+    }
+
+    const events = ["pointermove", "pointerdown", "keydown", "wheel", "input"];
+    events.forEach(name => window.addEventListener(name, activity, { capture: true, passive: true }));
+    document.addEventListener("visibilitychange", activity);
+    schedule();
+    return () => {
+      window.clearTimeout(idleTimer);
+      window.clearTimeout(gestureTimer);
+      window.clearTimeout(remarkTimer);
+      window.clearTimeout(lookTimer);
+      resetLook();
+      events.forEach(name => window.removeEventListener(name, activity, true));
+      document.removeEventListener("visibilitychange", activity);
+    };
+  }, [enabled, expressive, reduced]);
+  return { avatar, mood, remark };
 }
 
 type Props = {
-  speaking?: boolean;
   open: boolean;
   text: string;
   sending: boolean;
   result: "sent" | "error" | null;
+  feedback: NekoCue | null;
+  canPrepare: boolean;
+  onAdvice: () => void;
 };
 
-export function Neko({ open, text, sending, result, speaking }: Props) {
+export function Neko({ open, text, sending, result, feedback, canPrepare, onAdvice }: Props) {
+  const expressive = useCanvasStore(s => s.nekoLevel === "expressive");
+  const busy = useCanvasStore(s => s.prototypes.some(p => p.generationStatus === "generating"));
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (!open || !text) {
@@ -157,11 +180,58 @@ export function Neko({ open, text, sending, result, speaking }: Props) {
     return () => clearTimeout(timer);
   }, [open, text]);
 
-  const mood = sending ? "sending" : result ?? (open ? typing ? "typing" : "alert" : "idle");
+  const idle = useIdleNeko(!busy && !feedback && !open && !sending && !result, expressive);
+  const mood = sending ? "sending" : result ?? (open ? typing ? "typing" : "alert" : feedback?.mood ?? idle.mood);
+  const message = !open && !sending && !result ? feedback?.message ?? idle.remark : "";
+  const fix = message ? feedback?.fix : undefined;
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!fix) {
+      setHovered(false);
+      setFocused(false);
+      return;
+    }
+    if (hovered || focused) return;
+    const timer = window.setTimeout(dismissCue, 20000);
+    return () => window.clearTimeout(timer);
+  }, [fix, hovered, focused]);
   return (
     <>
-    {!speaking && !sending && !result && <NekoComment key={open ? "chat" : "idle"} open={open} typing={typing} />}
-    <svg aria-hidden="true" className="rq-neko pointer-events-none absolute bottom-full select-none" data-speaking={speaking}
+      <div aria-live={feedback ? "polite" : "off"} aria-atomic="true">
+        {message && (
+          <div className="rq-neko-comment" data-action={!!fix}
+            onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
+            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+            {fix && <div className="mb-1 flex gap-2 text-[11px] text-[var(--cs-ink-2)]">
+              <span className="truncate">{fix.title}</span>
+              {fix.viewport && <span className="shrink-0 tabular-nums">{fix.viewport}</span>}
+            </div>}
+            <span key={message}>{message}</span>
+            {fix && (
+              <div className="mt-2 flex items-center gap-1.5">
+                <button type="button" className="rounded-full bg-[var(--cs-primary)] px-3 py-1.5 text-[var(--cs-on-primary)] hover:brightness-105" onClick={onAdvice}>
+                  {canPrepare ? "Preparar ajuste" : "Ver frame"}
+                </button>
+                <button type="button" aria-label="Descartar consejo" className="grid size-7 place-items-center rounded-full hover:bg-[var(--cs-surface-highest)]" onClick={dismissCue}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <NekoAvatar mood={mood} avatar={idle.avatar} />
+    </>
+  );
+}
+
+export function NekoAvatar({ mood, speaking, preview, avatar }: {
+  mood: Mood; speaking?: boolean; preview?: boolean; avatar?: React.RefObject<SVGSVGElement | null>;
+}) {
+  return (
+    <svg aria-hidden="true" ref={avatar} className={`rq-neko pointer-events-none select-none ${preview ? "relative shrink-0" : "absolute bottom-full"}`}
+      data-speaking={speaking} data-preview={preview}
       width="80" height="80" viewBox="0 0 80 80" data-mood={mood}>
       <g fill="#25252a" stroke="none">
         <path fill="#1c1c21" d="M6 80Q6 57 30 51H58Q76 54 72 80Z"/>
@@ -186,6 +256,8 @@ export function Neko({ open, text, sending, result, speaking }: Props) {
             <circle fill="white" cx="29" cy="51" r=".8"/>
             <circle fill="white" cx="46" cy="52" r=".8"/>
           </g>
+          <path className="neko-closed" stroke="#312936" strokeWidth="1.5" fill="none" strokeLinecap="round" d="M22 48q4 4 9 1m9 0q4 3 9 0" />
+          <ellipse className="neko-yawn" fill="#855e60" cx="33" cy="55" rx="2.3" ry="2.5" />
           <path className="neko-smile" d="M22 49Q26 41 31 49Q26 45 22 49M40 49Q45 41 49 49Q45 45 40 49"/>
           <ellipse fill="#efaead" cx="24" cy="53" rx="2.2" ry=".9"/>
           <ellipse fill="#efaead" cx="50" cy="54" rx="2.2" ry=".9"/>
@@ -198,6 +270,5 @@ export function Neko({ open, text, sending, result, speaking }: Props) {
         <path fill="#303035" d="M16 80Q16 56 29 58L42 60Q53 63 60 71L67 77L63 72L74 80Z"/>
       </g>
     </svg>
-    </>
   );
 }

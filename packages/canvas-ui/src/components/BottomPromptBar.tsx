@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { DockSurface } from "./CanvasBackground";
+import { dismissCue, useNekoFeedback } from "../hooks/useNekoFeedback";
 import { Neko } from "./Neko";
 import { MorphPill } from "./MorphPill";
 import { useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -547,6 +548,22 @@ export function BottomPromptBar() {
   const showNeko = useCanvasStore(s =>
     s.showNeko && !s.settingsOpen && !s.helpOpen && !s.referencesOpen && !s.dialog
   );
+  const feedback = useNekoFeedback(linkedPrototypes);
+  const canPrepare = !text && !attachments.length && intentMode === "auto" && !pinnedReferenceIds.length;
+  const handleAdvice = () => {
+    const fix = feedback?.fix;
+    if (!fix) return;
+    const state = useCanvasStore.getState();
+    const frame = state.prototypes.find(p => p.id === fix.id);
+    dismissCue();
+    if (!frame || frame.generationStatus !== "ready" || frame.review?.phase !== "finished") return;
+    state.requestFocusPrototype(frame.id);
+    if (!canPrepare) return;
+    setManualTargetId(frame.id);
+    setIntentMode("edit");
+    setText(fix.prompt);
+    setLauncherOpen(true);
+  };
   const collapsedPreview = text.trim() ? text.trim() : "Escribir a Codex…";
 
 
@@ -583,7 +600,8 @@ export function BottomPromptBar() {
 
       <div ref={containerRef} className="pointer-events-none relative">
         {showNeko && (
-          <Neko open={launcherOpen} text={text} sending={sending} result={result} />
+          <Neko open={launcherOpen} text={text} sending={sending} result={result}
+            feedback={feedback} onAdvice={handleAdvice} canPrepare={canPrepare} />
         )}
         <motion.div
           initial={false}

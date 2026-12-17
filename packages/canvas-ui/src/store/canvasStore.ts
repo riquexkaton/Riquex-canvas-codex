@@ -20,7 +20,7 @@ import { apiFetch } from "../lib/api";
 import { applyAccentToRoot } from "../lib/color";
 
 export type TopDrawerTab = "comments";
-export type SettingsCategory = "appearance" | "canvas" | "automation" | "frames" | "development";
+export type SettingsCategory = "appearance" | "canvas" | "neko" | "automation" | "frames" | "development";
 
 export interface DraftComment {
   anchorType: CommentAnchorType;
@@ -181,6 +181,9 @@ export interface CanvasState {
   setReviewMode: (mode: CanvasSettings["reviewMode"]) => void;
   translucentUI: boolean;
   setTranslucentUI: (value: boolean) => void;
+  hydrated: boolean;
+  nekoLevel: CanvasSettings["nekoLevel"];
+  setNekoLevel: (level: CanvasSettings["nekoLevel"]) => void;
   showNeko: boolean;
   setShowNeko: (value: boolean) => void;
   showPins: boolean;
@@ -305,6 +308,12 @@ export const useCanvasStore = create<CanvasState>()(
         prefs.setItem("rq_translucent_rail", String(translucentUI));
         set({ translucentUI });
       },
+      hydrated: false,
+      nekoLevel: "balanced",
+      setNekoLevel: (nekoLevel) => {
+        set({ nekoLevel });
+        persistSettingsToServer({ nekoLevel });
+      },
       showNeko: readInitialBool("rq_show_neko", true),
       setShowNeko: (showNeko) => {
         prefs.setItem("rq_show_neko", String(showNeko));
@@ -348,6 +357,7 @@ export const useCanvasStore = create<CanvasState>()(
             ? new Set(references.map((r) => r.id))
             : null;
           return {
+            hydrated: true,
             prototypes,
             comments,
             agentapiAvailable,
@@ -370,6 +380,7 @@ export const useCanvasStore = create<CanvasState>()(
                   autoRun: settings.autoRun,
                   jelly: settings.jelly ?? 0,
                   reviewMode: settings.reviewMode ?? "balanced",
+                  nekoLevel: settings.nekoLevel ?? "balanced",
                   showNeko: settings.showNeko ?? true,
                   showPins: settings.showPins
                 }
@@ -392,6 +403,7 @@ export const useCanvasStore = create<CanvasState>()(
             autoRun: settings.autoRun,
             jelly: settings.jelly ?? 0,
             reviewMode: settings.reviewMode ?? "balanced",
+            nekoLevel: settings.nekoLevel ?? "balanced",
             showNeko: settings.showNeko ?? true,
             showPins: settings.showPins
           };

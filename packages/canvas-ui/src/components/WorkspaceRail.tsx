@@ -1,3 +1,4 @@
+import { learnedTip, suggestTip } from "../hooks/useNekoFeedback";
 import { DockSurface } from "./CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePreview } from "../lib/api";
@@ -336,7 +337,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
             style={{ height: row }} aria-label={number(start + slot) + " " + frame.title} aria-current={current}
             onPointerEnter={() => { hide(); timer.current = window.setTimeout(() => setPeek(frame.id), 220); }}
             onPointerLeave={hide} onFocus={e => { if (e.target.matches(":focus-visible")) setPeek(frame.id); }}
-            onBlur={hide} onClick={() => choose(frame.id)}>
+            onBlur={hide} onClick={() => { if (!current) suggestTip("overview"); choose(frame.id); }}>
             <motion.span initial={false} animate={{ width: size, height: size, rotate: current ? 45 : 0, borderRadius: current ? 9 : 20 }}
               transition={reduced ? { duration: 0 } : M3_SPRING_FAST}
               className={"grid place-items-center " + (current ? "rq-active-marker bg-[var(--cs-primary)]" : "bg-[var(--cs-ink-2)]")}>
@@ -345,7 +346,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
           </motion.button>;
         })}
       </div>
-      <button aria-label="Vista general de frames" aria-haspopup="dialog" onClick={() => { hide(); setOpen(true); }}
+      <button aria-label="Vista general de frames" aria-haspopup="dialog" onClick={() => { learnedTip("overview"); hide(); setOpen(true); }}
         className="flex h-8 w-full items-center justify-center rounded-full text-[10px] font-medium tabular-nums text-[var(--cs-primary)] hover:bg-[var(--cs-surface-highest)]">
         {frames.length > 99 ? <LayoutGrid size={16} /> : number(index) + "/" + frames.length}
       </button>

@@ -1,4 +1,4 @@
-import {discard,reviewPreview,startManualReview} from './review.mjs'
+import {discard,reviewFeedback,reviewPreview,startManualReview} from './review.mjs'
 import {readFile,writeFile,mkdir,stat,rm,rename} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
@@ -44,6 +44,8 @@ async function inline(html){
 async function withPreview(html,fn){
  const key='/'+randomUUID()
  const server=createServer((req,res)=>{
+   // Chrome requests a default icon even when the frame doesn't specify one.
+   if(req.url==='/favicon.ico')return res.writeHead(204).end()
    if(req.url!==key)return res.writeHead(404).end()
    res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(html)
  })
@@ -66,6 +68,7 @@ class Workspace{
    this.queue=Promise.resolve()
    this.focus=null
    this.revisions=new Map()
+   this.reviewResults=new Map()
    this.panelSeenAt=0
    this.focusVersion=0
  }
@@ -149,8 +152,16 @@ class Workspace{
    this.focus=p.id;this.focusVersion++
    return p
  }
- async changes(previous){
+ async panelState(){
    const state=await this.state()
+   for(const p of state.prototypes){
+     const feedback=reviewFeedback(this,p)
+     if(feedback)p.review=feedback
+   }
+   return state
+ }
+ async changes(previous){
+   const state=await this.panelState()
    // Compare with the requesting panel's snapshot. Reading never consumes a change.
    const prior=this.revisions.get(previous)
    const stamps=Object.create(null),reload=[]
@@ -190,7 +201,7 @@ class Workspace{
      await rename(file+'.tmp',file)
      return data({version:await this.backgroundVersion()})
    }
-   if(path==='api/state')return data({...await this.state(),selection:await json(this.contextFile)})
+   if(path==='api/state')return data({...await this.panelState(),selection:await json(this.contextFile)})
    if(path==='api/changes'){
      if(b.displayMode==='fullscreen')this.panelSeenAt=Date.now()
      return this.changes(b.revision)
@@ -238,7 +249,7 @@ class Workspace{
        const html=await this.html(id)
        const report=await this.inspectDraft(html,p,{multiDevice:!!b.multiDevice})
        const mode=b.mode==='fix'?'fix':'report'
-       const {frame,ticket}=await startManualReview(this,id,html,mode)
+       const {frame,ticket}=await startManualReview(this,id,html,mode,report)
        const job={id,mode,ticket,report}
        return {
          message:'[Riquex Canvas · Codex] Revisión visual activa\n'+JSON.stringify(job)+

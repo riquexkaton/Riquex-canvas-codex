@@ -1,3 +1,4 @@
+import { onFrameDuplicated } from "../hooks/useNekoFeedback";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useReactFlow } from "@xyflow/react";
@@ -265,6 +266,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
     if (res.ok) {
       const created = (await res.json()) as PrototypeMeta;
       upsertPrototype(created);
+      onFrameDuplicated();
       requestFocusPrototype(created.id);
       showToast(`Duplicado como "${created.title}"`, "success");
     }

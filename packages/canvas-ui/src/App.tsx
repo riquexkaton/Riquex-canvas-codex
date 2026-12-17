@@ -1,3 +1,4 @@
+import { learnedTip, suggestTip } from "./hooks/useNekoFeedback";
 import { CanvasBackground } from "./components/CanvasBackground";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CanvasClock } from "./components/CanvasClock";
@@ -113,7 +114,7 @@ export default function App() {
         return;
       }
       const key = e.key.toLowerCase();
-      if (key === "v") setMode("move");
+      if (key === "v") { learnedTip("move"); setMode("move"); }
       else if (key === "i") {
         const state = useCanvasStore.getState();
         if (state.playingPrototypeId) {
@@ -125,8 +126,8 @@ export default function App() {
           }
         }
       }
-      else if (key === "c") setMode("pick");
-      else if (key === "n") setMode("free-pin");
+      else if (key === "c") { learnedTip("pick"); setMode("pick"); }
+      else if (key === "n") { learnedTip("free-pin"); setMode("free-pin"); }
       else if (e.key === "/" && !document.documentElement.hasAttribute("data-rq-floating")) {
         if (!useCanvasStore.getState().playingPrototypeId) {
           e.preventDefault();
@@ -230,6 +231,7 @@ export default function App() {
   );
 
   const arrangeFrames = async () => {
+    learnedTip("arrange");
     if (nodes.length < 2) return;
     const columns = Math.ceil(Math.sqrt(nodes.length));
     const left = Math.min(...nodes.map(n => n.position.x));
@@ -406,7 +408,10 @@ export default function App() {
             setTopDrawerTab(null);
             setDraggingNode(true);
           }}
-          onNodeDragStop={() => setDraggingNode(false)}
+          onNodeDragStop={() => {
+            setDraggingNode(false);
+            if (visiblePrototypes.length > 2) suggestTip("arrange");
+          }}
           onMove={(_event, view) => { window.rqView = view; }}
           onMoveEnd={(_evt, viewport) => { window.rqView = viewport; setZoom(viewport.zoom); }}
           onPaneClick={handlePaneClick}

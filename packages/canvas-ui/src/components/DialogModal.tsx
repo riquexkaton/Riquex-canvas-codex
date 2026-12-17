@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Neko } from "./Neko";
+import { NekoAvatar } from "./Neko";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { useCanvasStore } from "../store/canvasStore";
@@ -28,7 +28,7 @@ function NekoConfirm({ message, cancel, confirm }: { message: string; cancel: ()
           <button type="button" onClick={confirm} className="rounded-full bg-[var(--cs-coral)] px-4 py-2 text-[#1a0b0b] hover:brightness-105">Eliminar</button>
         </div>
       </motion.div>
-      <div className="relative translate-y-20"><Neko speaking open text="" sending={false} result={null} /></div>
+      <div className="relative translate-y-20"><NekoAvatar speaking mood="alert" /></div>
     </dialog>
   );
 }
@@ -55,7 +55,7 @@ export function DialogModal() {
 
   const close = () => setDialog(null);
 
-  const showNeko = useCanvasStore(s => s.showNeko);
+  const showNeko = useCanvasStore(s => s.showNeko && s.nekoLevel !== "silent");
   if (showNeko && dialog?.kind === "confirm" && dialog.neko) {
     return <NekoConfirm message={dialog.message ?? dialog.title} cancel={close}
       confirm={() => { close(); dialog.onConfirm(); }} />;

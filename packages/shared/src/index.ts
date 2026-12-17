@@ -35,7 +35,14 @@ export const PrototypeMetaSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string()
 });
-export type PrototypeMeta = z.infer<typeof PrototypeMetaSchema>;
+// Transient panel feedback. Never written to prototype metadata.
+export interface ReviewFeedback {
+  phase: "capture" | "analysis" | "adjustment" | "finished";
+  pass: number;
+  incomplete?: boolean;
+  finding?: Pick<VisualReviewFinding, "category" | "viewport">;
+}
+export type PrototypeMeta = z.infer<typeof PrototypeMetaSchema> & { review?: ReviewFeedback };
 
 export const DomBoundingBoxSchema = z.object({
   x: z.number(),
@@ -136,6 +143,7 @@ export const CanvasSettingsSchema = z.object({
   developerMode: z.boolean().default(false),
   reviewMode: z.enum(["economy", "balanced", "full", "off"]).default("balanced"),
   showNeko: z.boolean().default(true),
+  nekoLevel: z.enum(["silent", "balanced", "expressive"]).default("balanced"),
   showPins: z.boolean().default(true)
 });
 export type CanvasSettings = z.infer<typeof CanvasSettingsSchema>;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AppWindow,
+  Cat,
   CodeXml,
   PanelsTopLeft,
   Workflow,
@@ -20,6 +21,7 @@ import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
 import { useReducedMotion } from "motion/react";
+import { NekoAvatar } from "./Neko";
 import { Tooltip } from "./Tooltip";
 
 interface SettingsDrawerProps {
@@ -41,8 +43,14 @@ const CATEGORIES: Array<{
   {
     id: "canvas",
     title: "Canvas",
-    subtitle: "Gelatina, pines y Neko",
+    subtitle: "Gelatina y pines",
     icon: PanelsTopLeft
+  },
+  {
+    id: "neko",
+    title: "Neko",
+    subtitle: "Reacciones y consejos",
+    icon: Cat
   },
   {
     id: "automation",
@@ -112,7 +120,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     accentHue,
     accentIntensity,
     jelly, setJelly,
-    reviewMode, setReviewMode, showNeko, setShowNeko,
+    reviewMode, setReviewMode, showNeko, setShowNeko, nekoLevel, setNekoLevel,
     showPins,
     prototypes,
     activeConversationId,
@@ -137,6 +145,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
       jelly: s.jelly, setJelly: s.setJelly,
       reviewMode: s.reviewMode, setReviewMode: s.setReviewMode,
       showNeko: s.showNeko, setShowNeko: s.setShowNeko,
+      nekoLevel: s.nekoLevel, setNekoLevel: s.setNekoLevel,
       showPins: s.showPins,
       prototypes: s.prototypes,
       activeConversationId: s.activeConversationId,
@@ -411,12 +420,39 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                           ariaLabel="Mostrar pines"
                         />
                       </div>
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar a Neko sobre el chat</div>
-                        <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
-                      </div>
                     </div>
+                  </>
+                ) : settingsCategory === "neko" ? (
+                  <>
+                    <div className="os-squircle flex items-center justify-between gap-3 rounded-[22px] bg-[var(--cs-surface)] p-5">
+                      <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar a Neko sobre el chat</div>
+                      <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
+                    </div>
+                    {showNeko && <div className="os-squircle rounded-[22px] bg-[var(--cs-surface)] p-4">
+                      <div className="relative mb-4 flex min-h-20 items-center justify-end gap-3 rounded-2xl bg-[var(--cs-shell)] pr-2 pl-3">
+                        {nekoLevel !== "silent" && <p key={nekoLevel} className="rounded-[18px_18px_5px_18px] bg-[var(--cs-secondary-container)] px-3 py-2 text-xs text-[var(--cs-on-secondary)]">
+                          {nekoLevel === "balanced" ? "Pulsa C para comentar un elemento." : "¡Gemelos! ¿Probamos otra idea en la copia?"}
+                        </p>}
+                        <NekoAvatar key={nekoLevel} preview mood={nekoLevel === "silent" ? "sleep" : nekoLevel === "balanced" ? "alert" : "sent"} />
+                      </div>
+                      <h3 className="mb-3 px-1 text-[13px] font-semibold text-[var(--cs-ink)]">Nivel de participación</h3>
+                      <div role="group" aria-label="Nivel de participación" className="space-y-1">
+                        {([
+                          ["silent", "Silencioso", "Solo gestos y animaciones."],
+                          ["balanced", "Equilibrado", "Progreso de la revisión, consejos y atajos útiles."],
+                          ["expressive", "Expresivo", "Todo lo anterior, más comentarios y reacciones al trabajar."]
+                        ] as const).map(([value, label, detail]) => (
+                          <button type="button" key={value} aria-pressed={nekoLevel === value} onClick={() => setNekoLevel(value)}
+                            className={"flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors " + (nekoLevel === value
+                              ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
+                              : "bg-[var(--cs-surface-high)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-highest)]")}>
+                            <span className={"size-4 shrink-0 rounded-full border-[var(--cs-primary)] motion-safe:transition-[border-width] " + (nekoLevel === value ? "border-[5px]" : "border-2 opacity-60")} />
+                            <span><span className="block text-[13px] font-medium">{label}</span>
+                              <span className="block text-xs opacity-80">{detail}</span></span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>}
                   </>
                 ) : settingsCategory === "automation" ? (
                   <>

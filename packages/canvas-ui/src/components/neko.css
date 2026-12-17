@@ -9,6 +9,11 @@
   translate: none;
   clip-path: inset(0 round 0 0 40px 40px);
 }
+.rq-neko[data-preview="true"] {
+  right: auto;
+  translate: none;
+  clip-path: none;
+}
 
 .rq-neko .neko-head {
   transform-origin: 40px 56px;
@@ -17,7 +22,46 @@
 .rq-neko .neko-ear { transform-origin: 19px 25px; animation: neko-flick 5s ease-in-out infinite }
 .rq-neko .right-ear { transform-origin: 61px 24px; animation-delay: -2s }
 .rq-neko .neko-eyes { transform-origin: 37px 46px; animation: neko-blink 5.3s ease-in-out infinite }
-.rq-neko .neko-smile { display: none }
+.rq-neko :is(.neko-smile, .neko-closed, .neko-yawn) { display: none }
+.rq-neko[data-mood="idle"] .neko-head {
+  translate: var(--gaze-x, 0px) var(--gaze-y, 0px);
+  transition: translate .32s ease-out;
+}
+.rq-neko[data-mood="idle"] .neko-eyes {
+  translate: calc(var(--gaze-x, 0px) * .45) calc(var(--gaze-y, 0px) * .35);
+  transition: translate .18s ease-out;
+}
+.rq-neko[data-mood="review"] .neko-head { animation: neko-scan 3.8s ease-in-out infinite }
+.rq-neko[data-mood="twins"] .neko-head { animation: neko-double-take .96s ease-in-out }
+.rq-neko[data-mood="nod"] .neko-head { animation: neko-nod .72s ease-in-out }
+.rq-neko[data-mood="sleep"] .neko-head {
+  transform: translateY(5px) rotate(8deg);
+  animation: neko-nap 4.8s ease-in-out infinite;
+}
+.rq-neko[data-mood="sleep"] .neko-ear { animation: none }
+.rq-neko:is([data-mood="sleep"],[data-mood="yawn"]) .neko-eyes { display: none }
+.rq-neko:is([data-mood="sleep"],[data-mood="yawn"]) .neko-closed { display: block }
+.rq-neko[data-mood="yawn"] .neko-head { animation: neko-yawn 1.7s ease-in-out both }
+.rq-neko[data-mood="yawn"] .neko-yawn {
+  display: block;
+  transform-origin: 33px 55px;
+  animation: neko-mouth 1.7s ease-in-out both;
+}
+.rq-neko[data-mood="stretch"] .neko-head { animation: neko-stretch 1.2s ease-in-out both }
+@keyframes neko-scan {
+  0%, 100% { transform: rotate(-4deg) translateX(-2px) }
+  40%, 58% { transform: rotate(5deg) translate(2px,-3px) }
+  80% { transform: translateY(1px) }
+}
+@keyframes neko-double-take { 26% { transform: translateX(3px) rotate(7deg) } 67% { transform: translateX(-3px) rotate(-8deg) } }
+@keyframes neko-nod { 46% { transform: translateY(4px) scaleY(.93) } }
+@keyframes neko-nap { 50% { transform: translateY(3px) rotate(6deg) } }
+@keyframes neko-yawn { 48% { transform: translateY(-4px) rotate(-5deg) } to { transform: translateY(5px) rotate(8deg) } }
+@keyframes neko-mouth { 0%, 100% { transform: scale(.15) } 50% { transform: scale(1) } }
+@keyframes neko-stretch {
+  from { transform: translateY(5px) rotate(8deg) }
+  46% { transform: translateY(-2px) scale(.96,1.06) rotate(-4deg) }
+}
 .rq-neko[data-mood="alert"] .neko-head { animation: neko-listen .55s ease-out both }
 .rq-neko[data-mood="typing"] .neko-head { animation: neko-read 1.4s ease-in-out infinite }
 .rq-neko[data-mood="sending"] .neko-head { animation: neko-wait 1.2s ease-in-out infinite }
@@ -34,16 +78,16 @@
 @keyframes neko-hop { 20% { transform: translateY(2px) } 50% { transform: translateY(-5px) } 75% { transform: translateY(1px) } }
 @keyframes neko-shake { 25%,75% { transform: translateX(-3px) } 50% { transform: translateX(3px) } }
 @media (prefers-reduced-motion: reduce) {
-  .rq-neko * { animation: none !important }
+  .rq-neko * { animation: none !important; transition: none !important }
 }
 
 .rq-neko-comment {
   position: absolute;
-  right: 106px;
+  right: 100px;
   bottom: calc(100% + 36px);
   transform: translateY(50%);
   width: max-content;
-  max-width: calc(100% - 114px);
+  max-width: min(320px, calc(50vw - 46px));
   pointer-events: none;
   user-select: none;
   padding: 10px 15px;
@@ -69,18 +113,22 @@
   from { opacity: 0; transform: translateY(3px) }
 }
 @media (max-width: 430px) {
-  .rq-neko-comment { right: 86px; max-width: calc(100% - 90px); font-size: 11px; padding: 7px 10px; overflow-wrap: anywhere }
+  .rq-neko-comment { font-size: 11px; padding: 7px 10px; overflow-wrap: anywhere }
 }
 
-.rq-neko-comment[data-open="false"] {
-  right: 100px;
-  max-width: min(320px, calc(50vw - 46px));
+.rq-neko-comment[data-action="true"] {
+  pointer-events: auto;
+  width: min(272px, calc(50vw - 46px));
+  bottom: calc(100% + 8px);
+  transform: none;
+  animation-name: neko-line;
 }
 @media (max-width: 600px) {
-  .rq-neko-comment[data-open="false"] {
+  .rq-neko-comment, .rq-neko-comment[data-action="true"] {
     bottom: calc(100% + 80px);
     right: 6px;
-    max-width: min(100%, 260px);
+    max-width: min(218px, calc(100vw - 120px));
+    width: max-content;
     transform: none;
     animation-name: neko-line;
   }

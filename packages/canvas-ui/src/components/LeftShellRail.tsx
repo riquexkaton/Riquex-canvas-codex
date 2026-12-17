@@ -1,3 +1,4 @@
+import { suggestTip } from "../hooks/useNekoFeedback";
 import { WorkspaceRail } from "./WorkspaceRail";
 import { MorphPill } from "./MorphPill";
 import { motion } from "motion/react";
@@ -155,7 +156,10 @@ export function LeftShellRail() {
                   type="button"
                   aria-label={label}
                   aria-pressed={active}
-                  onClick={() => setMode(active && toolMode === "format" ? "move" : toolMode)}
+                  onClick={() => {
+                    if (!active && (toolMode === "pick" || toolMode === "free-pin" || toolMode === "move")) suggestTip(toolMode);
+                    setMode(active && toolMode === "format" ? "move" : toolMode);
+                  }}
                   className={`relative isolate flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                     active
                       ? "text-[var(--cs-on-primary)]"

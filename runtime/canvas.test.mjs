@@ -138,6 +138,50 @@ test('Gelatina configurable por conversación',async()=>{
 
 import {submit,review} from './review.mjs'
 const details=r=>JSON.parse(r.content[0].text)
+test('Neko conserva el nivel por conversación y respeta el interruptor de visibilidad',async()=>{
+ const t=await workspace('neko-settings')
+ const settings=async patch=>(await t.request('api/settings','PATCH',patch)).data
+ assert.equal((await t.state()).settings.nekoLevel,'balanced')
+ for(const nekoLevel of ['expressive','silent','balanced']){
+   await settings({nekoLevel})
+   assert.equal((await settings({showNeko:false})).nekoLevel,nekoLevel)
+   assert.equal((await settings({showNeko:true})).nekoLevel,nekoLevel)
+ }
+ await assert.rejects(settings({nekoLevel:'other'}))
+})
+test('El panel recibe las fases y solo el hallazgo final sin texto de la página',async()=>{
+ const t=await workspace('neko-review')
+ const {id}=await t.save({html})
+ const feedback=async()=> (await t.request('api/state')).data.prototypes[0].review
+ const start=async()=>JSON.parse((await t.request('api/prototypes/'+id+'/visual-review','POST',{mode:'fix'})).message.split('\n')[1])
+ const item={category:'contrast',message:'Texto de prueba',selector:'#example',viewport:'Mobile 390×820'}
+ t.inspectDraft=async()=>({findings:[{category:'console',severity:'error',message:'Error'},item],screenshots:[{path:import.meta.filename}]})
+ const first=await start()
+ assert.equal((await feedback()).phase,'analysis')
+ await review(t,{id,ticket:first.ticket,action:'finish'})
+ const result=await feedback()
+ assert.equal(result.phase,'finished')
+ assert.deepEqual(result.finding,{category:'contrast',viewport:'390×820'})
+ assert.equal((await t.context()).prototypes[0].review,undefined)
+ const next=await start()
+ const phases=[]
+ t.inspectDraft=async()=>{
+   phases.push((await feedback()).phase)
+   return {findings:[],screenshots:[{path:import.meta.filename}]}
+ }
+ const fixed=details(await review(t,{id,ticket:next.ticket,action:'patch',patches:[{before:'Contenido',after:'Nuevo'}]}))
+ await review(t,{id,ticket:fixed.ticket,action:'finish'})
+ assert.equal((await feedback()).pass,2)
+ assert.equal((await feedback()).finding,undefined)
+ await submit(t,{id,html})
+ assert.deepEqual(phases,['adjustment','capture'])
+ await t.begin({action:'cancel',id})
+ assert.equal(await feedback(),undefined)
+ t.inspectDraft=async()=>{throw Error('capture failed')}
+ const failure=details(await submit(t,{id,html}))
+ await review(t,{id,ticket:failure.ticket,action:'finish'})
+ assert.equal((await feedback()).incomplete,true)
+})
 test('La revisión manual continúa al enviar la captura, durante el parche y hasta finish o cancelación',async()=>{
  const t=await workspace('manual')
  const {id}=await t.save({html})
