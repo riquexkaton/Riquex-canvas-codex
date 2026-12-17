@@ -63,7 +63,7 @@ mcp.registerTool('riquex_frame',{description:'Guarda HTML completo en Riquex. Si
  const w=await session(extra)
  return submit(w,input)
 })
-mcp.registerTool('riquex_review',{description:'Completa la revisión de un borrador. Usa patch con fragmentos únicos y region CSS opcional para comprobar el arreglo. Usa finish con el último ticket para publicar tras revisar.',
+mcp.registerTool('riquex_review',{description:'Completa una revisión manual o de borrador. Usa patch con fragmentos únicos y region CSS opcional para comprobar el arreglo. Llama siempre a finish con el último ticket al terminar, incluso en diagnóstico o sin cambios.',
  inputSchema:{id:z.string(),ticket:z.string(),action:z.enum(['patch','finish']),region:z.string().max(200).optional(),patches:z.array(z.object({before:z.string().min(1),after:z.string()})).min(1).max(24).optional()}},async(input,extra)=>{
  return review(await session(extra),input)
 })

@@ -191,7 +191,7 @@ export function RightHelpDrawer() {
 
           <div className="flex h-full w-full flex-col gap-4 overflow-hidden md:flex-row">
             {/* Left Category Sidebar (Exact Caelestia Settings Screenshot 4 Layout) */}
-            <div className="flex w-full shrink-0 flex-col gap-2.5 md:w-[248px]">
+            <div className="flex w-full shrink-0 flex-col gap-2 md:w-[248px]">
               {/* Search Pill */}
               <div className="flex h-11 items-center gap-2.5 rounded-full bg-[var(--cs-surface)] px-4">
                 <Search className="h-4 w-4 shrink-0 text-[var(--cs-ink-2)]" />
@@ -215,23 +215,16 @@ export function RightHelpDrawer() {
 
               {/* M3 Expressive Segmented Category Stack */}
               <div className="flex flex-row gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-y-auto">
-                {CATEGORIES.map((cat, idx) => {
+                {CATEGORIES.map(cat => {
                   const Icon = cat.icon;
                   const active = category === cat.id;
-                  const isFirst = idx === 0;
-                  const isLast = idx === CATEGORIES.length - 1;
-                  const cornerClass = isFirst
-                    ? "rounded-t-[22px] rounded-b-[8px]"
-                    : isLast
-                      ? "rounded-t-[8px] rounded-b-[22px]"
-                      : "rounded-[8px]";
 
                   return (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setCategory(cat.id)}
-                      className={`os-squircle flex shrink-0 items-center gap-3 px-4 py-3 text-left transition-colors ${cornerClass} ${
+                      className={`os-squircle flex shrink-0 items-center gap-3 px-4 py-3 text-left transition-colors rounded-[20px] ${
                         active
                           ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                           : "bg-[var(--cs-surface)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]"
@@ -267,7 +260,7 @@ export function RightHelpDrawer() {
             {/* Right Main Reading Pane with Large Typography */}
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
               {/* Top Header Bar */}
-              <div className="mb-4 flex items-center justify-between gap-3 px-2">
+              <div className="mb-2 flex items-center justify-between gap-3 px-2">
                 <div className="min-w-0">
                   <h2 className="truncate text-[22px] font-semibold tracking-tight text-[var(--cs-ink)]">
                     {activeCategoryMeta.title}
@@ -290,7 +283,7 @@ export function RightHelpDrawer() {
               </div>
 
               {/* Scrollable Command Cards with Large Typography */}
-              <div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
+              <div className="flex-1 space-y-2 overflow-y-auto pr-1">
                 {filteredCommands.map((cmd) => {
                   const tip = COMMAND_USAGE_TIPS[cmd.id];
                   return (

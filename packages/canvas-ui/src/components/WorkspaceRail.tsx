@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePreview } from "../lib/api";
 import { useReactFlow } from "@xyflow/react";
 import { ConcaveCorner } from "./ConcaveCorner";
@@ -53,7 +53,7 @@ function Thumbnail({ frame }: { frame: Frame }) {
     setSrc(cached);
     setFallback(false);
     if (cached || frame.generationStatus !== "ready") return;
-    // Only the five visible cards and the rail popover mount thumbnails.
+    // Only the visible cards and the rail popover mount thumbnails.
     let alive = true;
     const timer = window.setTimeout(() => setFallback(true), 400);
     const load = () => {
@@ -104,35 +104,50 @@ function FrameTray({ frames, active, choose, close }: {
   };
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(active);
-  const [hover, setHover] = useState<string | null>(null);
+  const [visible, setVisible] = useState(5);
+  const input = useRef<HTMLInputElement>(null);
+  const focusFrame = useRef(false);
+  const direction = useRef(1);
   const results = matchingFrames(frames, query);
   const total = results.length;
   const index = Math.max(0, results.findIndex(({ frame }) => frame.id === cursor));
-  const start = Math.max(0, Math.min(total - 5, index - 2));
+  const start = Math.max(0, Math.min(total - visible, index - Math.floor(visible / 2)));
   const step = (n: number) => {
     const target = results[index + n];
     if (!target) return;
-    setHover(null);
+    direction.current = n;
+    focusFrame.current = document.activeElement !== input.current;
     setCursor(target.frame.id);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!focusFrame.current) return;
+    focusFrame.current = false;
+    dialog.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus({ preventScroll: true });
+  }, [cursor]);
+  useLayoutEffect(() => {
     const el = dialog.current!;
+    const resize = () => setVisible(el.clientWidth >= 860 ? 5 : el.clientWidth >= 510 ? 3 : 1);
+    const observer = new ResizeObserver(resize);
     el.showModal();
     toggle.current?.focus();
-    return () => el.close();
+    resize();
+    observer.observe(el);
+    return () => { observer.disconnect(); el.close(); };
   }, []);
   return createPortal(
     <dialog ref={dialog} aria-label="Vista general de frames" onCancel={e => { e.preventDefault(); close(); }}
       onClick={e => { if (e.target === dialog.current) close(); }}
       onKeyDown={e => {
         e.stopPropagation();
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape") { e.preventDefault(); searching ? collapse() : close(); }
         if (e.key === "Enter" && total && e.target instanceof HTMLInputElement) choose(results[index].frame.id);
-        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          if (e.target instanceof HTMLInputElement && query) return;
+        const horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
+        const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+        if (horizontal || vertical) {
+          if (horizontal && e.target === input.current && query) return;
           e.preventDefault();
-          step(e.key === "ArrowLeft" ? -1 : 1);
-          dialog.current?.querySelector("input")?.focus();
+          step(e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1);
         }
       }}
       onWheel={e => {
@@ -159,45 +174,68 @@ function FrameTray({ frames, active, choose, close }: {
           transition={{ duration: 0.14, delay: 0.09 }}>
         <div className="flex items-center justify-center gap-1 px-1 pt-6 pb-4">
           <button aria-label="Frame anterior" disabled={!index} onClick={() => step(-1)}
-            className="shrink-0 rounded-full p-1 hover:bg-[var(--cs-surface-highest)] disabled:opacity-25"><ChevronLeft size={16}/></button>
-          <div className="flex min-w-0 flex-1 items-center justify-center gap-[1%]">
-            {results.slice(start, start+5).map(({frame, i}, slot) => {
+            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-[var(--cs-surface-highest)] disabled:opacity-25"><ChevronLeft size={18} strokeWidth={3}/></button>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
+            {results.slice(start, start + visible).map(({frame, i}, slot) => {
               const current = start + slot === index;
-              const raised = hover ? hover === frame.id : current;
+              const bend = direction.current > 0 ? "24px 9px 9px 24px" : "9px 24px 24px 9px";
               return <motion.button key={frame.id} layout={reduced ? false : "position"}
                 aria-current={current} aria-label={number(i) + " " + frame.title} title={frame.title}
-                onPointerEnter={() => setHover(frame.id)} onPointerLeave={() => setHover(null)}
-                onFocus={() => setHover(frame.id)} onBlur={() => setHover(null)}
-                onClick={() => choose(frame.id)} className="relative w-[19.2%] min-w-0 rounded-xl"
-                style={{zIndex: raised ? 2 : 1}} transition={M3_SPRING_FAST}>
-                <motion.div initial={false} animate={{scale: raised ? 1.12 : 1, y: raised ? -4 : 0}}
-                  transition={reduced ? { duration: 0 } : M3_SPRING_FAST}
-                  className={"rounded-[14px] p-0.5 " + (current ? "bg-[var(--cs-primary)]" : "bg-[var(--cs-surface)]")}>
+                tabIndex={current ? 0 : -1}
+                onClick={() => choose(frame.id)}
+                className="group relative min-w-0 max-w-[230px] rounded-xl focus-visible:outline-none"
+                style={{ width: `calc((100% - ${(visible - 1) * 12}px) / ${visible})` }}
+                transition={M3_SPRING_FAST}>
+                <motion.div initial={false}
+                  animate={{scale: current ? 1.04 : 1, y: current ? -4 : 0}}
+                  transition={reduced ? { duration: 0 } : M3_SPRING_SPATIAL}
+                  className={"relative rounded-[14px] p-0.5 " + (current ? "" : "bg-[var(--cs-surface)] group-hover:bg-[var(--cs-surface-highest)]")}>
+                  {current && <motion.div aria-hidden="true"
+                    layoutId={reduced ? undefined : "frame-tray-selection"}
+                    transition={M3_SPRING_SPATIAL}
+                    className="pointer-events-none absolute inset-0">
+                    <motion.div initial={reduced ? false : { borderRadius: bend }}
+                      animate={reduced ? {} : {
+                        borderRadius: [bend, "26px 26px 26px 26px", "14px 14px 14px 14px"],
+                        scaleX: [1, 1.055, 1], scaleY: [1, .9, 1]
+                      }}
+                      transition={{ duration: .36, ease: "easeOut" }}
+                      className="absolute inset-0 rounded-[14px] border-2 border-[var(--cs-primary)] opacity-75" />
+                  </motion.div>}
                   <Thumbnail frame={frame} />
                 </motion.div>
-                <span className={"mt-2 block truncate px-1 text-center text-[11px] font-medium " + (current ? "text-[var(--cs-primary)]" : "")}>{frame.title}</span>
+                <span className={"mt-2 block truncate px-1 text-center text-[12px] font-medium " + (current ? "text-[var(--cs-primary)]" : "")}>{frame.title}</span>
               </motion.button>;
             })}
             {!total && <p className="py-8 text-xs">Sin resultados</p>}
           </div>
           <button aria-label="Frame siguiente" disabled={index >= total-1} onClick={() => step(1)}
-            className="shrink-0 rounded-full p-1 hover:bg-[var(--cs-surface-highest)] disabled:opacity-25"><ChevronRight size={16}/></button>
+            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-[var(--cs-surface-highest)] disabled:opacity-25"><ChevronRight size={18} strokeWidth={3}/></button>
         </div>
-        <div className="relative mx-4 mb-2 flex items-center justify-center">
-          <span className="absolute left-0 text-[11px] tabular-nums text-[var(--cs-ink-2)]">{total ? index + 1 : 0} / {total}</span>
-          <motion.div role="search" initial={false} animate={{ width: searching ? 340 : 46 }}
-            transition={reduced ? { duration: 0 } : M3_SPRING_FAST}
-            className="flex h-[46px] max-w-[65%] items-center overflow-hidden rounded-full bg-[var(--cs-surface)] focus-within:bg-[var(--cs-surface-high)]">
+        <div className="relative mx-2 mb-2 flex items-center justify-center">
+          <span aria-live="polite" className="absolute left-1 text-[12px] tabular-nums text-[var(--cs-ink-2)]">{total ? index + 1 : 0} / {total}</span>
+          <motion.div role="search" initial={false} animate={{ width: searching ? 318 : 46 }}
+            transition={reduced ? { duration: 0 } : { duration: searching ? .3 : .21, ease: [.32,.12,.2,1] }}
+            className={"relative flex h-[46px] max-w-[calc(100%-88px)] items-center overflow-hidden rounded-full transition-colors motion-reduce:transition-none " +
+              (searching ? "bg-[var(--cs-surface-highest)]" : "bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-highest)]")}>
             <button ref={toggle} aria-expanded={searching} aria-label={searching ? "Contraer búsqueda" : "Buscar frame"}
               onClick={() => searching ? collapse() : setSearching(true)}
-              className="grid size-[46px] shrink-0 place-items-center rounded-full text-[var(--cs-primary)] hover:bg-[var(--cs-surface-highest)]">
-              <Search size={19} strokeWidth={2.4} />
+              className="grid size-[46px] shrink-0 place-items-center rounded-full text-[var(--cs-primary)]">
+              <Search size={21} strokeWidth={2.25} aria-hidden="true" />
             </button>
-            {searching && <input autoFocus aria-label="Buscar frame" placeholder="Buscar frame" value={query}
-              className="min-w-0 flex-1 bg-transparent pr-5 font-sans text-[14px] font-semibold placeholder:text-[var(--cs-ink-2)] outline-none"
-              onChange={e => { setQuery(e.target.value); setHover(null); setCursor(e.target.value ? "" : active); }} />}
+            {searching && <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }}
+              transition={{ duration: .13, delay: .07 }} className="flex min-w-0 flex-1 items-center">
+              <input ref={input} autoFocus aria-label="Buscar frame" placeholder="Buscar frame" value={query}
+                className="min-w-0 flex-1 bg-transparent font-sans text-[14px] font-normal tracking-normal placeholder:font-sans placeholder:text-[var(--cs-ink-2)] outline-none"
+                onChange={e => { setQuery(e.target.value); setCursor(e.target.value ? "" : active); }} />
+              {query && <button aria-label="Borrar búsqueda" title="Borrar búsqueda"
+                onClick={() => { setQuery(""); setCursor(active); input.current?.focus(); }}
+                className="mr-1 grid size-9 shrink-0 place-items-center rounded-full hover:bg-[var(--cs-surface)]">
+                <X size={16} strokeWidth={2.5}/>
+              </button>}
+            </motion.div>}
           </motion.div>
-          <button aria-label="Cerrar vista general" onClick={close} className="absolute right-0 rounded-full p-1.5 hover:bg-[var(--cs-surface-highest)]"><X size={16}/></button>
+          <button aria-label="Cerrar vista general" onClick={close} className="absolute right-0 grid size-9 place-items-center rounded-full hover:bg-[var(--cs-surface-highest)]"><X size={16}/></button>
         </div>
         </motion.div>
       </motion.div>

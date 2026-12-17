@@ -7,6 +7,18 @@ function pending(w){
  if(!sessions.has(w))sessions.set(w,new Map())
  return sessions.get(w)
 }
+// Only the canvas preview follows the draft. Editing, export and rollback use the saved HTML.
+export function reviewPreview(w,id){
+ const draft=sessions.get(w)?.get(id)
+ return draft && !draft.manual ? {html:draft.input.html,version:draft.ticket} : undefined
+}
+export async function startManualReview(w,id,base,mode){
+ const frame=await w.s.updatePrototype(id,{generationStatus:'generating',generationKind:'scan',generationLabel:'Revisando…'})
+ const draft={id,frame,base,input:{id,html:base},manual:mode,mode:'balanced',left:2,pass:1,ticket:randomUUID()}
+ pending(w).set(id,draft)
+ expire(w,draft)
+ return {frame,ticket:draft.ticket}
+}
 const text = data => ({type:'text',text:JSON.stringify(data)})
 async function check(w,d){
  if(pending(w).get(d.id)!==d || (await w.frame(d.id)).generationStatus!=='generating' || await w.html(d.id)!==d.base)
@@ -79,10 +91,11 @@ export async function review(w,{id,ticket,action,patches,region}){
    if(!draft || draft.ticket!==ticket || draft.busy)throw Error('Revisión inexistente, ocupada o caducada')
    await check(w,draft)
    if(action==='finish'){
-     const saved=await w.save(draft.input)
+     const saved=draft.manual ? await w.s.updatePrototype(id,{generationStatus:'ready'}) : await w.save(draft.input)
      clear(w,draft)
      return {saved}
    }
+   if(draft.manual==='report')throw Error('Diagnóstico de solo lectura')
    if(!patches?.length || draft.pass>=3 || patches.length>24)throw Error('Faltan cambios o se alcanzó el límite de revisión')
    let html=draft.input.html
    for(const {before,after} of patches){
@@ -91,6 +104,7 @@ export async function review(w,{id,ticket,action,patches,region}){
    }
    if(!html.trim())throw Error('HTML vacío')
    await w.s.updatePrototype(id,{generationLabel:'Corrigiendo…'})
+   draft.manual=undefined
    draft.input.html=html
    draft.ticket=randomUUID()
    draft.busy=true

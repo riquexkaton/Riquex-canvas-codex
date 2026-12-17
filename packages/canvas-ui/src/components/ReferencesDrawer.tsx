@@ -61,35 +61,35 @@ const CATEGORY_GROUPS: Array<{
   matches: ReferenceCategory[];
 }> = [
   { id: "all", label: "Todas", subtitle: "Biblioteca completa", matches: [] },
-  { id: "pages", label: "Páginas", subtitle: "Sistemas y landings completas", matches: ["full-page"] },
-  { id: "hero", label: "Heroes", subtitle: "Aperturas y above-the-fold", matches: ["hero"] },
+  { id: "pages", label: "Páginas", subtitle: "Sitios y páginas completas", matches: ["full-page"] },
+  { id: "hero", label: "Portadas", subtitle: "Sección inicial de una página", matches: ["hero"] },
   {
     id: "editorial",
     label: "Editorial",
-    subtitle: "Índices, manifiestos y hairlines",
+    subtitle: "Índices y bloques de texto",
     matches: ["editorial-index"]
   },
   {
     id: "sections",
-    label: "Bandas y Bentos",
-    subtitle: "Features, grids y cards",
+    label: "Secciones y tarjetas",
+    subtitle: "Funciones y cuadrículas",
     matches: ["feature-band", "bento", "card-system"]
   },
   {
     id: "conversion",
-    label: "Pricing y CTA",
-    subtitle: "Precios, prueba social y cierres",
+    label: "Ventas y precios",
+    subtitle: "Planes, testimonios y ofertas",
     matches: ["pricing", "social-proof", "cta"]
   },
   {
     id: "product",
-    label: "App / Product UI",
-    subtitle: "Dashboards, tablas y widgets",
+    label: "Aplicaciones",
+    subtitle: "Paneles, tablas y controles",
     matches: ["dashboard-shell", "data-table", "interactive-widget"]
   },
   {
     id: "chrome",
-    label: "Navbar y Footer",
+    label: "Navegación y otros",
     subtitle: "Navegación y pies de página",
     matches: ["navbar", "footer", "other"]
   }
@@ -97,19 +97,19 @@ const CATEGORY_GROUPS: Array<{
 
 const CATEGORY_LABELS: Record<ReferenceCategory, string> = {
   "full-page": "Página completa",
-  hero: "Hero",
-  navbar: "Navbar",
-  "feature-band": "Feature",
-  bento: "Bento",
+  hero: "Portada",
+  navbar: "Barra de navegación",
+  "feature-band": "Funciones",
+  bento: "Cuadrícula",
   "editorial-index": "Editorial",
-  pricing: "Pricing",
-  "social-proof": "Social Proof",
-  cta: "CTA",
-  footer: "Footer",
-  "dashboard-shell": "Dashboard",
+  pricing: "Precios",
+  "social-proof": "Testimonios",
+  cta: "Llamada a la acción",
+  footer: "Pie de página",
+  "dashboard-shell": "Panel",
   "data-table": "Tabla",
-  "card-system": "Cards",
-  "interactive-widget": "Widget",
+  "card-system": "Tarjetas",
+  "interactive-widget": "Control",
   other: "Otro"
 };
 
@@ -132,8 +132,8 @@ const TONE_OPTIONS: Array<CaelestiaSelectOption<ReferenceTone>> = [
 ];
 
 const REGISTER_OPTIONS: Array<CaelestiaSelectOption<ReferenceRegister>> = [
-  { value: "brand", label: "Brand / Landing" },
-  { value: "product", label: "Product / App UI" }
+  { value: "brand", label: "Marca o sitio web" },
+  { value: "product", label: "Aplicación o producto" }
 ];
 
 const DENSITY_OPTIONS: Array<CaelestiaSelectOption<ReferenceDensity>> = [
@@ -169,6 +169,12 @@ export function ReferencesDrawer() {
   const [toneFilter, setToneFilter] = useState<"all" | ReferenceTone>("all");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const resetFilters = () => {
+    setQuery("");
+    setGroup("all");
+    setToneFilter("all");
+  };
   const [selectedRefId, setSelectedRefId] = useState<string | null>(null);
   const [activePreviewUrl, setActivePreviewUrl] = useState<string | null>(null);
   const [subView, setSubView] = useState<SubViewMode>("gallery");
@@ -258,25 +264,19 @@ export function ReferencesDrawer() {
 
   const loadReferences = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const res = await apiFetch("api/references");
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data?.references)) {
-          applyReferencesUpdate({
-            references: data.references,
-            useCuratedReferences:
-              typeof data.useCuratedReferences === "boolean"
-                ? data.useCuratedReferences
-                : undefined,
-            curatingReferenceIds: Array.isArray(data.curatingReferenceIds)
-              ? data.curatingReferenceIds
-              : undefined
-          });
-        }
-      }
+      if (!res.ok) throw new Error("references");
+      const data = await res.json();
+      if (!Array.isArray(data?.references)) throw new Error("references");
+      applyReferencesUpdate({
+        references: data.references,
+        useCuratedReferences: typeof data.useCuratedReferences === "boolean" ? data.useCuratedReferences : undefined,
+        curatingReferenceIds: Array.isArray(data.curatingReferenceIds) ? data.curatingReferenceIds : undefined
+      });
     } catch {
-      // ignore transient errors
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -344,9 +344,10 @@ export function ReferencesDrawer() {
     return () => window.removeEventListener("paste", onPaste);
   }, [referencesOpen, subView, uploadTitle]);
 
+  const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const filteredReferences = useMemo(() => {
     const activeGroup = CATEGORY_GROUPS.find((g) => g.id === group);
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearch(query.trim());
     return references.filter((ref) => {
       if (activeGroup && activeGroup.matches.length > 0 && !activeGroup.matches.includes(ref.category)) {
         return false;
@@ -357,14 +358,15 @@ export function ReferencesDrawer() {
         ref.title,
         ref.sourceHostname,
         ref.category,
+        CATEGORY_LABELS[ref.category],
+        CATEGORY_GROUPS.find(g => g.matches.includes(ref.category))?.label,
         ref.layoutAnatomy,
         ref.industries.join(" "),
         ref.tags.join(" "),
         ref.userNotes
       ]
-        .join(" ")
-        .toLowerCase();
-      return blob.includes(q);
+        .join(" ");
+      return normalizeSearch(blob).includes(q);
     });
   }, [references, group, toneFilter, query]);
 
@@ -750,13 +752,14 @@ export function ReferencesDrawer() {
           />
 
           {/* Top Bar */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
+          <div className="relative mb-2 flex flex-wrap items-center justify-between gap-2.5 md:pr-10">
+            <div className="flex min-w-0 items-center gap-2.5 pr-10 md:pr-0">
               {subView !== "gallery" || selectedRef ? (
                 <motion.button
                   whileTap={{ scale: 0.92 }}
                   transition={M3_SPRING_FAST}
                   type="button"
+                  aria-label="Volver a la biblioteca"
                   onClick={() => {
                     if (selectedRef) {
                       setSelectedRefId(null);
@@ -776,45 +779,41 @@ export function ReferencesDrawer() {
               )}
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[var(--cs-ink)]">
+                  <h2 className="break-words text-[18px] font-semibold tracking-[-0.01em] text-[var(--cs-ink)]">
                     {selectedRef
                       ? selectedRef.title
                       : subView === "url"
-                        ? "Extraer página o secciones (Retina 2x)"
+                        ? "Añadir desde una web"
                         : subView === "upload"
-                          ? "Subir o pegar captura"
-                          : "Biblioteca de Buen Gusto"}
+                          ? "Añadir captura"
+                          : "Biblioteca de referencias"}
                   </h2>
-                  {subView === "gallery" && !selectedRef && (
-                    <span className="rounded-full bg-[var(--cs-secondary-container)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--cs-on-secondary)]">
-                      {references.length}
-                    </span>
-                  )}
+
                 </div>
-                <p className="text-[10.5px] text-[var(--cs-ink-3)]">
+                <p className="text-xs text-[var(--cs-ink-2)]">
                   {subView === "url"
-                    ? "Guarda la página entera (design tokens + bandas) o secciones individuales con alta fidelidad"
+                    ? "Después del análisis podrás guardar la página completa o elegir secciones."
                     : subView === "upload"
-                      ? "Arrastra, selecciona o pega (Ctrl+V) una captura de Mobbin, Dribbble o sitios WebGL"
+                      ? "Puedes editar el nombre y los detalles antes de guardar."
                       : selectedRef
                         ? `${selectedRef.sourceHostname} · ${CATEGORY_LABELS[selectedRef.category]} · ${selectedRef.tone} · ${selectedRef.register}`
-                        : "Global (~/.riquex-canvas-codex/references/) · Fija hasta 3 piezas en Modo Fiel o Inspiración"}
+                        : references.length ? "Fija hasta 3 referencias para tu próximo diseño." : "Tus referencias están disponibles en todas las conversaciones."}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {subView === "gallery" && !selectedRef && (
+            <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+              {subView === "gallery" && !selectedRef && references.length > 0 && (
                 <>
                   <Tooltip
                     label={
                       useCuratedReferences
-                        ? "Auto-inspiración activada"
-                        : "Auto-inspiración desactivada"
+                        ? "Selección automática activada"
+                        : "Selección automática desactivada"
                     }
                     description={
                       useCuratedReferences
-                        ? "Sugiere patrones solo cuando coinciden tono, registro y categoría (sin ruido)."
+                        ? "Sugiere referencias que coincidan con el estilo y la categoría del diseño."
                         : "Solo usará las referencias que fijes manualmente."
                     }
                     placement="bottom"
@@ -823,6 +822,7 @@ export function ReferencesDrawer() {
                       whileTap={{ scale: 0.94 }}
                       transition={M3_SPRING_FAST}
                       type="button"
+                      aria-pressed={useCuratedReferences}
                       onClick={() => void handleToggleAutoUse()}
                       className={`flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors ${
                         useCuratedReferences
@@ -831,7 +831,8 @@ export function ReferencesDrawer() {
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>Auto: {useCuratedReferences ? "ON" : "OFF"}</span>
+                      <span>Sugerencias<span className="hidden md:inline"> {useCuratedReferences ? "activadas" : "desactivadas"}</span></span>
+                      {useCuratedReferences && <Check className="h-3 w-3 md:hidden" />}
                     </motion.button>
                   </Tooltip>
 
@@ -843,7 +844,7 @@ export function ReferencesDrawer() {
                     className="flex h-8 items-center gap-1.5 rounded-full bg-[var(--cs-surface)] px-3 text-[11.5px] font-medium text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    <span>Captura</span>
+                    <span><span className="hidden md:inline">Subir captura</span><span className="md:hidden">Captura</span></span>
                   </motion.button>
 
                   <motion.button
@@ -854,7 +855,7 @@ export function ReferencesDrawer() {
                     className="flex h-8 items-center gap-1.5 rounded-full bg-[var(--cs-primary)] px-3.5 text-[11.5px] font-semibold text-[var(--cs-on-primary)] transition-opacity hover:opacity-92"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Extraer URL</span>
+                    <span><span className="hidden md:inline">Añadir web</span><span className="md:hidden">Web</span></span>
                   </motion.button>
                 </>
               )}
@@ -863,8 +864,9 @@ export function ReferencesDrawer() {
                 whileTap={{ scale: 0.9 }}
                 transition={M3_SPRING_FAST}
                 type="button"
+                aria-label="Cerrar biblioteca"
                 onClick={() => setReferencesOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--cs-surface)] text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
+                className="absolute right-0 top-0 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--cs-surface)] text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
               >
                 <X className="h-4 w-4" />
               </motion.button>
@@ -874,7 +876,7 @@ export function ReferencesDrawer() {
           {/* MODE A: Single Reference Detail View */}
           {selectedRef ? (
             <div className="flex flex-1 flex-col gap-4 overflow-y-auto pr-1 md:flex-row">
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <div className="os-squircle overflow-hidden rounded-[20px] bg-[var(--cs-surface)]">
                   <img
                     src={
@@ -986,7 +988,7 @@ export function ReferencesDrawer() {
               </div>
 
               {/* Right Sidebar: View OR Inline Edit */}
-              <div className="flex w-full shrink-0 flex-col gap-3 md:w-[330px]">
+              <div className="flex w-full shrink-0 flex-col gap-2 md:w-[330px]">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                     {isCuratingSelected ? (
@@ -1269,64 +1271,62 @@ export function ReferencesDrawer() {
               </div>
             </div>
           ) : subView === "upload" ? (
-            /* MODE B1: Upload / Paste Local Screenshot */
-            <div className="flex flex-1 flex-col gap-4 overflow-y-auto pr-1 md:flex-row">
-              <div className="flex flex-1 flex-col gap-3">
+            <div className="flex flex-1 flex-col overflow-y-auto rounded-[20px] bg-[var(--cs-surface)] p-4">
+              <div className="m-auto flex w-full flex-col items-center gap-5 md:flex-row">
+              <div className="flex w-full min-w-0 flex-1 flex-col">
                 <input
                   ref={uploadInputRef}
                   type="file"
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => handleUploadFile(e.target.files?.[0])}
+                  onChange={(e) => { handleUploadFile(e.target.files?.[0]); e.target.value = ""; }}
                 />
-                <div
+                <button type="button"
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
                     handleUploadFile(e.dataTransfer.files?.[0]);
                   }}
                   onClick={() => uploadInputRef.current?.click()}
-                  className="os-squircle flex min-h-[280px] flex-1 cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-[24px] bg-[var(--cs-surface)] p-6 text-center transition-colors hover:bg-[var(--cs-surface-high)]"
+                  className="mx-auto flex min-h-56 w-full max-w-lg flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-[var(--cs-ink-3)] p-5 text-center hover:bg-[var(--cs-surface-high)]"
                 >
                   {uploadDataUrl ? (
-                    <img
-                      src={uploadDataUrl}
-                      alt="Preview"
-                      className="max-h-[360px] w-full rounded-[14px] object-contain"
-                    />
+                    <>
+                      <img src={uploadDataUrl} alt="Vista previa de la captura" className="max-h-[45vh] w-full rounded-xl object-contain" />
+                      <span className="text-sm text-[var(--cs-primary)]">Cambiar imagen</span>
+                    </>
                   ) : (
                     <>
                       <ImagePlus className="h-8 w-8 text-[var(--cs-primary)]" />
-                      <p className="text-[13px] font-semibold text-[var(--cs-ink)]">
-                        Arrastra una imagen, haz clic o presiona Ctrl+V
-                      </p>
-                      <p className="max-w-[340px] text-[11.5px] text-[var(--cs-ink-3)]">
-                        Ideal para capturas de Mobbin, Dribbble, Awwwards o sitios WebGL que no se pueden extraer automáticamente.
-                      </p>
+                      <span className="text-lg font-semibold text-[var(--cs-ink)]">Arrastra tu captura aquí</span>
+                      <span className="text-sm text-[var(--cs-ink-2)]">También puedes pegarla con Ctrl + V</span>
+                      <span className="mt-2 rounded-full bg-[var(--cs-primary)] px-5 py-3 text-sm font-semibold text-[var(--cs-on-primary)]">Elegir imagen</span>
                     </>
                   )}
-                </div>
+                </button>
               </div>
-
-              <div className="os-squircle flex w-full shrink-0 flex-col gap-3 rounded-[24px] bg-[var(--cs-surface)] p-4 md:w-[320px]">
-                <span className="text-[11px] font-semibold text-[var(--cs-ink)]">
-                  Detalles de la referencia
-                </span>
-                <input
+              {uploadDataUrl && (
+              <div className="flex w-full shrink-0 flex-col gap-3 text-xs text-[var(--cs-ink)] md:w-[340px]">
+                <label htmlFor="capture-title" className="font-semibold">Nombre de la captura</label>
+                <input id="capture-title" required
                   type="text"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder="Título descriptivo…"
-                  className="h-9 rounded-full bg-[var(--cs-shell)] px-3.5 text-[12px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
+                  className="h-9 rounded-full bg-[var(--cs-shell)] px-3.5 text-[12px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] focus-visible:outline-[var(--cs-primary)]"
                 />
-                <input
-                  type="text"
+                <details className="rounded-2xl bg-[var(--cs-surface-high)] p-3">
+                  <summary className="cursor-pointer font-medium">Clasificación, enlace y notas</summary>
+                  <div className="mt-3 flex flex-col gap-3">
+                    <label htmlFor="capture-source">Enlace de origen (opcional)</label>
+                    <input id="capture-source"
                   value={uploadSourceUrl}
                   onChange={(e) => setUploadSourceUrl(e.target.value)}
                   placeholder="URL de origen (opcional)…"
-                  className="h-9 rounded-full bg-[var(--cs-shell)] px-3.5 text-[12px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
+                  className="h-9 rounded-full bg-[var(--cs-shell)] px-3.5 text-[12px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] focus-visible:outline-[var(--cs-primary)]"
                 />
                 <div className="grid grid-cols-2 gap-2">
+                  <span>Categoría</span><span>Tono</span>
                   <CaelestiaSelect
                     ariaLabel="Categoría"
                     value={uploadCategory}
@@ -1340,19 +1340,22 @@ export function ReferencesDrawer() {
                     onChange={setUploadTone}
                   />
                 </div>
+                <span>Tipo de diseño</span>
                 <CaelestiaSelect
                   ariaLabel="Registro"
                   value={uploadRegister}
                   options={REGISTER_OPTIONS}
                   onChange={setUploadRegister}
                 />
-                <textarea
-                  rows={3}
+                <label htmlFor="capture-note">Notas (opcional)</label>
+                <textarea id="capture-note"
                   value={uploadNote}
                   onChange={(e) => setUploadNote(e.target.value)}
                   placeholder="¿Qué te gusta de este diseño? (opcional)"
-                  className="os-squircle rounded-[18px] bg-[var(--cs-shell)] p-3 text-[11.5px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
+                  className="os-squircle rounded-[18px] bg-[var(--cs-shell)] p-3 text-[11.5px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] focus-visible:outline-[var(--cs-primary)]"
                 />
+                  </div>
+                </details>
                 <div className="mt-auto flex flex-col gap-2">
                   <button
                     type="button"
@@ -1370,27 +1373,31 @@ export function ReferencesDrawer() {
                     className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-[var(--cs-secondary-container)] text-[11.5px] font-semibold text-[var(--cs-on-secondary)] disabled:opacity-40"
                   >
                     <Wand2 className="h-3.5 w-3.5" />
-                    <span>Guardar y curar con IA</span>
+                    <span>Guardar y analizar con IA</span>
                   </button>
                 </div>
+              </div>
+              )}
               </div>
             </div>
           ) : subView === "url" ? (
             /* MODE B2: High-Fidelity URL Extractor View */
-            <div className="flex flex-1 flex-col gap-3 overflow-hidden">
-              <form onSubmit={handleExtractUrl} className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-11 flex-1 items-center gap-2.5 rounded-full bg-[var(--cs-surface)] px-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+              <form onSubmit={handleExtractUrl} className={extraction ? "flex flex-col gap-2" : "flex flex-1 flex-col justify-center rounded-[20px] bg-[var(--cs-surface)] p-4"}>
+                <div className={extraction ? "" : "mx-auto w-full max-w-xl"}>
+                  {!extraction && <label htmlFor="reference-url" className="mb-3 block text-lg font-semibold text-[var(--cs-ink)]">Pega el enlace de la página</label>}
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="flex h-11 min-w-0 items-center gap-2.5 rounded-full bg-[var(--cs-shell)] px-4 ring-1 ring-[var(--cs-ink-3)] focus-within:ring-[var(--cs-primary)] sm:flex-1">
                     <Globe className="h-4 w-4 shrink-0 text-[var(--cs-ink-2)]" />
-                    <input
+                    <input id="reference-url" aria-label="Enlace de la página" inputMode="url"
                       type="text"
                       value={urlInput}
                       onChange={(e) => setUrlInput(e.target.value)}
-                      placeholder="https://linear.app o cualquier sitio web…"
-                      className="w-full bg-transparent text-[13px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
+                      placeholder="https://ejemplo.com"
+                      className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] focus-visible:outline-[var(--cs-primary)]"
                     />
                     {urlInput && (
-                      <button
+                      <button aria-label="Borrar enlace"
                         type="button"
                         onClick={() => setUrlInput("")}
                         className="text-[var(--cs-ink-3)] hover:text-[var(--cs-ink)]"
@@ -1399,45 +1406,34 @@ export function ReferencesDrawer() {
                       </button>
                     )}
                   </div>
-                  <Tooltip label="Opciones avanzadas (selector CSS, móvil, WebGL)" placement="bottom">
-                    <button
-                      type="button"
-                      onClick={() => setShowAdvancedExtract((v) => !v)}
-                      className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
-                        showAdvancedExtract
-                          ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
-                          : "bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)]"
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-4 w-4" />
-                    </button>
-                  </Tooltip>
                   <motion.button
                     whileTap={{ scale: 0.95 }}
                     transition={M3_SPRING_FAST}
                     type="submit"
                     disabled={extracting || !urlInput.trim()}
-                    className="flex h-11 items-center gap-2 rounded-full bg-[var(--cs-primary)] px-5 text-[12.5px] font-semibold text-[var(--cs-on-primary)] transition-opacity disabled:opacity-45"
+                    className="flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--cs-primary)] px-5 text-[12.5px] font-semibold text-[var(--cs-on-primary)] transition-opacity disabled:opacity-45"
                   >
                     {extracting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Extrayendo @2x…</span>
+                        <span>Analizando…</span>
                       </>
                     ) : (
-                      <span>Analizar URL</span>
+                      <span>Analizar página</span>
                     )}
                   </motion.button>
                 </div>
-
+                <button type="button" aria-expanded={showAdvancedExtract} onClick={() => setShowAdvancedExtract(v => !v)} className="mt-2 flex items-center gap-2 py-2 text-xs text-[var(--cs-ink-2)] hover:text-[var(--cs-primary)]">
+                  <SlidersHorizontal className="h-4 w-4" />{showAdvancedExtract ? "Ocultar opciones" : "Opciones de captura"}
+                </button>
                 {showAdvancedExtract && (
                   <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-[var(--cs-surface)] px-4 py-2.5 text-[11px] text-[var(--cs-ink-2)]">
                     <input
-                      type="text"
+                      type="text" aria-label="Selector CSS"
                       value={selectorInput}
                       onChange={(e) => setSelectorInput(e.target.value)}
-                      placeholder="Selector CSS opcional (ej. #pricing, footer, section.hero)…"
-                      className="h-7 min-w-[240px] flex-1 rounded-full bg-[var(--cs-surface-high)] px-3 text-[11px] text-[var(--cs-ink)] outline-none"
+                      placeholder="Selector CSS (opcional) · #pricing"
+                      className="h-7 min-w-0 basis-full flex-1 rounded-full bg-[var(--cs-surface-high)] px-3 text-[11px] text-[var(--cs-ink)] focus-visible:outline-[var(--cs-primary)]"
                     />
                     <label className="flex cursor-pointer items-center gap-1.5">
                       <input
@@ -1457,20 +1453,9 @@ export function ReferencesDrawer() {
                     </label>
                   </div>
                 )}
+                </div>
               </form>
-
-              <div className="flex-1 overflow-y-auto pr-1">
-                {!extraction && !extracting && (
-                  <div className="os-squircle flex h-full min-h-[260px] flex-col items-center justify-center gap-2 rounded-[24px] bg-[var(--cs-surface)] p-8 text-center">
-                    <Globe className="h-7 w-7 text-[var(--cs-primary)]" />
-                    <p className="text-[13px] font-semibold text-[var(--cs-ink)]">
-                      Extracción de alta fidelidad (Retina 2x + Design Tokens + Blueprint)
-                    </p>
-                    <p className="max-w-[460px] text-[11.5px] leading-relaxed text-[var(--cs-ink-3)]">
-                      Pega cualquier URL. Podrás guardar la <strong>página entera</strong> en 1 clic (con todas sus bandas Retina y design tokens) o elegir secciones individuales editando categoría y tono antes de guardar.
-                    </p>
-                  </div>
-                )}
+              <div className={extraction ? "flex-1 overflow-y-auto pr-1" : "hidden"}>
 
                 {extraction && (
                   <div className="flex flex-col gap-4">
@@ -1560,7 +1545,7 @@ export function ReferencesDrawer() {
                     </div>
 
                     {/* Individual Section Cards */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {extraction.sections.map((sec) => {
                         const isSaved = Boolean(savedSectionIds[sec.sectionId]);
                         const isSaving = Boolean(savingSectionIds[sec.sectionId]);
@@ -1676,23 +1661,51 @@ export function ReferencesDrawer() {
                 )}
               </div>
             </div>
+          ) : references.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <div className="mx-auto my-auto flex w-full max-w-[480px] flex-col items-center px-4 py-8 text-center">
+                {loading ? (
+                  <p role="status">Cargando referencias…</p>
+                ) : loadFailed ? (
+                  <>
+                    <p role="alert">No se pudo cargar la biblioteca.</p>
+                    <button type="button" className="mt-4 rounded-full bg-[var(--cs-primary)] px-5 py-2 text-[var(--cs-on-primary)]" onClick={() => void loadReferences()}>Reintentar</button>
+                  </>
+                ) : (
+                  <>
+                    <span className="grid h-14 w-14 place-items-center rounded-[20px] bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"><Layers className="h-7 w-7" /></span>
+                    <h3 className="mt-5 text-xl font-semibold text-[var(--cs-ink)]">Añade tu primera referencia</h3>
+                    <p className="mt-2 max-w-[370px] text-sm leading-relaxed text-[var(--cs-ink-2)]">Guarda una página, una sección o una captura. Después podrás fijarla para guiar tu próximo diseño.</p>
+                    <div className="mt-6 flex w-full flex-col justify-center gap-2 sm:flex-row">
+                      <button type="button" onClick={() => setSubView("url")} className="flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--cs-primary)] px-5 text-sm font-semibold text-[var(--cs-on-primary)] hover:brightness-110">
+                        <Globe className="h-4 w-4" />Añadir desde una web
+                      </button>
+                      <button type="button" onClick={() => setSubView("upload")} className="flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--cs-surface-high)] px-5 text-sm font-medium text-[var(--cs-ink)] hover:bg-[var(--cs-surface-highest)]">
+                        <ImagePlus className="h-4 w-4" />Subir captura
+                      </button>
+                    </div>
+                    <button type="button" onClick={() => void loadReferences()} className="mt-6 flex items-center gap-2 text-xs text-[var(--cs-ink-2)] hover:underline"><RefreshCw className="h-3 w-3" />Actualizar biblioteca</button>
+                  </>
+                )}
+              </div>
+            </div>
           ) : (
-            /* MODE C: Main Curated Gallery View */
             <div className="flex flex-1 flex-col gap-4 overflow-hidden md:flex-row">
               {/* Left Category Sidebar */}
-              <div className="flex w-full shrink-0 flex-col gap-2.5 md:w-[226px]">
+              <div className="flex w-full shrink-0 flex-col gap-2 md:w-[226px]">
                 <div className="flex h-10 items-center gap-2 rounded-full bg-[var(--cs-surface)] px-3.5">
                   <Search className="h-3.5 w-3.5 shrink-0 text-[var(--cs-ink-2)]" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Buscar patrón o sitio…"
+                    placeholder="Buscar por nombre o sitio…"
                     className="w-full bg-transparent text-[12.5px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
                   />
                   {query && (
                     <button
                       type="button"
+                      aria-label="Borrar búsqueda"
                       onClick={() => setQuery("")}
                       className="text-[var(--cs-ink-3)] hover:text-[var(--cs-ink)]"
                     >
@@ -1733,19 +1746,13 @@ export function ReferencesDrawer() {
 
                 {/* Segmented Category Stack */}
                 <div className="flex flex-row gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-y-auto">
-                  {CATEGORY_GROUPS.map((g, idx) => {
+                  {CATEGORY_GROUPS.map(g => {
                     const active = group === g.id;
                     const count =
                       g.id === "all"
                         ? references.length
                         : references.filter((r) => g.matches.includes(r.category)).length;
-                    const isFirst = idx === 0;
-                    const isLast = idx === CATEGORY_GROUPS.length - 1;
-                    const cornerClass = isFirst
-                      ? "rounded-t-[20px] rounded-b-[8px]"
-                      : isLast
-                        ? "rounded-t-[8px] rounded-b-[20px]"
-                        : "rounded-[8px]";
+                    if (!count && !active) return null;
 
                     return (
                       <button
@@ -1753,7 +1760,7 @@ export function ReferencesDrawer() {
                         type="button"
                         onClick={() => setGroup(g.id)}
                         aria-pressed={active}
-                        className={`rq-category os-squircle flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors ${cornerClass} ${
+                        className={`rq-category os-squircle flex shrink-0 items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors rounded-[20px] ${
                           active
                             ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                             : "bg-[var(--cs-surface)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]"
@@ -1762,8 +1769,8 @@ export function ReferencesDrawer() {
                         <div className="min-w-0">
                           <div className="truncate text-[12px] font-medium">{g.label}</div>
                           <div
-                            className={`rq-category-caption hidden truncate text-[10px] md:block ${
-                              active ? "opacity-80" : "text-[var(--cs-ink-3)]"
+                            className={`rq-category-caption hidden truncate text-[11px] md:block ${
+                              active ? "opacity-80" : "text-[var(--cs-ink-2)]"
                             }`}
                           >
                             {g.subtitle}
@@ -1785,13 +1792,13 @@ export function ReferencesDrawer() {
               </div>
 
               {/* Right Gallery Grid */}
-              <div className="flex flex-1 flex-col gap-3 overflow-hidden">
+              <div className="flex flex-1 flex-col gap-2 overflow-hidden">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-[11px] text-[var(--cs-ink-2)]">
                     <LayoutGrid className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
                     <span>
                       {filteredReferences.length}{" "}
-                      {filteredReferences.length === 1 ? "patrón" : "patrones"}
+                      {filteredReferences.length === 1 ? "referencia" : "referencias"}
                     </span>
                     {pinnedReferenceIds.length > 0 && (
                       <span className="rounded-full bg-[var(--cs-secondary-container)] px-2 py-0.5 text-[10px] font-medium text-[var(--cs-on-secondary)]">
@@ -1814,28 +1821,11 @@ export function ReferencesDrawer() {
                   {filteredReferences.length === 0 ? (
                     <div className="os-squircle flex h-full min-h-[260px] flex-col items-center justify-center gap-2.5 rounded-[24px] bg-[var(--cs-surface)] p-8 text-center">
                       <Layers className="h-7 w-7 text-[var(--cs-ink-3)]" />
-                      <p className="text-[13px] font-semibold text-[var(--cs-ink)]">
-                        {references.length === 0
-                          ? "Tu biblioteca está vacía"
-                          : "Sin resultados con este filtro"}
-                      </p>
-                      <p className="max-w-[360px] text-[11.5px] text-[var(--cs-ink-3)]">
-                        {references.length === 0
-                          ? "Extrae páginas completas o secciones desde una URL, o sube capturas locales para construir tu catálogo."
-                          : "Prueba cambiando la categoría, el tono o el texto de búsqueda."}
-                      </p>
-                      {references.length === 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setSubView("url")}
-                          className="mt-1 rounded-full bg-[var(--cs-primary)] px-4 py-1.5 text-[11.5px] font-semibold text-[var(--cs-on-primary)]"
-                        >
-                          + Extraer primera URL
-                        </button>
-                      )}
+                      <p className="text-sm font-semibold text-[var(--cs-ink)]">No hay referencias que coincidan</p>
+                      <button type="button" onClick={resetFilters} className="rounded-full bg-[var(--cs-primary)] px-4 py-2 text-sm text-[var(--cs-on-primary)]">Limpiar filtros</button>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {filteredReferences.map((ref) => {
                         const isPinned = pinnedReferenceIds.includes(ref.id);
                         const isCuratingCard = curatingReferenceIds.includes(ref.id);

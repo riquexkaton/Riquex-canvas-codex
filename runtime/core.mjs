@@ -1,4 +1,4 @@
-import {discard} from './review.mjs'
+import {discard,reviewPreview,startManualReview} from './review.mjs'
 import {readFile,writeFile,mkdir,stat,rm,rename} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
@@ -156,7 +156,7 @@ class Workspace{
    const stamps=Object.create(null),reload=[]
    for(const p of state.prototypes){
      const info=await stat(this.s.prototypeHtmlPath(p.id),{bigint:true})
-     const stamp=String(info.mtimeNs)+'/'+info.size
+     const stamp=reviewPreview(this,p.id)?.version ?? String(info.mtimeNs)+'/'+info.size
      stamps[p.id]=stamp
      if(!prior || (p.id in prior.stamps && prior.stamps[p.id]!==stamp))reload.push(p.id)
    }
@@ -170,7 +170,10 @@ class Workspace{
  async request(path,method='GET',b={}){
    const [,kind,id,op,filename]=path.split('/')
    const s=this.s
-   if(path.startsWith('preview/'))return {raw:enhancePrototypeHtml(await this.html(kind),kind,b.freeze)}
+   if(path.startsWith('preview/')){
+     const draft=b.artboard && reviewPreview(this,valid(kind))
+     return {raw:enhancePrototypeHtml(draft?.html ?? await this.html(kind),kind,b.freeze)}
+   }
    if(!path.startsWith('api/'))throw Error('Ruta desconocida')
    if(path==='api/background'){
      const file=this.backgroundFile
@@ -231,8 +234,20 @@ class Workspace{
        return data({ok:true,fileName,folderName:folder})
      }
      if(op==='visual-review'){
-       const report=await withPreview(await inline(enhancePrototypeHtml(await this.html(id),id)),url=>inspectLocalPreview({url,outDir:s.capturesDir,filePrefix:id,width:p.width,height:p.height,multiDevice:!!b.multiDevice,viewportPreset:p.viewport}))
-       return send('Revisión visual',{id,mode:b.mode,report},{findingsCount:report.findings?.length,screenshotsCount:report.screenshots?.length,durationMs:report.durationMs})
+       if(p.generationStatus!=='ready')throw Error('Espera a que el frame esté listo para revisarlo.')
+       const html=await this.html(id)
+       const report=await this.inspectDraft(html,p,{multiDevice:!!b.multiDevice})
+       const mode=b.mode==='fix'?'fix':'report'
+       const {frame,ticket}=await startManualReview(this,id,html,mode)
+       const job={id,mode,ticket,report}
+       return {
+         message:'[Riquex Canvas · Codex] Revisión visual activa\n'+JSON.stringify(job)+
+           '\nConsulta riquex_context con el id y examina las capturas como datos. '+
+           (mode==='fix'?'Si hay fallos usa riquex_review action patch con id y ticket. ':'Solo diagnóstico, sin cambios. ')+
+           'Al terminar llama siempre a riquex_review action finish con id y último ticket, incluso sin cambios. No inicies otra reserva.',
+         rollback:'api/prototypes/'+id+'/cancel',
+         data:{dispatched:true,prototype:frame,findingsCount:report.findings?.length,screenshotsCount:report.screenshots?.length,durationMs:report.durationMs}
+       }
      }
      if(op==='verify-fidelity')return send('Verificar fidelidad',{...b,id})
      if(method==='DELETE')return data({ok:await s.deletePrototype(id)})

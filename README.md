@@ -30,6 +30,6 @@ Los prototipos usan HTML autocontenido con Tailwind, Lucide y Chart.js locales. 
 
 ## Modo desarrollador
 
-En Ajustes → Apariencia y Canvas, activa Modo desarrollador en el panel que quieras actualizar. Necesitas las dependencias de desarrollo instaladas. Guarda cambios en `packages/canvas-ui/src`. Vite compila en memoria y el panel consulta las novedades por MCP cada segundo mientras está visible. No requiere abrir puertos.
+En Ajustes → Desarrollo, activa Modo desarrollador en el panel que quieras actualizar. Necesitas las dependencias de desarrollo instaladas. Guarda cambios en `packages/canvas-ui/src`. Vite compila en memoria y el panel consulta las novedades por MCP cada segundo mientras está visible. No requiere abrir puertos.
 
 Los cambios CSS se aplican en la vista actual. Los cambios JavaScript vuelven a montar React y pueden cerrar menús o descartar borradores. Los frames guardados se conservan. Al desactivar el modo se mantiene la última vista hasta volver a abrir el panel. El proceso de compilación se apaga tras 15 segundos sin consultas. Para publicar la versión estable ejecuta `pnpm build` y reinicia el complemento. Los cambios del servidor MCP y del empaquetador quedan fuera de la recarga en vivo.

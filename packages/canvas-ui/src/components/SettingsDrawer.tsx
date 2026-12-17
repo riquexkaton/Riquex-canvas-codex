@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   AppWindow,
+  CodeXml,
+  PanelsTopLeft,
+  Workflow,
   Focus,
   Palette,
   Plus,
@@ -32,15 +35,33 @@ const CATEGORIES: Array<{
 }> = [
   {
     id: "appearance",
-    title: "Apariencia y Canvas",
-    subtitle: "Color OKLCH, pines y referencias",
+    title: "Apariencia",
+    subtitle: "Color y fondo",
     icon: Palette
+  },
+  {
+    id: "canvas",
+    title: "Canvas",
+    subtitle: "Gelatina, pines y Neko",
+    icon: PanelsTopLeft
+  },
+  {
+    id: "automation",
+    title: "Automatización",
+    subtitle: "Envíos y revisión",
+    icon: Workflow
   },
   {
     id: "frames",
     title: "Frames y Sesión",
-    subtitle: "Frames de esta conversación",
+    subtitle: "Conversación actual",
     icon: AppWindow
+  },
+  {
+    id: "development",
+    title: "Desarrollo",
+    subtitle: "Recarga en vivo",
+    icon: CodeXml
   }
 ];
 
@@ -208,19 +229,17 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
 
           <div className="flex h-full w-full flex-col gap-4 overflow-hidden md:flex-row">
             <div className="flex w-full shrink-0 flex-col gap-2.5 md:w-[228px]">
-              <div className="flex flex-row gap-1 overflow-x-auto md:flex-col">
-                {CATEGORIES.map((cat, idx) => {
+              <div className="flex flex-row gap-1 overflow-x-auto md:flex-col md:overflow-y-auto">
+                {CATEGORIES.map(cat => {
                   const Icon = cat.icon;
                   const active = settingsCategory === cat.id;
-                  const cornerClass =
-                    idx === 0 ? "rounded-t-[20px] rounded-b-[8px]" : "rounded-t-[8px] rounded-b-[20px]";
                   return (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setSettingsCategory(cat.id)}
                       aria-pressed={active}
-                      className={`rq-category os-squircle flex shrink-0 items-center gap-3 px-3.5 py-3 text-left transition-colors ${cornerClass} ${
+                      className={`rq-category os-squircle flex shrink-0 items-center gap-3 rounded-[20px] px-3.5 py-3 text-left transition-colors ${
                         active
                           ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                           : "bg-[var(--cs-surface)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-high)]"
@@ -246,9 +265,9 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              <div className="mb-3 flex items-center justify-between gap-2 px-1">
+              <div className="mb-2 flex items-center justify-between gap-2 px-1">
                 <h2 className="text-[18px] font-semibold text-[var(--cs-ink)]">
-                  {settingsCategory === "appearance" ? "Apariencia y Canvas" : "Frames y Sesión"}
+                  {CATEGORIES.find(category => category.id === settingsCategory)?.title}
                 </h2>
                 <button
                   type="button"
@@ -259,7 +278,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                 </button>
               </div>
 
-              <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+              <div key={settingsCategory} className="flex-1 space-y-2 overflow-y-auto pr-1">
                 {settingsCategory === "appearance" ? (
                   <>
                     {/* Full OKLCH Custom Color Controls */}
@@ -360,7 +379,53 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       </div>
                     </div>
 
-                    <div className="os-squircle space-y-3 rounded-[22px] bg-[var(--cs-surface)] p-4">
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
+                      <BackgroundPicker />
+                    </div>
+                  </>
+                ) : settingsCategory === "canvas" ? (
+                  <>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
+                      <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--cs-ink)]">
+                        <span className="rq-jelly-caption flex justify-between">Gelatina al mover frames
+                          <span className="text-[var(--cs-primary)]">{jelly}%</span>
+                        </span>
+                        <span className="rq-jelly-slider">
+                          <span aria-hidden="true" className="rq-jelly-track">
+                            <span style={{ flexGrow: jelly }} />
+                            <span className="rq-jelly-handle">
+                              <span className="rq-jelly-value">{jelly}</span>
+                            </span>
+                            <span style={{ flexGrow: 100 - jelly }} />
+                          </span>
+                          <input type="range" min="0" max="100" step="5" value={jelly}
+                            aria-label="Intensidad de gelatina" aria-valuetext={jelly ? jelly + "%" : "Desactivada"}
+                            onChange={e => setJelly(e.currentTarget.valueAsNumber)} />
+                        </span>
+                      </label>
+                    </div>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar pines sobre el canvas</div>
+                          <div className="text-[11px] text-[var(--cs-ink-2)]">Oculta los números para ver el diseño limpio</div>
+                        </div>
+                        <ToggleSwitch
+                          checked={showPins}
+                          onChange={() => setShowPins(!showPins)}
+                          ariaLabel="Mostrar pines"
+                        />
+                      </div>
+                      <div className="h-px bg-[var(--cs-outline)]/40" />
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar a Neko sobre el chat</div>
+                        <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
+                      </div>
+                    </div>
+                  </>
+                ) : settingsCategory === "automation" ? (
+                  <>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="text-[13px] font-medium text-[var(--cs-ink)]">Enviar comentarios al instante</div>
@@ -390,40 +455,11 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                           ariaLabel="Inyectar referencias automáticamente"
                         />
                       </div>
-
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-
-                      <BackgroundPicker />
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Modo desarrollador</div>
-                          <div className="text-[11px] break-words text-[var(--cs-ink-2)]">{dev.status}</div>
-                        </div>
-                        <ToggleSwitch checked={dev.enabled} onChange={dev.toggle} ariaLabel="Modo desarrollador" />
-                      </div>
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-                      <label className="flex flex-col gap-2 text-[13px] font-medium text-[var(--cs-ink)]">
-                        <span className="flex justify-between">Gelatina al mover frames
-                          <span className="text-[var(--cs-primary)]">{jelly}%</span>
-                        </span>
-                        <span className="rq-jelly-slider">
-                          <span aria-hidden="true" className="rq-jelly-track">
-                            <span style={{ flexGrow: jelly }} />
-                            <span className="rq-jelly-handle" />
-                            <span style={{ flexGrow: 100 - jelly }} />
-                          </span>
-                          <input type="range" min="0" max="100" step="5" value={jelly}
-                            aria-label="Intensidad de gelatina" aria-valuetext={jelly ? jelly + "%" : "Desactivada"}
-                            onChange={e => setJelly(e.currentTarget.valueAsNumber)} />
-                        </span>
-                      </label>
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-
+                    </div>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
                       <div role="group" aria-label="Revisión automática" className="space-y-2">
                         <div className="text-[13px] font-medium text-[var(--cs-ink)]">Revisión automática de frames</div>
-                        <div className="grid grid-cols-2 gap-1">
+                        <div className="grid grid-cols-2 gap-2">
                           {([["economy","Económica"],["balanced","Equilibrada"],["full","Exhaustiva"],["off","Desactivada"]] as const).map(([mode,label]) =>
                             <button key={mode} type="button" aria-pressed={reviewMode === mode} onClick={() => setReviewMode(mode)}
                               className={"rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
@@ -432,22 +468,17 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                         </div>
                         <p className="text-xs opacity-75">{{economy:"Una captura reducida y control del DOM.",balanced:"Una captura y otra si hay correcciones.",full:"Varios tamaños y estados, hasta tres capturas.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
                       </div>
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
+                    </div>
+                  </>
+                ) : settingsCategory === "development" ? (
+                  <>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
                       <div className="flex items-center justify-between gap-3">
-                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar a Neko sobre el chat</div>
-                        <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
-                      </div>
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Mostrar pines sobre el canvas</div>
-                          <div className="text-[11px] text-[var(--cs-ink-2)]">Oculta los números para ver el diseño limpio</div>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Modo desarrollador</div>
+                          <div className="text-[11px] break-words text-[var(--cs-ink-2)]">{dev.status}</div>
                         </div>
-                        <ToggleSwitch
-                          checked={showPins}
-                          onChange={() => setShowPins(!showPins)}
-                          ariaLabel="Mostrar pines"
-                        />
+                        <ToggleSwitch checked={dev.enabled} onChange={dev.toggle} ariaLabel="Modo desarrollador" />
                       </div>
                     </div>
                   </>

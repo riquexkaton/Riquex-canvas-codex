@@ -1,5 +1,5 @@
 import { useJelly } from "../hooks/useJelly";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormatEditor } from "./format/FormatEditor";
 import { formatPreview } from "./format/preview";
 import { AnimatePresence, motion } from "motion/react";
@@ -8,7 +8,8 @@ import { AppWindow, Layers, Loader2, MoreHorizontal, Play, ScanEye, Square } fro
 import { useShallow } from "zustand/react/shallow";
 import type { CanvasComment, PrototypeMeta } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
-import { apiFetch, usePreview } from "../lib/api";
+import { apiFetch, usePreviewDocument } from "../lib/api";
+import { LiquidIslands } from "./LiquidIslands";
 import { M3_SPRING_FAST } from "../lib/motion";
 import { ConcaveCorner } from "./ConcaveCorner";
 import { CommentPinMorphLoader, MORPH_SHAPES, MORPH_VALUES } from "./CommentPinMorphLoader";
@@ -42,7 +43,8 @@ export const ArtboardNode = memo(function ArtboardNode({
   const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const reviewing = useCanvasStore(s => s.reviewingIds.includes(prototype.id));
+  const setReviewing = (busy: boolean) => useCanvasStore.getState().setReviewing(prototype.id, busy);
   const [cancelling, setCancelling] = useState(false);
   const pinDragRef = useRef<{
     id: string;
@@ -103,13 +105,37 @@ export const ArtboardNode = memo(function ArtboardNode({
     [allComments, prototype.id]
   );
 
-  const [displayedToken, setDisplayedToken] = useState(reloadToken);
-  const preview = usePreview(prototype.id, displayedToken, true);
-  const [loadedToken, setLoadedToken] = useState(reloadToken);
+  const preview = usePreviewDocument(prototype.id, reloadToken, { freeze: true, artboard: true });
+  const navigation = preview?.navigation;
+  const [painted, setPainted] = useState<number>();
+  const [stalled, setStalled] = useState<number>();
   const holdLoaderForReloadRef = useRef(false);
   const lastLoaderKindRef = useRef<"create" | "edit">("create");
-  const loadSettleTimerRef = useRef<number | null>(null);
-  const loadSafetyTimerRef = useRef<number | null>(null);
+
+  // A load event from about:blank, a placeholder or a previous navigation is not a paint.
+  useLayoutEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || navigation === undefined || preview?.kind !== "design") return;
+    let settle: number, raf: number;
+    // A blocked asset must not hide the page indefinitely. A timeout never starts a review.
+    const safety = window.setTimeout(() => setStalled(navigation), 8000);
+    const onLoad = () => {
+      window.clearTimeout(safety);
+      // Allow the injected styles and icons to settle, then cross a browser paint boundary.
+      settle = window.setTimeout(() => {
+        raf = requestAnimationFrame(() => {
+          raf = requestAnimationFrame(() => setPainted(navigation));
+        });
+      }, 150);
+    };
+    frame.addEventListener("load", onLoad, { once: true });
+    return () => {
+      frame.removeEventListener("load", onLoad);
+      window.clearTimeout(safety);
+      window.clearTimeout(settle);
+      cancelAnimationFrame(raf);
+    };
+  }, [navigation, preview?.kind]);
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -120,7 +146,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       .filter((c) => c.anchorType === "dom" && c.dom?.selector)
       .map((c) => ({ commentId: c.id, selector: c.dom!.selector }));
     win.postMessage({ type: "rq:track-selectors", selectors }, "*");
-  }, [mode, comments, prototype.id, displayedToken]);
+  }, [mode, comments, prototype.id, navigation]);
 
   const patchPrototype = async (patch: Partial<PrototypeMeta>) => {
     const res = await apiFetch(`api/prototypes/${prototype.id}`, {
@@ -139,7 +165,7 @@ export const ArtboardNode = memo(function ArtboardNode({
   };
 
   const runVisualReview = async () => {
-    if (reviewing || isAnyGenerating) return;
+    if (reviewing || isAnyGenerating || !previewReady) return;
     const convId = prototype.linkedConversationId ?? activeConversationId;
     if (!convId) {
       showToast("Vincula primero este frame a una conversación para revisarlo.", "warn");
@@ -154,6 +180,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       });
       const payload = await res.json().catch(() => ({}));
       if (res.ok && payload?.dispatched) {
+        if (payload.prototype && useCanvasStore.getState().reviewingIds.includes(prototype.id)) upsertPrototype(payload.prototype);
         const domCount = Number(payload.findingsCount ?? 0);
         const shots = Number(payload.screenshotsCount ?? 1);
         const sec = ((Number(payload.durationMs ?? 0) || 0) / 1000).toFixed(1);
@@ -218,7 +245,9 @@ export const ArtboardNode = memo(function ArtboardNode({
   const genLabel = prototype.generationLabel || "";
   const isReviewing = reviewing || (isGenerating && genLabel === "Revisando…");
   const isFidelityCheck = isGenerating && genLabel.startsWith("Verificando fidelidad");
-  const isScanningOp = isReviewing || isFidelityCheck;
+  const isScanningOp = isReviewing || isFidelityCheck || (isGenerating && prototype.generationKind === "scan");
+  const previewReady = preview?.kind === "design" && preview.token === reloadToken && painted === navigation;
+  const showReview = isScanningOp && previewReady;
   const isStatic = prototype.interactive === false;
 
   const activeOperation = useMemo<null | {
@@ -226,14 +255,18 @@ export const ArtboardNode = memo(function ArtboardNode({
     badge: string;
     detail: string;
   }>(() => {
+    if (isScanningOp && !previewReady) {
+      return {
+        kind: prototype.generationKind === "create" ? "create" : "edit",
+        badge: "Cargando…",
+        detail: preview?.kind === "error" ? "No se pudo cargar la vista previa." : "Preparando la vista previa…"
+      };
+    }
     if (reviewing) {
       return {
         kind: "scan",
         badge: "Revisando…",
-        detail:
-          prototype.viewport === "mobile"
-            ? "Escaneando Mobile y Tablet…"
-            : "Escaneando 6 viewports (Mobile → 4K)…"
+        detail: "Revisando el diseño…"
       };
     }
     if (isGenerating) {
@@ -318,63 +351,27 @@ export const ArtboardNode = memo(function ArtboardNode({
       };
     }
     return null;
-  }, [reviewing, isGenerating, genLabel, prototype.generationKind, prototype.viewport]);
+  }, [reviewing, isGenerating, genLabel, prototype.generationKind, isScanningOp, previewReady, preview?.kind]);
 
-  if (isGenerating && !isScanningOp) {
-    holdLoaderForReloadRef.current = true;
-    lastLoaderKindRef.current = activeOperation?.kind === "create" ? "create" : "edit";
-  }
+  const preparing = isGenerating && !showReview;
+  const isHoldingLoaderForPaint = !previewReady && holdLoaderForReloadRef.current;
+  const showMorphLoader = preview?.kind !== "error" && (navigation === undefined || stalled !== navigation)
+    && (preparing || isHoldingLoaderForPaint);
+  const morphKind = isGenerating ? (prototype.generationKind === "create" ? "create" : "edit") : lastLoaderKindRef.current;
 
-  const hasPendingIframeLoad = reloadToken !== loadedToken;
-  const isHoldingLoaderForPaint =
-    !isGenerating && holdLoaderForReloadRef.current && hasPendingIframeLoad;
-  const showMorphLoader = (isGenerating && !isScanningOp) || isHoldingLoaderForPaint;
-  const morphKind: "create" | "edit" = isGenerating
-    ? activeOperation?.kind === "create"
-      ? "create"
-      : "edit"
-    : lastLoaderKindRef.current;
+  useLayoutEffect(() => {
+    if (preparing) {
+      holdLoaderForReloadRef.current = true;
+      lastLoaderKindRef.current = morphKind;
+    } else if (previewReady || preview?.kind === "error") {
+      holdLoaderForReloadRef.current = false;
+    }
+  }, [preparing, morphKind, previewReady, preview?.kind]);
 
   const effectiveHeight =
     isStatic && !isGenerating && !isHoldingLoaderForPaint && contentHeight
       ? Math.max(320, contentHeight)
       : prototype.height;
-
-  // Hold iframe navigation until generation completes so intermediate edits never flicker
-  useEffect(() => {
-    if (isGenerating) return;
-    if (displayedToken !== reloadToken) {
-      setDisplayedToken(reloadToken);
-    } else if (loadedToken === reloadToken) {
-      holdLoaderForReloadRef.current = false;
-    }
-  }, [isGenerating, reloadToken, displayedToken, loadedToken]);
-
-  // Safety fallback in case iframe onLoad never fires (e.g. blocked external resource)
-  useEffect(() => {
-    if (displayedToken === loadedToken) return;
-    if (loadSafetyTimerRef.current !== null) {
-      window.clearTimeout(loadSafetyTimerRef.current);
-    }
-    loadSafetyTimerRef.current = window.setTimeout(() => {
-      loadSafetyTimerRef.current = null;
-      holdLoaderForReloadRef.current = false;
-      setLoadedToken(displayedToken);
-    }, 1800);
-    return () => {
-      if (loadSafetyTimerRef.current !== null) {
-        window.clearTimeout(loadSafetyTimerRef.current);
-        loadSafetyTimerRef.current = null;
-      }
-    };
-  }, [displayedToken, loadedToken]);
-
-  useEffect(() => {
-    return () => {
-      if (loadSettleTimerRef.current !== null) window.clearTimeout(loadSettleTimerRef.current);
-      if (loadSafetyTimerRef.current !== null) window.clearTimeout(loadSafetyTimerRef.current);
-    };
-  }, []);
 
   useEffect(() => {
     const win = iframeRef.current?.contentWindow;
@@ -387,7 +384,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       },
       "*"
     );
-  }, [isStatic, isGenerating, prototype.height, displayedToken]);
+  }, [isStatic, isGenerating, prototype.height, navigation]);
 
   const handleIframeLoad = () => {
     const win = iframeRef.current?.contentWindow;
@@ -407,16 +404,6 @@ export const ArtboardNode = memo(function ArtboardNode({
         "*"
       );
     }
-    if (displayedToken === loadedToken) return;
-    if (loadSettleTimerRef.current !== null) {
-      window.clearTimeout(loadSettleTimerRef.current);
-    }
-    // Brief paint settle so Tailwind v4 browser JIT & Lucide finish styling behind the loader
-    loadSettleTimerRef.current = window.setTimeout(() => {
-      loadSettleTimerRef.current = null;
-      holdLoaderForReloadRef.current = false;
-      setLoadedToken(displayedToken);
-    }, 150);
   };
   const closeFormat = useCallback(() => setMode("move"), [setMode]);
   const isMoveMode = mode === "move";
@@ -583,7 +570,7 @@ export const ArtboardNode = memo(function ArtboardNode({
             >
               <button
                 type="button"
-                disabled={isAnyGenerating}
+                disabled={isAnyGenerating || !previewReady}
                 onClick={(e) => {
                   e.stopPropagation();
                   void runVisualReview();
@@ -635,12 +622,12 @@ export const ArtboardNode = memo(function ArtboardNode({
             }
           }}
         >
-          <iframe
+          {preview && preview.kind !== "loader" && <iframe
             ref={iframeRef}
             data-revealed={!showMorphLoader}
             data-prototype-id={prototype.id}
-            key={prototype.id}
-            srcDoc={preview && preview + formatPreview}
+            key={navigation}
+            srcDoc={preview.html + formatPreview}
             onLoad={handleIframeLoad}
             title={prototype.title}
             scrolling="no"
@@ -648,23 +635,15 @@ export const ArtboardNode = memo(function ArtboardNode({
               blockIframePointer ? "pointer-events-none select-none" : ""
             }`}
             sandbox="allow-scripts allow-forms allow-modals"
-          />
+          />}
 
           {!playerOpen && mode === "format" && !activeOperation && iframeRef.current && (
             <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} />
           )}
-          {isScanningOp && (
-            <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-[var(--cs-canvas)]/20">
-              <motion.div
-                initial={{ top: "0%" }}
-                animate={{ top: ["0%", "96%", "0%"] }}
-                transition={{ duration: 2.8, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute left-0 right-0 h-[2px] bg-[var(--cs-primary)] shadow-[0_0_18px_4px_var(--cs-primary)]"
-              />
-            </div>
-          )}
-
-          <AnimatePresence>
+          <AnimatePresence mode="wait">
+            {showReview && (
+              <LiquidIslands key="review" width={prototype.width} height={effectiveHeight} />
+            )}
             {showMorphLoader && (
               <motion.div
                 key="morph-loader"

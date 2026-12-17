@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useReactFlow } from "@xyflow/react";
 import {
   BookmarkPlus,
+  ChevronDown,
   Code2,
   Compass,
   Copy,
@@ -40,11 +41,39 @@ interface ContextMenuProps {
   onNewPrototypeAt: (pos: { x: number; y: number }) => void;
 }
 
-const ITEM_CLASS =
-  "os-squircle flex w-full items-center gap-2.5 rounded-[14px] px-2.5 py-1.5 text-left hover:bg-[var(--cs-surface-high)]";
+const ITEM_CLASS = "rq-menu-item";
+
+function MenuGroup({ icon: Icon, label, hint, children, expanded, toggle }: {
+  expanded: string | null;
+  toggle: (label: string | null) => void;
+  icon: typeof Monitor;
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  const id = useId();
+  const open = expanded === label;
+  return (
+    <div className="rq-menu-group" data-open={open}>
+      <button type="button" className={ITEM_CLASS} aria-expanded={open} aria-controls={id}
+        onClick={() => toggle(open ? null : label)}>
+        <Icon />
+        {label}
+        <span className="ml-auto text-xs tabular-nums opacity-80">{hint}</span>
+        <ChevronDown className="rq-menu-chevron" />
+      </button>
+      <div id={id} className="rq-menu-options" inert={!open}>
+        <div>{children}</div>
+      </div>
+    </div>
+  );
+}
 
 export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const [expanded, toggle] = useState<string | null>(null);
+  const groups = { expanded, toggle };
   const { fitView } = useReactFlow();
 
   const {
@@ -101,12 +130,28 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
   }, [contextMenu, setContextMenu]);
 
   const isAnyGenerating = prototypes.some((p) => p.generationStatus === "generating");
-  if (!contextMenu || isAnyGenerating) return <AnimatePresence />;
+  useLayoutEffect(() => {
+    toggle(null);
+    const menu = menuRef.current;
+    if (!menu || !contextMenu) return;
+    // Reserve the largest group so opening it never moves the trigger.
+    const position = () => {
+      const options = Array.from(menu.querySelectorAll<HTMLElement>(".rq-menu-options"));
+      const extra = Math.max(0, ...options.map(el => el.firstElementChild?.scrollHeight ?? 0));
+      const height = menu.scrollHeight + 2 - options.reduce((sum, el) => sum + el.offsetHeight, 0) + extra;
+      const x = Math.min(contextMenu.screenX, window.innerWidth - menu.offsetWidth - 10);
+      const y = Math.min(contextMenu.screenY, window.innerHeight - height - 10);
+      menu.style.left = Math.max(10, x) + "px";
+      menu.style.top = Math.max(10, y) + "px";
+    };
+    position();
+    window.addEventListener("resize", position);
+    return () => {
+      window.removeEventListener("resize", position);
+    };
+  }, [contextMenu, isAnyGenerating]);
 
-  const menuWidth = 256;
-  const menuHeight = contextMenu.kind === "node" ? 616 : 138;
-  const left = Math.max(10, Math.min(contextMenu.screenX, window.innerWidth - menuWidth - 10));
-  const top = Math.max(10, Math.min(contextMenu.screenY, window.innerHeight - menuHeight - 10));
+  if (!contextMenu || isAnyGenerating) return <AnimatePresence />;
 
   const close = () => setContextMenu(null);
 
@@ -116,14 +161,14 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
         <motion.div
           key="pane-menu"
           ref={menuRef}
-          initial={{ opacity: 0, scale: 0.92, y: -6 }}
+          initial={reduced ? false : { opacity: 0, scale: 0.92, y: -6 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.94, y: -4 }}
           transition={M3_SPRING_FAST}
-          style={{ left, top, width: menuWidth, transformOrigin: "top left" }}
-          className="os-squircle fixed z-50 overflow-hidden rounded-[28px] bg-[var(--cs-shell)] p-2 text-[12px] text-[var(--cs-ink)]"
+          style={{ transformOrigin: "top left" }}
+          className="rq-context-menu fixed z-50"
         >
-          <div className="os-squircle flex flex-col gap-0.5 rounded-[20px] bg-[var(--cs-surface)] p-1.5">
+          <div className="rq-menu-content">
             <button
               type="button"
               onClick={() => {
@@ -139,7 +184,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
               }}
               className={ITEM_CLASS}
             >
-              <Pin className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+              <Pin />
               <span>Dejar nota aquí</span>
             </button>
 
@@ -152,7 +197,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
               }}
               className={ITEM_CLASS}
             >
-              <Plus className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+              <Plus />
               <span>Nuevo frame aquí</span>
             </button>
 
@@ -164,7 +209,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
               }}
               className={ITEM_CLASS}
             >
-              <Maximize2 className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
+              <Maximize2 />
               <span>Centrar vista</span>
             </button>
           </div>
@@ -256,12 +301,19 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
   const linkedReferenceId = prototypeReferenceMap[proto.id] ?? pinnedReferenceIds[0] ?? null;
 
   const runVisualReview = async (mode: "fix" | "report") => {
+    const { reviewingIds, setReviewing } = useCanvasStore.getState();
+    if (reviewingIds.includes(proto.id)) {
+      close();
+      showToast("Este frame ya se está revisando.", "info");
+      return;
+    }
     const convId = proto.linkedConversationId ?? activeConversationId;
     if (!convId) {
       close();
       showToast("Vincula primero este frame al chat para revisar la página.", "warn");
       return;
     }
+    setReviewing(proto.id, true);
     close();
     showToast(
       mode === "fix"
@@ -277,6 +329,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.dispatched) {
+        if (data.prototype && useCanvasStore.getState().reviewingIds.includes(proto.id)) upsertPrototype(data.prototype);
         const domCount = Number(data.findingsCount ?? 0);
         const shots = Number(data.screenshotsCount ?? 1);
         showToast(
@@ -290,6 +343,8 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
       }
     } catch {
       showToast("Error de red al iniciar la revisión visual.", "error");
+    } finally {
+      setReviewing(proto.id, false);
     }
   };
 
@@ -372,82 +427,14 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
       <motion.div
         key={`node-menu-${proto.id}`}
         ref={menuRef}
-        initial={{ opacity: 0, scale: 0.92, y: -6 }}
+        initial={reduced ? false : { opacity: 0, scale: 0.92, y: -6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.94, y: -4 }}
         transition={M3_SPRING_FAST}
-        style={{ left, top, width: menuWidth, transformOrigin: "top left" }}
-        className="os-squircle fixed z-50 overflow-hidden rounded-[28px] bg-[var(--cs-shell)] p-2 text-[12px] text-[var(--cs-ink)]"
+        style={{ transformOrigin: "top left" }}
+        className="rq-context-menu fixed z-50"
       >
-        <div className="os-squircle flex flex-col gap-0.5 rounded-[20px] bg-[var(--cs-surface)] p-1.5">
-          {/* Resolution first */}
-          <div className="mb-1 os-squircle rounded-[16px] bg-[var(--cs-shell)] p-1.5">
-            <div className="mb-1 flex items-center justify-between px-1.5 text-[9.5px] font-medium text-[var(--cs-ink-3)]">
-              <span>Resolución</span>
-              <span className="font-mono tabular-nums">
-                {proto.width}×{proto.height}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { id: "desktop", label: "Desktop", px: "1200px", icon: Monitor },
-                  { id: "tablet", label: "Tablet", px: "768px", icon: Tablet },
-                  { id: "mobile", label: "Mobile", px: "390px", icon: Smartphone }
-                ] as const
-              ).map(({ id, label, px, icon: Icon }) => {
-                const active = proto.viewport === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setViewport(id)}
-                    className={`os-squircle flex flex-col items-center justify-center gap-0.5 rounded-[12px] py-2 transition ${
-                      active
-                        ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
-                        : "bg-[var(--cs-surface)]/65 text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                    }`}
-                  >
-                    <Icon
-                      className={`h-3.5 w-3.5 ${
-                        active ? "text-[var(--cs-primary)]" : "text-[var(--cs-ink-3)]"
-                      }`}
-                    />
-                    <span className="mt-0.5 text-[10.5px] font-medium leading-tight">{label}</span>
-                    <span className="font-mono text-[9px] tabular-nums opacity-70">{px}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Impeccable Evaluation: Audit, Critique & AI Slop Detection */}
-          <div className="mb-1 os-squircle rounded-[16px] bg-[var(--cs-shell)] p-1.5">
-            <div className="mb-1 flex items-center justify-between px-1.5 text-[9.5px] font-medium text-[var(--cs-ink-3)]">
-              <span>Impeccable</span>
-              <span className="font-mono opacity-80">Evaluar</span>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { id: "audit", label: "Auditar", icon: ShieldCheck },
-                  { id: "critique", label: "Criticar", icon: Compass },
-                  { id: "fix-slop", label: "AI Slop", icon: ScanSearch }
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => void runImpeccable(id, label)}
-                  className="os-squircle flex flex-col items-center justify-center gap-1 rounded-[12px] bg-[var(--cs-surface)]/65 py-2 text-[var(--cs-ink-2)] transition hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                >
-                  <Icon className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
-                  <span className="text-[10.5px] font-medium leading-tight">{label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
+        <div className="rq-menu-content">
           {proto.interactive !== false && (
             <button
               type="button"
@@ -457,7 +444,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
               }}
               className={ITEM_CLASS}
             >
-              <Play className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+              <Play />
               <span>Probar a pantalla completa</span>
             </button>
           )}
@@ -470,103 +457,135 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
             }}
             className={ITEM_CLASS}
           >
-            <Crosshair className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+            <Crosshair />
             <span>Comentar elemento</span>
           </button>
 
           <button type="button" onClick={() => void saveToLibrary()} className={ITEM_CLASS}>
-            <BookmarkPlus className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+            <BookmarkPlus />
             <span>Guardar en Biblioteca</span>
           </button>
 
-          <button type="button" onClick={() => void runVisualReview("fix")} className={ITEM_CLASS}>
-            <ScanEye className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
-            <span>Revisar (Mobile → 4K) y corregir</span>
-          </button>
-
-          <button type="button" onClick={() => void runVisualReview("report")} className={ITEM_CLASS}>
-            <ScanSearch className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
-            <span>Solo diagnosticar (Mobile → 4K)</span>
-          </button>
-
-          {linkedReferenceId && (
-            <button type="button" onClick={() => void verifyFidelity()} className={ITEM_CLASS}>
-              <ScanEye className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
-              <span>Ajustar fidelidad (1-a-1)</span>
+          <hr />
+          <MenuGroup {...groups} icon={Monitor} label="Resolución" hint={`${proto.width}×${proto.height}`}>
+            {([
+              ["desktop", "Escritorio", Monitor],
+              ["tablet", "Tablet", Tablet],
+              ["mobile", "Móvil", Smartphone]
+            ] as const).map(([id, label, Icon]) => (
+              <button key={id} type="button" className={ITEM_CLASS} aria-pressed={proto.viewport === id}
+                onClick={() => setViewport(id)}>
+                <Icon />{label}
+                <span className="ml-auto text-xs tabular-nums">{VIEWPORT_DIMENSIONS[id].width} px</span>
+              </button>
+            ))}
+          </MenuGroup>
+          <MenuGroup {...groups} icon={Compass} label="Impeccable">
+            {([
+              ["audit", "Auditar", ShieldCheck],
+              ["critique", "Criticar", Compass],
+              ["fix-slop", "AI Slop", ScanSearch]
+            ] as const).map(([id, label, Icon]) => (
+              <button key={id} type="button" className={ITEM_CLASS} onClick={() => void runImpeccable(id, label)}>
+                <Icon />{label}
+              </button>
+            ))}
+          </MenuGroup>
+          <MenuGroup {...groups} icon={ScanEye} label="Revisar" hint="Móvil → 4K">
+            <button type="button" onClick={() => void runVisualReview("fix")} className={ITEM_CLASS}>
+              <ScanEye />
+              <span>Revisar y corregir</span>
             </button>
-          )}
 
+            <button type="button" onClick={() => void runVisualReview("report")} className={ITEM_CLASS}>
+              <ScanSearch />
+              <span>Solo diagnosticar</span>
+            </button>
+
+            {linkedReferenceId && (
+              <button type="button" onClick={() => void verifyFidelity()} className={ITEM_CLASS}>
+                <ScanEye />
+                <span>Ajustar fidelidad (1-a-1)</span>
+              </button>
+            )}
+
+          </MenuGroup>
+          <hr />
           <button type="button" onClick={rename} className={ITEM_CLASS}>
-            <Pencil className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
+            <Pencil />
             <span>Renombrar</span>
           </button>
 
           <button type="button" onClick={() => void duplicate()} className={ITEM_CLASS}>
-            <Copy className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
+            <Copy />
             <span>Duplicar</span>
           </button>
 
-          <button type="button" onClick={() => void copyHtml()} className={ITEM_CLASS}>
-            <Code2 className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
-            <span>Copiar HTML</span>
-          </button>
+          <MenuGroup {...groups} icon={Code2} label="Exportar HTML">
+            <button type="button" onClick={() => void copyHtml()} className={ITEM_CLASS}>
+              <Code2 />
+              <span>Copiar HTML</span>
+            </button>
 
-          <button type="button" onClick={() => void downloadHtml()} className={ITEM_CLASS}>
-            <Download className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
-            <span>Descargar .html</span>
-          </button>
+            <button type="button" onClick={() => void downloadHtml()} className={ITEM_CLASS}>
+              <Download />
+              <span>Descargar .html</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              close();
-              bumpReload(proto.id);
-            }}
-            className={ITEM_CLASS}
-          >
-            <RefreshCw className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
-            <span>Recargar vista</span>
-          </button>
+          </MenuGroup>
+          <MenuGroup {...groups} icon={Focus} label="Vista del frame">
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                bumpReload(proto.id);
+              }}
+              className={ITEM_CLASS}
+            >
+              <RefreshCw />
+              <span>Recargar vista</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              close();
-              setSelectedPrototypeIds([proto.id]);
-              void fitView({
-                nodes: [{ id: proto.id }],
-                padding: 0.02,
-                maxZoom: 2.5,
-                duration: 380
-              });
-            }}
-            className={ITEM_CLASS}
-          >
-            <Maximize className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
-            <span>Hacer énfasis</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setSelectedPrototypeIds([proto.id]);
+                void fitView({
+                  nodes: [{ id: proto.id }],
+                  padding: 0.02,
+                  maxZoom: 2.5,
+                  duration: 380
+                });
+              }}
+              className={ITEM_CLASS}
+            >
+              <Maximize />
+              <span>Hacer énfasis</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              close();
-              setSelectedPrototypeIds([proto.id]);
-              requestFocusPrototype(proto.id);
-            }}
-            className={ITEM_CLASS}
-          >
-            <Focus className="h-3.5 w-3.5 text-[var(--cs-ink-2)]" />
-            <span>Enfocar frame</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setSelectedPrototypeIds([proto.id]);
+                requestFocusPrototype(proto.id);
+              }}
+              className={ITEM_CLASS}
+            >
+              <Focus />
+              <span>Enfocar frame</span>
+            </button>
 
-          <div className="my-0.5 h-px bg-[var(--cs-outline)]/60" />
+          </MenuGroup>
+          <hr />
 
           <button
             type="button"
             onClick={remove}
             className={`${ITEM_CLASS} text-[var(--cs-coral)]`}
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 />
             <span>Eliminar</span>
           </button>
         </div>

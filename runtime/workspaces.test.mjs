@@ -5,11 +5,50 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRequire} from 'node:module'
 import {recovery} from './recovery.mjs'
+import {submit,review} from './review.mjs'
 import {closeCaptureBrowser,detectInstalledBrowser} from '../packages/server/dist/urlExtractor.js'
 const {chromium}=createRequire(new URL('../packages/server/package.json',import.meta.url))('playwright-core')
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-workspaces-'))
 const {workspace}=await import('./core.mjs')
 test.after(closeCaptureBrowser)
+test('Islas líquidas espera al diseño y se retira al publicar sin recargarlo',async()=>{
+ const w=await workspace('liquid-islands')
+ const {id}=await w.begin({action:'create',title:'Vista previa'})
+ const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
+ const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
+ try{
+   const page=await browser.newPage({reducedMotion:'no-preference'})
+   page.setDefaultTimeout(8000)
+   await page.goto(url)
+   await page.getByText('IA generando diseño del frame…').waitFor()
+   const islands=page.locator('.rq-liquid-islands')
+   assert.equal(await islands.count(),0)
+   let release
+   const waiting=new Promise(resolve=>{release=resolve})
+   await page.route('**/rpc',async route=>{
+     const {path,body}=route.request().postDataJSON()
+     if(path==='preview/'+id && body.artboard)await waiting
+     return route.continue()
+   })
+   w.inspectDraft=async()=>({findings:[],screenshots:[]})
+   const result=await submit(w,{id,html:'<h1>Vista del borrador</h1>'})
+   const {ticket}=JSON.parse(result.content[0].text)
+   await page.evaluate(()=>window.dispatchEvent(new Event('rq:sync')))
+   await page.getByText('Preparando la vista previa…').waitFor()
+   assert.equal(await islands.count(),0)
+   release()
+   await islands.waitFor()
+   const frame=page.locator('iframe[data-prototype-id="'+id+'"]')
+   await frame.contentFrame().getByText('Vista del borrador').waitFor()
+   assert.equal(await frame.getAttribute('data-revealed'),'true')
+   await frame.evaluate(el=>el.dataset.mounted='yes')
+   await review(w,{id,ticket,action:'finish'})
+   await page.evaluate(()=>window.dispatchEvent(new Event('rq:sync')))
+   await islands.waitFor({state:'detached'})
+   await page.getByRole('button',{name:'Revisar',exact:true}).waitFor()
+   assert.equal(await frame.getAttribute('data-mounted'),'yes')
+ }finally{await browser.close()}
+})
 test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
  const w=await workspace('rail')
  for(let i=1;i<=20;i++)await w.save({title:'Paisaje '+i,html:'<!doctype html><html><body style="background:hsl('+i*25+' 75% 80%);display:grid;place-items:center;height:100vh;margin:0;font-size:52px;color:midnightblue"><h1>Paisaje '+i+'</h1></body></html>'})
@@ -33,15 +72,18 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
    assert.ok((await tray.boundingBox()).y>400)
    const lens=tray.getByRole('button',{name:'Buscar frame'})
    assert.equal(await search.count(),0)
+   assert.equal(await lens.innerText(),'')
+   assert.equal(await lens.locator('svg').count(),1)
+   assert.equal(await tray.getByRole('search').evaluate(el=>el.offsetWidth),46)
    await lens.click()
-   await page.waitForFunction(()=>document.querySelector('dialog [role=search]').offsetWidth>=330)
+   await page.waitForFunction(()=>document.querySelector('dialog [role=search]').offsetWidth>=317)
    assert.ok(await search.evaluate(el=>el===document.activeElement))
    const typography=await search.evaluate(el=>{
      const css=getComputedStyle(el,'::placeholder')
      return [css.fontFamily,css.fontWeight,css.fontSize,document.fonts.check(css.fontWeight+' '+css.fontSize+' "Google Sans Flex"')]
    })
    assert.match(typography[0],/Google Sans Flex/)
-   assert.deepEqual(typography.slice(1),['600','14px',true])
+   assert.deepEqual(typography.slice(1),['400','14px',true])
    const field=await tray.getByRole('search').boundingBox()
    const boundsSearch=await tray.boundingBox()
    assert.equal(Math.round(field.height),46)
@@ -51,6 +93,10 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
    await page.waitForFunction(()=>document.querySelector('dialog > div')?.getAnimations().length===0)
    await search.press('Escape')
    await search.waitFor({state:'hidden'})
+   await lens.click()
+   await search.fill('Paisaje 11')
+   await tray.getByRole('button',{name:'Contraer búsqueda'}).click()
+   assert.equal(await tray.locator('button[aria-current]').count(),5)
    await lens.press('Escape')
    await page.waitForFunction(()=>{
      const panel=document.querySelector('dialog[open] > div')
@@ -138,7 +184,7 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
      }
      await capture(process.env.RQ_CAROUSEL)
      await lens.click()
-     await page.waitForFunction(()=>document.querySelector('dialog [role=search]').offsetWidth>=338)
+     await page.waitForFunction(()=>document.querySelector('dialog [role=search]').offsetWidth>=317)
      await capture(process.env.RQ_CAROUSEL.replace('.png','-open.png'))
      await search.press('Escape')
    }
@@ -164,8 +210,8 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
    })
    await page.reload()
    await overview.click()
-   await page.waitForFunction(()=>document.querySelectorAll('dialog iframe').length===5)
-   for(let i=0;i<5;i++)await cards.nth(i).frameLocator('iframe').getByRole('heading').waitFor()
+   await page.waitForFunction(()=>document.querySelectorAll('dialog iframe').length===3)
+   for(let i=0;i<3;i++)await cards.nth(i).frameLocator('iframe').getByRole('heading').waitFor()
    if(process.env.RQ_FALLBACK)await page.screenshot({path:process.env.RQ_FALLBACK})
    await lens.click()
    await search.fill('Paisaje 12')

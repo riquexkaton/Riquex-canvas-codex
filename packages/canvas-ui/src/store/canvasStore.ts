@@ -20,7 +20,7 @@ import { apiFetch } from "../lib/api";
 import { applyAccentToRoot } from "../lib/color";
 
 export type TopDrawerTab = "comments";
-export type SettingsCategory = "appearance" | "frames";
+export type SettingsCategory = "appearance" | "canvas" | "automation" | "frames" | "development";
 
 export interface DraftComment {
   anchorType: CommentAnchorType;
@@ -147,6 +147,8 @@ export interface CanvasState {
   agentapiAvailable: boolean;
   workspaceDir: string;
   reloadTokens: Record<string, number>;
+  reviewingIds: string[];
+  setReviewing: (id: string, busy: boolean) => void;
   contentHeights: Record<string, number>;
   livePinPositions: Record<string, Record<string, LivePinPosition>>;
   draftComment: DraftComment | null;
@@ -256,6 +258,10 @@ export const useCanvasStore = create<CanvasState>()(
       agentapiAvailable: false,
       workspaceDir: "",
       reloadTokens: {},
+      reviewingIds: [],
+      setReviewing: (id, busy) => set(state => ({
+        reviewingIds: busy ? [...new Set([...state.reviewingIds, id])] : state.reviewingIds.filter(key => key !== id)
+      })),
       contentHeights: {},
       livePinPositions: {},
       draftComment: null,

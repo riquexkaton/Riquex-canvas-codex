@@ -40,20 +40,38 @@ export async function apiFetch(path:string, init:RequestInit={}){
 }
 
 export function usePreview(id:string|undefined, token:number, freeze:boolean, miniature=false) {
-  const [doc,setDoc]=useState<{id:string,html:string}>()
+  return usePreviewDocument(id,token,{freeze,miniature})?.html
+}
+
+type PreviewDocument = {
+  id: string
+  token: number
+  navigation: number
+  html: string
+  kind: 'loader' | 'design' | 'error'
+}
+
+export function usePreviewDocument(
+  id: string | undefined, token: number,
+  {freeze, miniature=false, artboard=false}: {freeze: boolean; miniature?: boolean; artboard?: boolean}
+) {
+  const [doc,setDoc]=useState<PreviewDocument>()
   useEffect(()=>{
     let live=true
     if(!id){setDoc(undefined);return}
-    request('preview/'+id,'GET',{freeze}).then(({raw})=>{
+    request('preview/'+id,'GET',{freeze,artboard}).then(({raw})=>{
       if(!live)return
+      const kind=raw.includes('data-rq-loader="true"')?'loader':'design'
       // Miniatures must not send selection or geometry events to the editor.
       if(miniature) raw=raw.replace('<script src="../../__bridge/inspector-bridge.js"></script>', "")
-      setDoc({id,html:raw.replace(/<script src="\.\.\/\.\.\/(?:kit|__bridge)\/([^"]+)"><\/script>/g,
-        (_:string,key:string)=>'<script>'+window.rqScripts[key].replace(/<\/script/gi,'<\\/script')+'</script>')})
-    }).catch(()=>{if(live)setDoc({id,html:'<p>No se pudo cargar el frame.</p>'})})
+      const html=raw.replace(/<script src="\.\.\/\.\.\/(?:kit|__bridge)\/([^"]+)"><\/script>/g,
+        (_:string,key:string)=>'<script>'+window.rqScripts[key].replace(/<\/script/gi,'<\\/script')+'</script>')
+      // Publishing an unchanged draft should not restart its iframe or lose its paint signal.
+      setDoc(prev=>({id,html,token,kind,navigation:prev?.id===id && prev.html===html ? prev.navigation : token}))
+    }).catch(()=>{if(live)setDoc({id,token,navigation:token,kind:'error',html:'<p>No se pudo cargar el frame.</p>'})})
     return ()=>{live=false}
-  },[id,token,freeze,miniature])
-  return doc?.id===id ? doc?.html : undefined
+  },[id,token,freeze,miniature,artboard])
+  return doc?.id===id ? doc : undefined
 }
 
 const images=new Map<string,string>()
