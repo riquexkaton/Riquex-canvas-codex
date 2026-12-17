@@ -408,7 +408,6 @@ export const ArtboardNode = memo(function ArtboardNode({
   const closeFormat = useCallback(() => setMode("move"), [setMode]);
   const isMoveMode = mode === "move";
   const blockIframePointer = (mode !== "pick" && mode !== "free-pin") || draggingNode;
-  const shellFill = selected || Boolean(activeOperation) ? "var(--cs-surface-high)" : "var(--cs-surface)";
 
   return (
     <div
@@ -418,7 +417,9 @@ export const ArtboardNode = memo(function ArtboardNode({
         openMenuAt(e.clientX, e.clientY);
       }}
       ref={board}
-      className="rq-board relative flex flex-col"
+      className="rq-board relative"
+      data-emphasis={Boolean(selected || activeOperation)}
+      data-narrow={prototype.width <= 460}
       data-viewport={prototype.viewport}
       data-static={isStatic}
       style={{
@@ -450,28 +451,20 @@ export const ArtboardNode = memo(function ArtboardNode({
         }}
       />
 
-      <div
-        className={`relative z-20 flex h-[30px] shrink-0 cursor-grab items-end justify-between gap-6 active:cursor-grabbing ${
-          prototype.width <= 460 ? "px-[34px]" : "px-[44px]"
-        }`}
-      >
-        <div
-          style={{ backgroundColor: shellFill }}
-          className="os-squircle relative -mb-[1px] flex h-[30px] min-w-0 items-center gap-2 rounded-t-[14px] px-3 transition-colors"
-        >
-          <ConcaveCorner
-            position="bottom-left"
-            size={12}
-            fill={shellFill}
-            className="absolute -bottom-[1px] -left-[12px]"
-          />
-          <ConcaveCorner
-            position="bottom-right"
-            size={12}
-            fill={shellFill}
-            className="absolute -bottom-[1px] -right-[12px]"
-          />
+      {/* Paint the overlapping tabs and bezel opaque, then composite them together.
+          The subgrid follows the actual title and action widths at every zoom. */}
+      <div aria-hidden="true" className="rq-frame-skin pointer-events-none">
+        {["title", "actions"].map(tab => (
+          <div key={tab} className="rq-frame-tab os-squircle relative rounded-t-[14px]">
+            <ConcaveCorner position="bottom-left" size={12} fill="currentColor" className="absolute bottom-px -left-3" />
+            <ConcaveCorner position="bottom-right" size={12} fill="currentColor" className="absolute bottom-px -right-3" />
+          </div>
+        ))}
+        <div className="rq-bezel os-squircle rounded-[40px] bg-current" />
+      </div>
 
+      <div className="rq-frame-header relative z-20 cursor-grab active:cursor-grabbing">
+        <div className="flex min-w-0 items-center gap-2 px-3">
           {activeOperation ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--cs-primary)]" />
           ) : (
@@ -491,23 +484,7 @@ export const ArtboardNode = memo(function ArtboardNode({
           ) : null}
         </div>
 
-        <div
-          style={{ backgroundColor: shellFill }}
-          className="nodrag os-squircle relative -mb-[1px] flex h-[30px] shrink-0 items-center gap-1 rounded-t-[14px] px-2 transition-colors"
-        >
-          <ConcaveCorner
-            position="bottom-left"
-            size={12}
-            fill={shellFill}
-            className="absolute -bottom-[1px] -left-[12px]"
-          />
-          <ConcaveCorner
-            position="bottom-right"
-            size={12}
-            fill={shellFill}
-            className="absolute -bottom-[1px] -right-[12px]"
-          />
-
+        <div className="nodrag flex items-center gap-1 px-2">
           {isStatic ? (
             <Tooltip
               label="Frame estático"
@@ -605,8 +582,7 @@ export const ArtboardNode = memo(function ArtboardNode({
       </div>
 
       <div
-        style={{ backgroundColor: shellFill }}
-        className="rq-frame-shell os-squircle relative z-10 flex flex-1 overflow-hidden rounded-[40px] p-[8px] transition-colors"
+        className="rq-frame-shell os-squircle relative z-10 flex overflow-hidden rounded-[40px] p-[8px]"
       >
         <div
           className={`os-squircle relative z-10 flex-1 overflow-hidden rounded-[32px] border bg-[var(--cs-canvas)] transition-colors ${

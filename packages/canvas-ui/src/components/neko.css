@@ -1,3 +1,15 @@
+/* End the silhouette exactly at the top of the translucent composer. */
+.rq-neko {
+  right: 16px;
+  translate: 0 8px;
+  clip-path: inset(0 0 8px);
+}
+.rq-neko[data-speaking="true"] {
+  right: 8px;
+  translate: none;
+  clip-path: inset(0 round 0 0 40px 40px);
+}
+
 .rq-neko .neko-head {
   transform-origin: 40px 56px;
   animation: neko-rest 4s ease-in-out infinite;
@@ -27,7 +39,7 @@
 
 .rq-neko-comment {
   position: absolute;
-  right: 98px;
+  right: 106px;
   bottom: calc(100% + 36px);
   transform: translateY(50%);
   width: max-content;
@@ -36,7 +48,8 @@
   user-select: none;
   padding: 10px 15px;
   border-radius: 18px 18px 5px 18px;
-  background: var(--cs-surface);
+  background: var(--rq-menu);
+  backdrop-filter: var(--rq-glass-filter);
   color: var(--cs-ink);
   font-size: 12px;
   font-weight: 500;
@@ -60,7 +73,7 @@
 }
 
 .rq-neko-comment[data-open="false"] {
-  right: 92px;
+  right: 100px;
   max-width: min(320px, calc(50vw - 46px));
 }
 @media (max-width: 600px) {

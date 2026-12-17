@@ -1,3 +1,4 @@
+import { DockSurface } from "./CanvasBackground";
 import { MorphPill } from "./MorphPill";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -20,7 +21,6 @@ import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch, usePreview } from "../lib/api";
 import { downloadPrototypeHtml } from "../lib/exportHtml";
 import { M3_EASE_EFFECTS } from "../lib/motion";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
 type PlayerViewport = "full" | "desktop" | "laptop720" | "tablet" | "mobile";
@@ -178,18 +178,8 @@ export function InteractivePlayerModal() {
               }}
               className={`${isNotchVisible ? "pointer-events-auto" : "pointer-events-none"} relative -mt-[1px]`}
             >
-              <ConcaveCorner
-                position="top-left"
-                size={16}
-                className="absolute -left-[16px] top-0"
-              />
-              <ConcaveCorner
-                position="top-right"
-                size={16}
-                className="absolute -right-[16px] top-0"
-              />
-
-              <div className="os-squircle flex h-[41px] items-center gap-2 rounded-b-[20px] bg-[var(--cs-shell)] px-3 pt-[1px]">
+              <div className="os-squircle flex h-[41px] items-center gap-2 relative rq-dock rq-dock-top rq-player-controls px-3 pt-[1px]">
+                <DockSurface />
                 {/* Frame Title */}
                 <div className="flex max-w-[180px] items-center gap-2 pr-1">
                   <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />

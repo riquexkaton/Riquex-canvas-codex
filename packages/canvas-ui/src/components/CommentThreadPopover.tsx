@@ -252,10 +252,10 @@ export function CommentThreadPopover() {
             width={16}
             height={9}
             tipRadius={2.5}
-            fill="var(--cs-surface-high)"
+            fill="var(--rq-raised-menu)"
           />
 
-          <div className="os-squircle flex w-[310px] max-w-[92vw] flex-col rounded-[26px] bg-[var(--cs-surface-high)] px-4 pb-3 pt-3">
+          <div className="os-squircle flex w-[310px] max-w-[92vw] flex-col rounded-[26px] rq-floating-menu px-4 pb-3 pt-3">
             {/* Compact Header: Status + Quick Actions */}
             <div className="flex items-center justify-between gap-2">
               <span

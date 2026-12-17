@@ -1,5 +1,5 @@
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
-import { BackgroundPicker } from "./CanvasBackground";
+import { BackgroundPicker, DockSurface } from "./CanvasBackground";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -20,7 +20,6 @@ import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
 import { useReducedMotion } from "motion/react";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
 interface SettingsDrawerProps {
@@ -95,6 +94,8 @@ function ToggleSwitch({
 }
 
 export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
+  const translucentUI = useCanvasStore(s => s.translucentUI);
+  const setTranslucentUI = useCanvasStore(s => s.setTranslucentUI);
   const drawerMotion = useSideDrawerMotion();
   const [dev, setDev] = useState({...window.rqDev});
   useEffect(() => {
@@ -214,19 +215,9 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
         <motion.aside
           key="settings-drawer"
           {...drawerMotion}
-          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(760px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(760px,calc(100%-16px))] rounded-l-[38px] p-5"
         >
-          <ConcaveCorner
-            position="bottom-left"
-            size={20}
-            className="absolute -right-[1px] -top-[20px]"
-          />
-          <ConcaveCorner
-            position="top-left"
-            size={20}
-            className="absolute -bottom-[20px] -right-[1px]"
-          />
-
+          <DockSurface />
           <div className="flex h-full w-full flex-col gap-4 overflow-hidden md:flex-row">
             <div className="flex w-full shrink-0 flex-col gap-2.5 md:w-[228px]">
               <div className="flex flex-row gap-1 overflow-x-auto md:flex-col md:overflow-y-auto">
@@ -381,6 +372,10 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
 
                     <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
                       <BackgroundPicker />
+                      <div className="flex items-center justify-between gap-3 border-t border-[var(--cs-surface-high)] pt-4">
+                        <span className="text-[13px] font-medium text-[var(--cs-ink)]">Interfaz translúcida</span>
+                        <ToggleSwitch checked={translucentUI} onChange={() => setTranslucentUI(!translucentUI)} ariaLabel="Interfaz translúcida" />
+                      </div>
                     </div>
                   </>
                 ) : settingsCategory === "canvas" ? (

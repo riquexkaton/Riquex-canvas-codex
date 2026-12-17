@@ -127,7 +127,7 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4"
         >
           <motion.div
             key="new-proto-card"
@@ -135,7 +135,7 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 8 }}
             transition={M3_SPRING_SPATIAL}
-            className="os-squircle w-full max-w-md overflow-hidden rounded-[28px] bg-[var(--cs-shell)] p-5"
+            className="os-squircle w-full max-w-md overflow-hidden rounded-[28px] rq-panel p-5"
           >
             <div className="mb-3.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">

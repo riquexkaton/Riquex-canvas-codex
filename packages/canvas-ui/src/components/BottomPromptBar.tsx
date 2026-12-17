@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { DockSurface } from "./CanvasBackground";
 import { Neko } from "./Neko";
 import { MorphPill } from "./MorphPill";
 import { useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +30,6 @@ import {
 } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
 const COLLAPSED_HEIGHT = 36;
@@ -535,18 +535,18 @@ export function BottomPromptBar() {
     ? {
         height: { type: "spring" as const, stiffness: 330, damping: 27, mass: 0.9 },
         width: { type: "spring" as const, stiffness: 360, damping: 29, mass: 0.88 },
-        borderTopLeftRadius: { type: "spring" as const, stiffness: 360, damping: 30 },
-        borderTopRightRadius: { type: "spring" as const, stiffness: 360, damping: 30 }
+        "--rq-radius": { type: "spring" as const, stiffness: 360, damping: 30 }
       }
     : {
         height: { type: "spring" as const, stiffness: 420, damping: 33, mass: 0.82 },
         width: { type: "spring" as const, stiffness: 330, damping: 30, mass: 0.9, delay: 0.045 },
-        borderTopLeftRadius: { type: "spring" as const, stiffness: 380, damping: 32 },
-        borderTopRightRadius: { type: "spring" as const, stiffness: 380, damping: 32 }
+        "--rq-radius": { type: "spring" as const, stiffness: 380, damping: 32 }
       };
 
   const targetWidth = Math.min(EXPANDED_WIDTH, Math.max(320, viewportWidth - 108));
-  const showNeko = useCanvasStore(s => s.showNeko);
+  const showNeko = useCanvasStore(s =>
+    s.showNeko && !s.settingsOpen && !s.helpOpen && !s.referencesOpen && !s.dialog
+  );
   const collapsedPreview = text.trim() ? text.trim() : "Escribir a Codex…";
 
 
@@ -590,26 +590,13 @@ export function BottomPromptBar() {
           animate={{
             width: launcherOpen ? targetWidth : floating ? 96 : collapsedWidth,
             height: launcherOpen ? expandedHeight : floating ? 42 : COLLAPSED_HEIGHT,
-            borderTopLeftRadius: launcherOpen ? 26 : 18,
-            borderTopRightRadius: launcherOpen ? 26 : 18
+            "--rq-radius": launcherOpen ? "26px" : "18px"
           }}
           transition={shellTransition}
           style={{ maxWidth: "calc(100vw - 108px)", borderBottomLeftRadius: floating ? 18 : 0, borderBottomRightRadius: floating ? 18 : 0 }}
-          className="os-squircle pointer-events-auto relative bg-[var(--cs-shell)]"
+          className={`os-squircle pointer-events-auto relative ${floating ? "rq-panel rq-floating-chat" : "rq-dock rq-dock-bottom"}`}
         >
-          {!floating && <>
-          <ConcaveCorner
-            position="bottom-left"
-            size={16}
-            className="absolute -bottom-[1px] -left-[16px]"
-          />
-          <ConcaveCorner
-            position="bottom-right"
-            size={16}
-            className="absolute -bottom-[1px] -right-[16px]"
-          />
-
-          </>}
+          {!floating && <DockSurface />}
           <div className="os-squircle relative h-full w-full overflow-hidden rounded-[inherit]">
             <AnimatePresence initial={false}>
               {floating && !launcherOpen && (
@@ -838,7 +825,7 @@ export function BottomPromptBar() {
 
                   {/* Inline borderless target switcher (Auto · IA decide / Crear nuevo frame / Frame específico) */}
                   {targetMenuOpen && linkedPrototypes.length > 0 && (
-                    <div className="os-squircle flex max-h-[180px] flex-col gap-0.5 overflow-y-auto rounded-[18px] bg-[var(--cs-surface-high)] p-1.5">
+                    <div className="os-squircle flex max-h-[180px] flex-col gap-0.5 overflow-y-auto rounded-[18px] rq-floating-menu p-1.5">
                       <button
                         type="button"
                         onClick={() => {

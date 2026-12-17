@@ -127,7 +127,7 @@ export function LeftShellRail() {
   };
 
   return (
-    <aside className="z-40 flex h-full w-[56px] shrink-0 flex-col items-center justify-between bg-[var(--cs-shell)] py-2.5 select-none">
+    <aside className="relative isolate z-40 flex h-full w-[56px] shrink-0 flex-col items-center justify-between py-2.5 select-none">
       <div className="flex flex-col items-center gap-3">
         <svg
           role="img"
@@ -139,7 +139,7 @@ export function LeftShellRail() {
           <path d="M16 14H35C43.284 14 50 20.716 50 29C50 35.1 46.35 40.35 41.1 42.7L50 52H37.5L29.8 43.5H26V52H16V14ZM26 23V34.5H34.5C37.8 34.5 40 32.2 40 28.75C40 25.3 37.8 23 34.5 23H26Z" />
           <circle cx="48" cy="16" r="4.5" />
         </svg>
-        <div className="flex flex-col items-center gap-1 rounded-full bg-[var(--cs-surface)] p-1">
+        <div className="flex flex-col items-center gap-1 rounded-full bg-[var(--rq-rail-group)] p-1">
           {TOOLS.map(({ mode: toolMode, label, description, shortcut, icon: Icon }) => {
             const active = mode === toolMode;
             return (
@@ -187,7 +187,7 @@ export function LeftShellRail() {
             if (activeProto) requestFocusPrototype(activeProto.id);
             else setSettingsOpen(true, "frames");
           }}
-          className="group flex flex-col items-center gap-2 rounded-full bg-[var(--cs-surface)]/75 px-1.5 py-2.5 text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
+          className="group flex flex-col items-center gap-2 rounded-full bg-[var(--rq-rail-group)] px-1.5 py-2.5 text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
         >
           <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
           <span className="cs-vertical-text max-h-[132px] truncate text-[10.5px] font-medium tracking-[0.02em]">
@@ -197,7 +197,7 @@ export function LeftShellRail() {
       </Tooltip>
       )}
 
-      <div className="flex flex-col items-center gap-1.5 rounded-full bg-[var(--cs-surface)] p-1">
+      <div className="flex flex-col items-center gap-1.5 rounded-full bg-[var(--rq-rail-group)] p-1">
         <Tooltip
           label="Comentarios"
           description={
@@ -220,7 +220,7 @@ export function LeftShellRail() {
             className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
               !isExtendedView && topDrawerTab === "comments"
                 ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
-                : "bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)] disabled:hover:bg-[var(--cs-surface)] disabled:hover:text-[var(--cs-ink-2)]"
+                : "bg-transparent text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)] disabled:hover:bg-[var(--cs-surface)] disabled:hover:text-[var(--cs-ink-2)]"
             }`}
           >
             <MessageSquare className="h-3.5 w-3.5" />

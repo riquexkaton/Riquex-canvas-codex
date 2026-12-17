@@ -200,10 +200,11 @@ pre,
   }
   .rq-board[data-static="true"]:not([data-viewport="custom"]) { transition-property: width }
   .react-flow__node.resizing .rq-board { transition: none }
-  .rq-board > .rq-frame-shell {
-    transition: border-radius 330ms cubic-bezier(.28,.82,.34,1.09), background-color 150ms;
+  .rq-frame-shell, .rq-bezel {
+    transition: border-radius 330ms cubic-bezier(.28,.82,.34,1.09);
   }
-  .rq-board[data-viewport="mobile"] > .rq-frame-shell { border-radius: 52px }
+  .rq-board[data-viewport="mobile"] :is(.rq-frame-shell, .rq-bezel) { border-radius: 52px }
+  .rq-frame-skin { transition: color 150ms, opacity 150ms }
 }
 @keyframes rq-stretch-x {
   42% { transform: scale(1.58,.9) }
@@ -214,9 +215,44 @@ pre,
   80% { transform: scale(1.04,.94) }
 }
 
-.rq-board { transform-origin: 50% 14px; }
+.rq-board {
+  --tab-inset: 44px;
+  transform-origin: 50% 14px;
+  display: grid;
+  grid-template-columns: var(--tab-inset) minmax(0, max-content) minmax(24px, 1fr) max-content var(--tab-inset);
+  grid-template-rows: 30px minmax(0, 1fr);
+}
+.rq-board[data-narrow="true"] { --tab-inset: 34px }
+.rq-board[data-narrow="true"] :is(.rq-frame-shell, .rq-bezel) {
+  border-top-left-radius: 32px;
+  border-top-right-radius: 32px;
+}
+.rq-frame-skin, .rq-frame-header {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-area: 1 / 1 / 2 / -1;
+}
+.rq-frame-skin {
+  grid-row-end: -1;
+  grid-template-rows: subgrid;
+  color: var(--cs-surface);
+  opacity: var(--rq-frame-alpha);
+}
+.rq-board[data-emphasis="true"] .rq-frame-skin {
+  color: var(--cs-surface-high);
+  opacity: var(--rq-frame-active-alpha);
+}
+:is(.rq-frame-header, .rq-frame-skin) > :first-child { grid-area: 1 / 2 }
+:is(.rq-frame-header, .rq-frame-skin) > :nth-child(2) { grid-area: 1 / 4 }
+.rq-frame-tab { background: currentColor; margin-bottom: -1px; margin-top: 1px }
+.rq-frame-shell, .rq-bezel { grid-area: 2 / 1 / 3 / -1; min-width: 0 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .rq-active-marker { animation: rq-marker-breathe 3.6s ease-in-out infinite }
+  @keyframes rq-marker-breathe {
+    0%, 100% { scale: 1 }
+    50% { scale: .93 }
+  }
   .rq-inline-switch { animation: rq-inline-stretch 380ms ease-in-out }
 }
 @keyframes rq-inline-stretch {
@@ -389,6 +425,139 @@ pre,
   .rq-category, .rq-category > span, .rq-category-caption { transition: none }
 }
 
+/* Only the surrounding surfaces change. Text, controls and frame contents stay opaque.
+   The frame tray is a native dialog portalled to body, outside .rq-shell. */
+:root {
+  --rq-chrome: var(--cs-shell);
+  --rq-rail-group: var(--cs-surface);
+  --rq-menu: var(--cs-surface);
+  --rq-raised-menu: var(--cs-surface-high);
+  --rq-frame-alpha: 1;
+  --rq-frame-active-alpha: 1;
+  --rq-glass-filter: none;
+}
+:root:has(.rq-shell[data-translucent="true"]) {
+  --rq-chrome: color-mix(in srgb, var(--cs-shell) 80%, transparent);
+  --rq-rail-group: color-mix(in srgb, var(--cs-surface-highest) 90%, transparent);
+  --rq-menu: color-mix(in srgb, var(--cs-surface) 82%, transparent);
+  --rq-raised-menu: color-mix(in srgb, var(--cs-surface-high) 86%, transparent);
+  --rq-frame-alpha: .76;
+  --rq-frame-active-alpha: .82;
+  --rq-glass-filter: blur(18px) saturate(125%) brightness(.7);
+}
+
+/* A single masked coat includes both concave joins. Applying alpha or blur
+   to separate corner pieces produces a dark seam at their intersections. */
+.rq-dock, .rq-side-drawer, .rq-neko-question {
+  isolation: isolate;
+  /* Keep the backdrop off the mask layer: Chromium can rasterize its full box. */
+  backdrop-filter: var(--rq-glass-filter);
+}
+.rq-dock-surface, .rq-neko-question::before {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  corner-shape: squircle;
+}
+.rq-dock-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--rq-chrome);
+}
+/* Fade the same wallpaper crop as the outer shell into the live backdrop. */
+.rq-dock-edge {
+  position: absolute;
+  background: var(--cs-canvas);
+  overflow: hidden;
+  mask-image: linear-gradient(to var(--edge), transparent, #000 92%);
+}
+.rq-dock .rq-dock-edge {
+  inset-inline: 0;
+  height: 36px;
+}
+.rq-dock-top .rq-dock-edge { top: 0 }
+.rq-dock-bottom .rq-dock-edge { bottom: 0 }
+.rq-side-drawer .rq-dock-edge { inset: 0 16px 0 auto; width: 36px; --edge: right }
+.rq-dock-edge .rq-backdrop {
+  width: calc(100vw - 68px + 120px);
+  height: calc(100vh - 24px + 120px);
+  filter: blur(20px);
+  left: 50%;
+  translate: -50% 0;
+}
+.rq-dock-bottom .rq-backdrop { top: auto }
+.rq-side-drawer .rq-dock-edge .rq-backdrop {
+  left: auto;
+  top: 50%;
+  translate: 0 -50%;
+}
+.rq-dock {
+  --join: 16px;
+  --round-x: calc(var(--rq-radius) + var(--join));
+  --cut: transparent calc(var(--join) - .5px), #000 calc(var(--join) + .5px);
+}
+.rq-player-controls { --rq-radius: 20px }
+.rq-tray { --join: 18px }
+.rq-dock-top {
+  --edge: top;
+  --center: 100%;
+  border-radius: 0 0 var(--rq-radius) var(--rq-radius);
+}
+.rq-dock-bottom, .rq-floating-chat {
+  --edge: bottom;
+  --center: 0%;
+  border-radius: var(--rq-radius) var(--rq-radius) 0 0;
+}
+.rq-dock > .rq-dock-surface {
+  inset: 0 calc(-1 * var(--join));
+  padding-inline: var(--join);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    radial-gradient(circle at 0 var(--center), var(--cut)) left var(--edge) / var(--join) var(--join) no-repeat,
+    radial-gradient(circle at 100% var(--center), var(--cut)) right var(--edge) / var(--join) var(--join) no-repeat;
+}
+.rq-dock-top > .rq-dock-surface {
+  border-radius: 0 0 var(--round-x) var(--round-x) / 0 0 var(--rq-radius) var(--rq-radius);
+}
+.rq-dock-bottom > .rq-dock-surface {
+  border-radius: var(--round-x) var(--round-x) 0 0 / var(--rq-radius) var(--rq-radius) 0 0;
+}
+.rq-side-drawer > .rq-dock-surface {
+  /* The extra width covers the drawer spring's overshoot. */
+  inset: -20px -16px -20px 0;
+  padding-block: 20px;
+  border-radius: 38px 0 0 38px / 58px 0 0 58px;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    radial-gradient(circle at 0 0, transparent 19.5px, #000 20.5px) right 16px top 0 / 20px 20px no-repeat,
+    radial-gradient(circle at 0 100%, transparent 19.5px, #000 20.5px) right 16px bottom 0 / 20px 20px no-repeat;
+}
+.rq-neko-question::before {
+  content: "";
+  inset: 0 0 -18px;
+  padding-bottom: 18px;
+  background: var(--rq-menu);
+  border-radius: inherit;
+  corner-shape: round;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 19'%3E%3Cpath d='M0 0C21 1 19 17 38 18Q31 8 46 0Z'/%3E%3C/svg%3E") right 80px bottom 0 / 46px 19px no-repeat;
+}
+.rq-panel {
+  background-color: var(--rq-chrome);
+  backdrop-filter: var(--rq-glass-filter);
+}
+
+.rq-floating-menu {
+  background-color: var(--rq-raised-menu);
+  backdrop-filter: var(--rq-glass-filter);
+}
+
+.rq-shell-backdrop .rq-backdrop { filter: blur(20px) }
+:root:has(.rq-shell[data-translucent="true"]) :is(.rq-dock, .rq-panel, .rq-side-drawer, .rq-floating-menu) {
+  --cs-ink-3: oklch(.72 calc(var(--cs-chroma) * .3) var(--cs-hue));
+}
 .rq-backdrop {
   position: absolute;
   inset: -60px;
@@ -437,7 +606,7 @@ pre,
 .rq-clock span::first-letter { text-transform: uppercase }
 .rq-clock[data-compact="true"] {
   right: 52px;
-  top: 37px;
+  top: 26px;
   transform: translate(50%, -50%) scale(calc(24px / var(--clock-size)));
 }
 .rq-clock time { position: relative }
@@ -451,7 +620,8 @@ pre,
   font-weight: 600;
   letter-spacing: -.05em;
   color: var(--cs-ink);
-  background: var(--cs-shell);
+  background: var(--rq-chrome);
+  backdrop-filter: var(--rq-glass-filter);
   padding: .45em .75em;
   border-radius: 2em;
   opacity: 0;
@@ -490,16 +660,6 @@ pre,
   :root.rq-theme-fade::view-transition { pointer-events: none }
 }
 
-/* Extend only the shell surface through the spring's brief overshoot. */
-.rq-side-drawer::after {
-  content: "";
-  position: absolute;
-  inset: 0 -16px 0 auto;
-  width: 17px;
-  pointer-events: none;
-  background: var(--cs-shell);
-}
-
 /* Keep directional controls legible at compact sizes. */
 svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-chevron-down) {
   stroke-width: 3;
@@ -514,7 +674,8 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
   padding: 10px;
   border-radius: 30px;
   border: 0;
-  background: var(--cs-surface);
+  background: var(--rq-menu);
+  backdrop-filter: var(--rq-glass-filter);
   box-shadow: 0 12px 32px #0003, 0 3px 8px #0002;
   color: var(--cs-ink);
   font: 450 13px/1.3 var(--font-sans);
@@ -547,7 +708,8 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
 .rq-menu-group {
   position: relative;
   isolation: isolate;
-  --morph: 180ms cubic-bezier(.3,0,.3,1);
+  /* Opening and closing rows must share a timeline to keep their total height stable. */
+  --morph: 220ms cubic-bezier(.25, .7, .3, 1);
 }
 .rq-menu-group::before {
   content: "";
@@ -558,14 +720,13 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
   clip-path: inset(0 40% 0 0 round 22px 36px 36px 22px);
   opacity: 0;
 }
-.rq-menu-group[data-open="true"] { --morph: 280ms cubic-bezier(.2,.75,.25,1); }
 .rq-menu-group[data-open="true"]::before {
   clip-path: inset(0 0 0 0 round 16px 16px 24px 24px);
   opacity: 1;
 }
 .rq-menu-group[data-open="true"] > button { color: var(--cs-primary-strong); }
 .rq-menu-options { display: grid; grid-template-rows: 0fr; opacity: 0; }
-.rq-menu-options > div { min-height: 0; overflow: hidden; }
+.rq-menu-options > div { min-height: 0; overflow: clip; }
 .rq-menu-group[data-open="true"] .rq-menu-options { grid-template-rows: 1fr; opacity: 1; }
 .rq-menu-options .rq-menu-item { padding-left: 24px; }
 @media (prefers-reduced-motion: no-preference) {

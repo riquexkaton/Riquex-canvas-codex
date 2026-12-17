@@ -80,6 +80,16 @@ export function CanvasBackground() {
   return image ? <img alt="" className="rq-backdrop" src={image} draggable={false} /> : null;
 }
 
+// Match the wallpaper on the bezel even when a bright frame is under the dock.
+export function DockSurface() {
+  const translucent = useCanvasStore(s => s.translucentUI);
+  return (
+    <div aria-hidden="true" className="rq-dock-surface">
+      {translucent && <div className="rq-dock-edge"><CanvasBackground /></div>}
+    </div>
+  );
+}
+
 export function BackgroundPicker() {
   const { image, busy } = useBackground();
   return (

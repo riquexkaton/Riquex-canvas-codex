@@ -165,7 +165,7 @@ export function CaelestiaSelect<T extends string = string>({
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: slideY }}
                 transition={M3_SPRING_FAST}
-                className="os-squircle flex max-h-full flex-col gap-0.5 overflow-y-auto rounded-[22px] bg-[var(--cs-surface-high)] p-1.5"
+                className="os-squircle flex max-h-full flex-col gap-0.5 overflow-y-auto rounded-[22px] rq-floating-menu p-1.5"
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;

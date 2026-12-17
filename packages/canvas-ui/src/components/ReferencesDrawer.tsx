@@ -1,3 +1,4 @@
+import { DockSurface } from "./CanvasBackground";
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { MorphPill } from "./MorphPill";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -39,7 +40,6 @@ import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch, apiUrl } from "../lib/api";
 import { M3_SPRING_FAST } from "../lib/motion";
 import { CaelestiaSelect, type CaelestiaSelectOption } from "./CaelestiaSelect";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { Tooltip } from "./Tooltip";
 
 type CategoryGroup =
@@ -738,19 +738,9 @@ export function ReferencesDrawer() {
         <motion.aside
           key="references-drawer"
           {...drawerMotion}
-          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(960px,calc(100%-16px))] flex-col rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(960px,calc(100%-16px))] flex-col rounded-l-[38px] p-5"
         >
-          <ConcaveCorner
-            position="bottom-left"
-            size={20}
-            className="absolute -right-[1px] -top-[20px]"
-          />
-          <ConcaveCorner
-            position="top-left"
-            size={20}
-            className="absolute -bottom-[20px] -right-[1px]"
-          />
-
+          <DockSurface />
           {/* Top Bar */}
           <div className="relative mb-2 flex flex-wrap items-center justify-between gap-2.5 md:pr-10">
             <div className="flex min-w-0 items-center gap-2.5 pr-10 md:pr-0">

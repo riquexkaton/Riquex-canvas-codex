@@ -45,6 +45,7 @@ export type DialogState =
       message?: string;
       confirmLabel?: string;
       danger?: boolean;
+      neko?: boolean;
       onConfirm: () => void;
     }
   | {
@@ -178,6 +179,8 @@ export interface CanvasState {
   setJelly: (value: number) => void;
   reviewMode: CanvasSettings["reviewMode"];
   setReviewMode: (mode: CanvasSettings["reviewMode"]) => void;
+  translucentUI: boolean;
+  setTranslucentUI: (value: boolean) => void;
   showNeko: boolean;
   setShowNeko: (value: boolean) => void;
   showPins: boolean;
@@ -296,6 +299,11 @@ export const useCanvasStore = create<CanvasState>()(
       setReviewMode: (reviewMode) => {
         set({ reviewMode });
         persistSettingsToServer({ reviewMode });
+      },
+      translucentUI: readInitialBool("rq_translucent_rail", false),
+      setTranslucentUI: (translucentUI) => {
+        prefs.setItem("rq_translucent_rail", String(translucentUI));
+        set({ translucentUI });
       },
       showNeko: readInitialBool("rq_show_neko", true),
       setShowNeko: (showNeko) => {

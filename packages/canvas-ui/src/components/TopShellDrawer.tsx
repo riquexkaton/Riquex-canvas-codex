@@ -1,3 +1,4 @@
+import { DockSurface } from "./CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -16,7 +17,6 @@ import { useShallow } from "zustand/react/shallow";
 import type { CanvasComment } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
-import { ConcaveCorner } from "./ConcaveCorner";
 
 const COLLAPSED_HEIGHT = 36;
 const EXPANDED_WIDTH = 440;
@@ -148,7 +148,7 @@ export function TopShellDrawer() {
                       ? "Interactuando"
                       : openCommentsCount > 0
                         ? `Comentarios (${openCommentsCount})`
-                        : "Riquex Canvas";
+                        : "Comentarios";
 
   useLayoutEffect(() => {
     const el = collapsedMeasureRef.current;
@@ -274,23 +274,13 @@ export function TopShellDrawer() {
         animate={{
           width: isOpen ? targetWidth : collapsedWidth,
           height: isOpen ? Math.min(expandedHeight, 440) : COLLAPSED_HEIGHT,
-          borderBottomLeftRadius: isOpen ? 26 : 18,
-          borderBottomRightRadius: isOpen ? 26 : 18
+          "--rq-radius": isOpen ? "26px" : "18px"
         }}
         transition={{ type: "spring", stiffness: 360, damping: 30, mass: 0.9 }}
         style={{ maxWidth: "calc(100vw - 108px)" }}
-        className="os-squircle pointer-events-auto relative bg-[var(--cs-shell)]"
+        className="rq-dock rq-dock-top os-squircle pointer-events-auto relative"
       >
-        <ConcaveCorner
-          position="top-left"
-          size={16}
-          className="absolute -left-[16px] -top-[1px]"
-        />
-        <ConcaveCorner
-          position="top-right"
-          size={16}
-          className="absolute -right-[16px] -top-[1px]"
-        />
+        <DockSurface />
 
         <div className="os-squircle relative h-full w-full overflow-hidden rounded-[inherit]">
           <AnimatePresence initial={false}>
@@ -314,9 +304,7 @@ export function TopShellDrawer() {
                 ) : mode === "interact" ? (
                   <MousePointerClick className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
                 ) : (
-                  collapsedLabel === "Riquex Canvas"
-                    ? <img alt="" src={document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href ?? "/favicon.svg"} className="h-3.5 w-3.5 shrink-0" />
-                    : <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
                 )}
                 <span className="max-w-[260px] truncate">{collapsedLabel}</span>
                 <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />

@@ -229,6 +229,43 @@ export default function App() {
     [visiblePrototypes, selectedPrototypeIds, contentHeights]
   );
 
+  const arrangeFrames = async () => {
+    if (nodes.length < 2) return;
+    const columns = Math.ceil(Math.sqrt(nodes.length));
+    const left = Math.min(...nodes.map(n => n.position.x));
+    let y = Math.min(...nodes.map(n => n.position.y));
+    let x = left, rowHeight = 0;
+    const moves = nodes.map((node, i) => {
+      if (i && i % columns === 0) {
+        x = left;
+        y += rowHeight + 80;
+        rowHeight = 0;
+      }
+      const position = { x, y };
+      x += Number(node.style!.width) + 80;
+      rowHeight = Math.max(rowHeight, Number(node.style!.height));
+      return { node, position };
+    });
+    const results = await Promise.allSettled(moves.map(async ({ node, position }) => {
+      if (node.position.x === position.x && node.position.y === position.y) return;
+      const response = await apiFetch(`api/prototypes/${encodeURIComponent(node.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(position)
+      });
+      if (!response.ok) throw Error("PATCH");
+      const current = useCanvasStore.getState().prototypes.find(p => p.id === node.id);
+      if (current) upsertPrototype({ ...current, ...position });
+    }));
+    if (results.some(r => r.status === "rejected")) showToast("No se pudieron ordenar todos los frames", "error");
+    if (useCanvasStore.getState().activeConversationId === activeConversationId) {
+      requestAnimationFrame(() => void fitView({
+        padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" },
+        duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320
+      }));
+    }
+  };
+
   const handleNodesChange: OnNodesChange<ArtboardFlowNode> = useCallback(
     (changes) => {
       const selectChanges = changes.getByType("select");
@@ -339,8 +376,16 @@ export default function App() {
     setNewModalOpen(true);
   };
 
+  const translucent = useCanvasStore(s => s.translucentUI);
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--cs-shell)] py-[12px] pr-[12px]">
+    <div data-translucent={translucent} className="rq-shell relative isolate flex h-screen w-screen overflow-hidden bg-[var(--cs-shell)] py-[12px] pr-[12px]">
+      {translucent && (
+        <div aria-hidden="true" className="rq-shell-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[var(--cs-canvas)]">
+          {/* Match the canvas image crop across the rail and all four margins. */}
+          <div className="absolute inset-y-3 right-3 left-[56px]"><CanvasBackground /></div>
+          <div className="absolute inset-0 bg-[var(--rq-chrome)]" />
+        </div>
+      )}
       <LeftShellRail />
 
       <div
@@ -393,7 +438,7 @@ export default function App() {
         <ReferencesDrawer />
         <InteractivePlayerModal />
 
-        <ContextMenu onNewPrototypeAt={(pos) => openNewModal(pos)} />
+        <ContextMenu onArrange={arrangeFrames} onNewPrototypeAt={(pos) => openNewModal(pos)} />
         <DialogModal />
         <CommentPopover />
         <CommentThreadPopover />

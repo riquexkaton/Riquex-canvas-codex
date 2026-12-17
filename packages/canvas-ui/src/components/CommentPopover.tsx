@@ -265,12 +265,12 @@ export function CommentPopover() {
             width={16}
             height={9}
             tipRadius={2.5}
-            fill="var(--cs-surface-high)"
+            fill="var(--rq-raised-menu)"
           />
 
           <form
             onSubmit={handleSubmit}
-            className="os-squircle relative flex w-[280px] max-w-[92vw] flex-col rounded-[26px] bg-[var(--cs-surface-high)] px-4 pb-2.5 pt-3"
+            className="os-squircle relative flex w-[280px] max-w-[92vw] flex-col rounded-[26px] rq-floating-menu px-4 pb-2.5 pt-3"
           >
             <textarea
               ref={textareaRef}
@@ -363,7 +363,7 @@ export function CommentPopover() {
                             y: selectPlacement.startsWith("top") ? 4 : -4
                           }}
                           transition={M3_SPRING_FAST}
-                          className="os-squircle rounded-[22px] bg-[var(--cs-surface-high)] p-1.5"
+                          className="os-squircle rounded-[22px] rq-floating-menu p-1.5"
                         >
                           <div
                             data-impeccable-list="true"

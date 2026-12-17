@@ -9,8 +9,7 @@ import {
   Copy,
   Crosshair,
   Download,
-  Focus,
-  Maximize,
+  LayoutGrid,
   Maximize2,
   Monitor,
   Pencil,
@@ -38,6 +37,7 @@ import { downloadPrototypeHtml } from "../lib/exportHtml";
 import { M3_SPRING_FAST } from "../lib/motion";
 
 interface ContextMenuProps {
+  onArrange: () => void;
   onNewPrototypeAt: (pos: { x: number; y: number }) => void;
 }
 
@@ -69,7 +69,7 @@ function MenuGroup({ icon: Icon, label, hint, children, expanded, toggle }: {
   );
 }
 
-export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
+export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   const [expanded, toggle] = useState<string | null>(null);
@@ -83,7 +83,6 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
     pinnedReferenceIds,
     prototypeReferenceMap,
     setContextMenu,
-    setSelectedPrototypeIds,
     setMode,
     setDraftComment,
     setPlayingPrototypeId,
@@ -100,7 +99,6 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
       pinnedReferenceIds: s.pinnedReferenceIds,
       prototypeReferenceMap: s.prototypeReferenceMap,
       setContextMenu: s.setContextMenu,
-      setSelectedPrototypeIds: s.setSelectedPrototypeIds,
       setMode: s.setMode,
       setDraftComment: s.setDraftComment,
       setPlayingPrototypeId: s.setPlayingPrototypeId,
@@ -166,7 +164,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
           exit={{ opacity: 0, scale: 0.94, y: -4 }}
           transition={M3_SPRING_FAST}
           style={{ transformOrigin: "top left" }}
-          className="rq-context-menu fixed z-50"
+          className="rq-context-menu fixed z-[70]"
         >
           <div className="rq-menu-content">
             <button
@@ -199,6 +197,13 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
             >
               <Plus />
               <span>Nuevo frame aquí</span>
+            </button>
+
+            <button type="button" className={ITEM_CLASS}
+              disabled={prototypes.filter(p => p.linkedConversationId === activeConversationId).length < 2}
+              onClick={() => { close(); onArrange(); }}>
+              <LayoutGrid />
+              <span>Ordenar frames</span>
             </button>
 
             <button
@@ -409,12 +414,14 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
     useCanvasStore.getState().setDialog({
       kind: "confirm",
       title: "Eliminar frame",
-      message: `¿Seguro que quieres eliminar "${proto.title}"?`,
+      message: `¿Quieres eliminar el frame «${proto.title}»?`,
       confirmLabel: "Eliminar",
       danger: true,
+      neko: true,
       onConfirm: async () => {
-        const res = await apiFetch(`api/prototypes/${proto.id}`, { method: "DELETE" });
-        if (res.ok) {
+        const res = await apiFetch(`api/prototypes/${proto.id}`, { method: "DELETE" }).catch(() => null);
+        if (!res?.ok) showToast("No se pudo eliminar el frame", "error");
+        else {
           removePrototype(proto.id);
           showToast(`"${proto.title}" eliminado`, "info");
         }
@@ -432,7 +439,7 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
         exit={{ opacity: 0, scale: 0.94, y: -4 }}
         transition={M3_SPRING_FAST}
         style={{ transformOrigin: "top left" }}
-        className="rq-context-menu fixed z-50"
+        className="rq-context-menu fixed z-[70]"
       >
         <div className="rq-menu-content">
           {proto.interactive !== false && (
@@ -533,51 +540,17 @@ export function ContextMenu({ onNewPrototypeAt }: ContextMenuProps) {
             </button>
 
           </MenuGroup>
-          <MenuGroup {...groups} icon={Focus} label="Vista del frame">
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                bumpReload(proto.id);
-              }}
-              className={ITEM_CLASS}
-            >
-              <RefreshCw />
-              <span>Recargar vista</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                setSelectedPrototypeIds([proto.id]);
-                void fitView({
-                  nodes: [{ id: proto.id }],
-                  padding: 0.02,
-                  maxZoom: 2.5,
-                  duration: 380
-                });
-              }}
-              className={ITEM_CLASS}
-            >
-              <Maximize />
-              <span>Hacer énfasis</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                close();
-                setSelectedPrototypeIds([proto.id]);
-                requestFocusPrototype(proto.id);
-              }}
-              className={ITEM_CLASS}
-            >
-              <Focus />
-              <span>Enfocar frame</span>
-            </button>
-
-          </MenuGroup>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              bumpReload(proto.id);
+            }}
+            className={ITEM_CLASS}
+          >
+            <RefreshCw />
+            <span>Recargar vista</span>
+          </button>
           <hr />
 
           <button

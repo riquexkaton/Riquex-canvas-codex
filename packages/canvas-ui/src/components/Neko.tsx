@@ -138,13 +138,14 @@ function NekoComment({ open, typing }: { open: boolean; typing: boolean }) {
 }
 
 type Props = {
+  speaking?: boolean;
   open: boolean;
   text: string;
   sending: boolean;
   result: "sent" | "error" | null;
 };
 
-export function Neko({ open, text, sending, result }: Props) {
+export function Neko({ open, text, sending, result, speaking }: Props) {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (!open || !text) {
@@ -159,8 +160,8 @@ export function Neko({ open, text, sending, result }: Props) {
   const mood = sending ? "sending" : result ?? (open ? typing ? "typing" : "alert" : "idle");
   return (
     <>
-    {!sending && !result && <NekoComment key={open ? "chat" : "idle"} open={open} typing={typing} />}
-    <svg aria-hidden="true" className="rq-neko pointer-events-none absolute right-2 bottom-full translate-y-2 select-none"
+    {!speaking && !sending && !result && <NekoComment key={open ? "chat" : "idle"} open={open} typing={typing} />}
+    <svg aria-hidden="true" className="rq-neko pointer-events-none absolute bottom-full select-none" data-speaking={speaking}
       width="80" height="80" viewBox="0 0 80 80" data-mood={mood}>
       <g fill="#25252a" stroke="none">
         <path fill="#1c1c21" d="M6 80Q6 57 30 51H58Q76 54 72 80Z"/>

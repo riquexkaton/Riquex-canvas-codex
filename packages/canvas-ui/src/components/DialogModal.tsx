@@ -1,8 +1,37 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { Neko } from "./Neko";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { useCanvasStore } from "../store/canvasStore";
 import { M3_EASE_EFFECTS, M3_SPRING_SPATIAL } from "../lib/motion";
+
+function NekoConfirm({ message, cancel, confirm }: { message: string; cancel: () => void; confirm: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const element = ref.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-labelledby="neko-question" onCancel={cancel}
+      onKeyDown={e => e.stopPropagation()}
+      onClick={e => { if (e.target === e.currentTarget) cancel(); }}
+      className="m-auto w-[min(360px,96vw)] overflow-visible bg-transparent px-2 pb-20 backdrop:bg-black/45">
+      <motion.div initial={reduced ? false : { scale: .8, y: 18, borderRadius: '48% 35% 50% 30%' }}
+        animate={{ scale: 1, y: 0, borderRadius: '42px 55px 38px 50px' }}
+        transition={M3_SPRING_SPATIAL}
+        className="relative origin-[72%_100%] rq-neko-question px-7 py-6 text-center text-[var(--cs-ink)] shadow-xl">
+        <p id="neko-question" className="max-h-[40vh] overflow-auto text-sm font-medium wrap-anywhere">{message}</p>
+        <div className="mt-5 flex justify-center gap-2 text-[13px] font-medium">
+          <button type="button" onClick={cancel} className="rounded-full bg-[var(--cs-surface-high)] px-4 py-2 hover:bg-[var(--cs-surface-highest)]">Cancelar</button>
+          <button type="button" onClick={confirm} className="rounded-full bg-[var(--cs-coral)] px-4 py-2 text-[#1a0b0b] hover:brightness-105">Eliminar</button>
+        </div>
+      </motion.div>
+      <div className="relative translate-y-20"><Neko speaking open text="" sending={false} result={null} /></div>
+    </dialog>
+  );
+}
 
 export function DialogModal() {
   const dialog = useCanvasStore((s) => s.dialog);
@@ -25,6 +54,12 @@ export function DialogModal() {
   }, [dialog]);
 
   const close = () => setDialog(null);
+
+  const showNeko = useCanvasStore(s => s.showNeko);
+  if (showNeko && dialog?.kind === "confirm" && dialog.neko) {
+    return <NekoConfirm message={dialog.message ?? dialog.title} cancel={close}
+      confirm={() => { close(); dialog.onConfirm(); }} />;
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +97,7 @@ export function DialogModal() {
             onKeyDown={(e) => {
               if (e.key === "Escape") close();
             }}
-            className="os-squircle w-full max-w-sm overflow-hidden rounded-[28px] bg-[var(--cs-shell)] p-5"
+            className="os-squircle w-full max-w-sm overflow-hidden rounded-[28px] rq-panel p-5"
           >
             <div className="mb-3 flex items-center justify-between gap-3">
               <h3 className="text-[14px] font-medium text-[var(--cs-ink)]">{dialog.title}</h3>

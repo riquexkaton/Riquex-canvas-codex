@@ -1,3 +1,4 @@
+import { DockSurface } from "./CanvasBackground";
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -20,7 +21,6 @@ import {
 } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
-import { ConcaveCorner } from "./ConcaveCorner";
 
 type CategoryFilter = "all" | ImpeccableCommandInfo["category"];
 
@@ -175,20 +175,9 @@ export function RightHelpDrawer() {
         <motion.aside
           key="right-help-drawer"
           {...drawerMotion}
-          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(860px,calc(100%-16px))] rounded-l-[38px] bg-[var(--cs-shell)] p-5"
+          className="rq-side-drawer os-squircle pointer-events-auto absolute bottom-[48px] right-0 top-[48px] z-40 flex w-[min(860px,calc(100%-16px))] rounded-l-[38px] p-5"
         >
-          {/* Welded Concave Corners Fusing the Drawer into the Right Bezel (solid on right + drawer edge) */}
-          <ConcaveCorner
-            position="bottom-left"
-            size={20}
-            className="absolute -top-[20px] -right-[1px]"
-          />
-          <ConcaveCorner
-            position="top-left"
-            size={20}
-            className="absolute -bottom-[20px] -right-[1px]"
-          />
-
+          <DockSurface />
           <div className="flex h-full w-full flex-col gap-4 overflow-hidden md:flex-row">
             {/* Left Category Sidebar (Exact Caelestia Settings Screenshot 4 Layout) */}
             <div className="flex w-full shrink-0 flex-col gap-2 md:w-[248px]">

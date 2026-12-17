@@ -1,7 +1,7 @@
+import { DockSurface } from "./CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePreview } from "../lib/api";
 import { useReactFlow } from "@xyflow/react";
-import { ConcaveCorner } from "./ConcaveCorner";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, AppWindow, LayoutGrid, Search, X } from "lucide-react";
@@ -157,18 +157,17 @@ function FrameTray({ frames, active, choose, close }: {
         lastWheel.current = e.timeStamp;
         step(Math.sign(delta));
       }}
-      className="fixed left-[56px] right-3 bottom-[11px] top-auto mx-auto my-0 w-[min(calc(100vw-116px),1080px,145vh)] overflow-visible border-0 bg-transparent p-0 text-[var(--cs-ink)] backdrop:bg-transparent">
+      className="fixed left-[56px] right-3 bottom-[12px] top-auto mx-auto my-0 w-[min(calc(100vw-116px),1080px,145vh)] overflow-visible border-0 bg-transparent p-0 text-[var(--cs-ink)] backdrop:bg-transparent">
       <motion.div
-        initial={reduced ? false : { scaleX: 0.22, scaleY: 0.15, borderTopLeftRadius: 90, borderTopRightRadius: 90 }}
-        animate={{ scaleX: 1, scaleY: 1, borderTopLeftRadius: 26, borderTopRightRadius: 26 }}
+        initial={reduced ? false : { scaleX: 0.22, scaleY: 0.15, "--rq-radius": "90px" }}
+        animate={{ scaleX: 1, scaleY: 1, "--rq-radius": "26px" }}
         exit={reduced ? { opacity: 0, transition: { duration: 0 } } : {
-          scaleX: 0.22, scaleY: 0, borderTopLeftRadius: 90, borderTopRightRadius: 90,
+          scaleX: 0.22, scaleY: 0, "--rq-radius": "90px",
           transition: { duration: 0.23, ease: [0.4, 0, 0.8, 0.3] }
         }}
         transition={M3_SPRING_SPATIAL}
-        className="os-squircle relative origin-bottom bg-[var(--cs-shell)] pb-1 [[data-rq-floating]_&]:pb-[64px]">
-        <ConcaveCorner position="bottom-left" size={18} className="absolute bottom-0 -left-[18px]" />
-        <ConcaveCorner position="bottom-right" size={18} className="absolute bottom-0 -right-[18px]" />
+        className="os-squircle relative origin-bottom rq-dock rq-dock-bottom rq-tray pb-1 [[data-rq-floating]_&]:pb-[64px]">
+        <DockSurface />
         <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.1 } }}
           transition={{ duration: 0.14, delay: 0.09 }}>
@@ -326,7 +325,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
       const target = frames[index + (e.key === "ArrowUp" ? -1 : 1)];
       if (target) { choose(target.id); requestAnimationFrame(() => nav.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()); }
     }}>
-    <div className="rounded-[24px] bg-[var(--cs-surface)] p-1">
+    <div className="rounded-[24px] bg-[var(--rq-rail-group)] p-1">
       <div className="relative" style={{ height: count * row }}>
         {frames.slice(start, start + count).map((frame, slot) => {
           const current = frame.id === active.id;
@@ -340,7 +339,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
             onBlur={hide} onClick={() => choose(frame.id)}>
             <motion.span initial={false} animate={{ width: size, height: size, rotate: current ? 45 : 0, borderRadius: current ? 9 : 20 }}
               transition={reduced ? { duration: 0 } : M3_SPRING_FAST}
-              className={"grid place-items-center " + (current ? "bg-[var(--cs-primary)]" : "bg-[var(--cs-ink-2)]")}>
+              className={"grid place-items-center " + (current ? "rq-active-marker bg-[var(--cs-primary)]" : "bg-[var(--cs-ink-2)]")}>
               {current && <span className="size-2 rounded-full bg-[var(--cs-on-primary)]" />}
             </motion.span>
           </motion.button>;
