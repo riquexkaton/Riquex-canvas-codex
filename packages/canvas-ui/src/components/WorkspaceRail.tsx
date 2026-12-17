@@ -76,7 +76,7 @@ function Thumbnail({ frame }: { frame: Frame }) {
     pump();
     return () => { alive = false; clearTimeout(timer); pending.delete(load); };
   }, [key, frame.id, frame.generationStatus]);
-  return <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden rounded-xl bg-[var(--cs-canvas)] text-[var(--cs-ink-2)]">
+  return <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden os-squircle rounded-xl bg-[var(--cs-canvas)] text-[var(--cs-ink-2)]">
     {src ? <img src={src} alt="" className="absolute inset-0 h-full w-full object-contain"
       onError={() => { shots.delete(key); setSrc(undefined); setFallback(true); }} />
       : fallback ? <PreviewFallback frame={frame} /> : <AppWindow size={18} />}
@@ -183,13 +183,13 @@ function FrameTray({ frames, active, choose, close }: {
                 aria-current={current} aria-label={number(i) + " " + frame.title} title={frame.title}
                 tabIndex={current ? 0 : -1}
                 onClick={() => choose(frame.id)}
-                className="group relative min-w-0 max-w-[230px] rounded-xl focus-visible:outline-none"
+                className="group relative min-w-0 max-w-[230px] os-squircle rounded-xl focus-visible:outline-none"
                 style={{ width: `calc((100% - ${(visible - 1) * 12}px) / ${visible})` }}
                 transition={M3_SPRING_FAST}>
                 <motion.div initial={false}
                   animate={{scale: current ? 1.04 : 1, y: current ? -4 : 0}}
                   transition={reduced ? { duration: 0 } : M3_SPRING_SPATIAL}
-                  className={"relative rounded-[14px] p-0.5 " + (current ? "" : "bg-[var(--cs-surface)] group-hover:bg-[var(--cs-surface-highest)]")}>
+                  className={"relative os-squircle rounded-[14px] p-0.5 " + (current ? "" : "bg-[var(--cs-surface)] group-hover:bg-[var(--cs-surface-highest)]")}>
                   {current && <motion.div aria-hidden="true"
                     layoutId={reduced ? undefined : "frame-tray-selection"}
                     transition={M3_SPRING_SPATIAL}
@@ -200,7 +200,7 @@ function FrameTray({ frames, active, choose, close }: {
                         scaleX: [1, 1.055, 1], scaleY: [1, .9, 1]
                       }}
                       transition={{ duration: .36, ease: "easeOut" }}
-                      className="absolute inset-0 rounded-[14px] border-2 border-[var(--cs-primary)] opacity-75" />
+                      className="absolute inset-0 os-squircle rounded-[14px] border-2 border-[var(--cs-primary)] opacity-75" />
                   </motion.div>}
                   <Thumbnail frame={frame} />
                 </motion.div>
@@ -216,7 +216,7 @@ function FrameTray({ frames, active, choose, close }: {
           <span aria-live="polite" className="absolute left-1 text-[12px] tabular-nums text-[var(--cs-ink-2)]">{total ? index + 1 : 0} / {total}</span>
           <motion.div role="search" initial={false} animate={{ width: searching ? 318 : 46 }}
             transition={reduced ? { duration: 0 } : { duration: searching ? .3 : .21, ease: [.32,.12,.2,1] }}
-            className={"relative flex h-[46px] max-w-[calc(100%-88px)] items-center overflow-hidden rounded-full transition-colors motion-reduce:transition-none " +
+            className={"rq-field relative flex h-[46px] max-w-[calc(100%-88px)] items-center overflow-hidden rounded-full transition-colors motion-reduce:transition-none " +
               (searching ? "bg-[var(--cs-surface-highest)]" : "bg-[var(--cs-surface-high)] hover:bg-[var(--cs-surface-highest)]")}>
             <button ref={toggle} aria-expanded={searching} aria-label={searching ? "Contraer búsqueda" : "Buscar frame"}
               onClick={() => searching ? collapse() : setSearching(true)}
@@ -326,7 +326,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
       const target = frames[index + (e.key === "ArrowUp" ? -1 : 1)];
       if (target) { choose(target.id); requestAnimationFrame(() => nav.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()); }
     }}>
-    <div className="rounded-[24px] bg-[var(--rq-rail-group)] p-1">
+    <div className="os-squircle rounded-[24px] bg-[var(--rq-rail-group)] p-1">
       <div className="relative" style={{ height: count * row }}>
         {frames.slice(start, start + count).map((frame, slot) => {
           const current = frame.id === active.id;

@@ -198,6 +198,7 @@ export function InteractivePlayerModal() {
                       <Tooltip key={id} label={label} placement="bottom">
                         <button
                           type="button"
+                          aria-label={label} aria-pressed={active}
                           onClick={() => setViewport(id)}
                           className={`relative isolate flex h-6 w-7 items-center justify-center rounded-full transition-colors ${
                             active
@@ -221,6 +222,7 @@ export function InteractivePlayerModal() {
                 <Tooltip label={copiedHtml ? "Copiado" : "Copiar código HTML"} placement="bottom">
                   <button
                     type="button"
+                    aria-label={copiedHtml ? "Copiado" : "Copiar código HTML"}
                     onClick={() => void handleCopyHtml()}
                     className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                   >
@@ -235,6 +237,7 @@ export function InteractivePlayerModal() {
                 <Tooltip label="Descargar .html" placement="bottom">
                   <button
                     type="button"
+                    aria-label="Descargar .html"
                     onClick={() => void handleDownloadHtml()}
                     className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                   >
@@ -246,6 +249,7 @@ export function InteractivePlayerModal() {
                 <Tooltip label="Reiniciar vista" placement="bottom">
                   <button
                     type="button"
+                    aria-label="Reiniciar vista"
                     onClick={() => bumpReload(prototype.id)}
                     className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                   >
@@ -262,6 +266,7 @@ export function InteractivePlayerModal() {
                   >
                     <button
                       type="button"
+                      aria-label={notchHidden ? "Fijar barra superior" : "Ocultar barra superior"}
                       onClick={() => {
                         if (notchHidden) {
                           setNotchHidden(false);

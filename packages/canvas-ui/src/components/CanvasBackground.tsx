@@ -94,7 +94,7 @@ export function BackgroundPicker() {
   const { image, busy } = useBackground();
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {image && <img alt="" src={image} className="h-11 w-14 rounded-xl object-cover" />}
+      {image && <img alt="" src={image} className="h-11 w-14 os-squircle rounded-xl object-cover" />}
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-[var(--cs-ink)]">Fondo del canvas</div>
         <div className="text-[11px] text-[var(--cs-ink-2)]">

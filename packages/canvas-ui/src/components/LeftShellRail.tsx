@@ -217,6 +217,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            aria-label="Comentarios" aria-expanded={topDrawerTab === "comments"}
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) toggleTab("comments");
@@ -245,6 +246,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            aria-label="Centrar canvas"
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) void fitView({ padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" }, duration: 320 });
@@ -270,6 +272,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            aria-label="Biblioteca de referencias" aria-expanded={referencesOpen}
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) setReferencesOpen(!referencesOpen);
@@ -307,6 +310,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            aria-label="Ajustes y color" aria-expanded={settingsOpen}
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) setSettingsOpen(!settingsOpen);
@@ -334,6 +338,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            aria-label="Ayudas de Impeccable" aria-expanded={helpOpen}
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) setHelpOpen(!helpOpen);

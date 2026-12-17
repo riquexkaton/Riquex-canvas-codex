@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T05:30:52.297Z",
+  "title": "Design System: Riquex Canvas para Codex",
+  "extensions": {
+    "colorMeta": {
+      "shell": {
+        "role": "neutral",
+        "displayName": "Marco",
+        "canonical": "oklch(0.185 0.023184 290)",
+        "tonalRamp": [
+          "oklch(15% 0.010433 290)",
+          "oklch(26% 0.016229 290)",
+          "oklch(38% 0.020866 290)",
+          "oklch(49% 0.023184 290)",
+          "oklch(61% 0.023184 290)",
+          "oklch(72% 0.020866 290)",
+          "oklch(84% 0.016229 290)",
+          "oklch(95% 0.009737 290)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Lienzo",
+        "canonical": "oklch(0.152 0.019872 290)",
+        "tonalRamp": [
+          "oklch(15% 0.008942 290)",
+          "oklch(26% 0.01391 290)",
+          "oklch(38% 0.017885 290)",
+          "oklch(49% 0.019872 290)",
+          "oklch(61% 0.019872 290)",
+          "oklch(72% 0.017885 290)",
+          "oklch(84% 0.01391 290)",
+          "oklch(95% 0.008346 290)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Superficie",
+        "canonical": "oklch(0.228 0.028152 290)",
+        "tonalRamp": [
+          "oklch(15% 0.012668 290)",
+          "oklch(26% 0.019706 290)",
+          "oklch(38% 0.025337 290)",
+          "oklch(49% 0.028152 290)",
+          "oklch(61% 0.028152 290)",
+          "oklch(72% 0.025337 290)",
+          "oklch(84% 0.019706 290)",
+          "oklch(95% 0.011824 290)"
+        ]
+      },
+      "surface-high": {
+        "role": "neutral",
+        "displayName": "Superficie elevada",
+        "canonical": "oklch(0.278 0.034776 290)",
+        "tonalRamp": [
+          "oklch(15% 0.015649 290)",
+          "oklch(26% 0.024343 290)",
+          "oklch(38% 0.031298 290)",
+          "oklch(49% 0.034776 290)",
+          "oklch(61% 0.034776 290)",
+          "oklch(72% 0.031298 290)",
+          "oklch(84% 0.024343 290)",
+          "oklch(95% 0.014606 290)"
+        ]
+      },
+      "surface-highest": {
+        "role": "neutral",
+        "displayName": "Superficie presionada",
+        "canonical": "oklch(0.335 0.039744 290)",
+        "tonalRamp": [
+          "oklch(15% 0.017885 290)",
+          "oklch(26% 0.027821 290)",
+          "oklch(38% 0.03577 290)",
+          "oklch(49% 0.039744 290)",
+          "oklch(61% 0.039744 290)",
+          "oklch(72% 0.03577 290)",
+          "oklch(84% 0.027821 290)",
+          "oklch(95% 0.016692 290)"
+        ]
+      },
+      "outline": {
+        "role": "neutral",
+        "displayName": "Contorno tenue",
+        "canonical": "oklch(0.86 0.04554 290 / 0.12)",
+        "tonalRamp": [
+          "oklch(15% 0.020493 290 / 0.12)",
+          "oklch(26% 0.031878 290 / 0.12)",
+          "oklch(38% 0.040986 290 / 0.12)",
+          "oklch(49% 0.04554 290 / 0.12)",
+          "oklch(61% 0.04554 290 / 0.12)",
+          "oklch(72% 0.040986 290 / 0.12)",
+          "oklch(84% 0.031878 290 / 0.12)",
+          "oklch(95% 0.019127 290 / 0.12)"
+        ]
+      },
+      "outline-strong": {
+        "role": "neutral",
+        "displayName": "Contorno fuerte",
+        "canonical": "oklch(0.86 0.05382 290 / 0.26)",
+        "tonalRamp": [
+          "oklch(15% 0.024219 290 / 0.26)",
+          "oklch(26% 0.037674 290 / 0.26)",
+          "oklch(38% 0.048438 290 / 0.26)",
+          "oklch(49% 0.05382 290 / 0.26)",
+          "oklch(61% 0.05382 290 / 0.26)",
+          "oklch(72% 0.048438 290 / 0.26)",
+          "oklch(84% 0.037674 290 / 0.26)",
+          "oklch(95% 0.022604 290 / 0.26)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Texto principal",
+        "canonical": "oklch(0.935 0.018216 290)",
+        "tonalRamp": [
+          "oklch(15% 0.008197 290)",
+          "oklch(26% 0.012751 290)",
+          "oklch(38% 0.016394 290)",
+          "oklch(49% 0.018216 290)",
+          "oklch(61% 0.018216 290)",
+          "oklch(72% 0.016394 290)",
+          "oklch(84% 0.012751 290)",
+          "oklch(95% 0.007651 290)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Texto secundario",
+        "canonical": "oklch(0.735 0.028152 290)",
+        "tonalRamp": [
+          "oklch(15% 0.012668 290)",
+          "oklch(26% 0.019706 290)",
+          "oklch(38% 0.025337 290)",
+          "oklch(49% 0.028152 290)",
+          "oklch(61% 0.028152 290)",
+          "oklch(72% 0.025337 290)",
+          "oklch(84% 0.019706 290)",
+          "oklch(95% 0.011824 290)"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Texto auxiliar",
+        "canonical": "oklch(0.71 0.02484 290)",
+        "tonalRamp": [
+          "oklch(15% 0.011178 290)",
+          "oklch(26% 0.017388 290)",
+          "oklch(38% 0.022356 290)",
+          "oklch(49% 0.02484 290)",
+          "oklch(61% 0.02484 290)",
+          "oklch(72% 0.022356 290)",
+          "oklch(84% 0.017388 290)",
+          "oklch(95% 0.010433 290)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Acento",
+        "canonical": "oklch(0.875 0.09522 290)",
+        "tonalRamp": [
+          "oklch(15% 0.042849 290)",
+          "oklch(26% 0.066654 290)",
+          "oklch(38% 0.085698 290)",
+          "oklch(49% 0.09522 290)",
+          "oklch(61% 0.09522 290)",
+          "oklch(72% 0.085698 290)",
+          "oklch(84% 0.066654 290)",
+          "oklch(95% 0.039992 290)"
+        ]
+      },
+      "primary-strong": {
+        "role": "primary",
+        "displayName": "Acento claro",
+        "canonical": "oklch(0.96 0.026496 290)",
+        "tonalRamp": [
+          "oklch(15% 0.011923 290)",
+          "oklch(26% 0.018547 290)",
+          "oklch(38% 0.023846 290)",
+          "oklch(49% 0.026496 290)",
+          "oklch(61% 0.026496 290)",
+          "oklch(72% 0.023846 290)",
+          "oklch(84% 0.018547 290)",
+          "oklch(95% 0.011128 290)"
+        ]
+      },
+      "on-primary": {
+        "role": "primary",
+        "displayName": "Sobre acento",
+        "canonical": "oklch(0.195 0.04554 290)",
+        "tonalRamp": [
+          "oklch(15% 0.020493 290)",
+          "oklch(26% 0.031878 290)",
+          "oklch(38% 0.040986 290)",
+          "oklch(49% 0.04554 290)",
+          "oklch(61% 0.04554 290)",
+          "oklch(72% 0.040986 290)",
+          "oklch(84% 0.031878 290)",
+          "oklch(95% 0.019127 290)"
+        ]
+      },
+      "secondary-container": {
+        "role": "secondary",
+        "displayName": "Selección",
+        "canonical": "oklch(0.355 0.05382 290)",
+        "tonalRamp": [
+          "oklch(15% 0.024219 290)",
+          "oklch(26% 0.037674 290)",
+          "oklch(38% 0.048438 290)",
+          "oklch(49% 0.05382 290)",
+          "oklch(61% 0.05382 290)",
+          "oklch(72% 0.048438 290)",
+          "oklch(84% 0.037674 290)",
+          "oklch(95% 0.022604 290)"
+        ]
+      },
+      "on-secondary": {
+        "role": "secondary",
+        "displayName": "Sobre selección",
+        "canonical": "oklch(0.925 0.03726 290)",
+        "tonalRamp": [
+          "oklch(15% 0.016767 290)",
+          "oklch(26% 0.026082 290)",
+          "oklch(38% 0.033534 290)",
+          "oklch(49% 0.03726 290)",
+          "oklch(61% 0.03726 290)",
+          "oklch(72% 0.033534 290)",
+          "oklch(84% 0.026082 290)",
+          "oklch(95% 0.015649 290)"
+        ]
+      },
+      "mint": {
+        "role": "tertiary",
+        "displayName": "Menta",
+        "canonical": "oklch(0.86 0.115 156)",
+        "tonalRamp": [
+          "oklch(15% 0.05175 156)",
+          "oklch(26% 0.0805 156)",
+          "oklch(38% 0.1035 156)",
+          "oklch(49% 0.115 156)",
+          "oklch(61% 0.115 156)",
+          "oklch(72% 0.1035 156)",
+          "oklch(84% 0.0805 156)",
+          "oklch(95% 0.0483 156)"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Ámbar",
+        "canonical": "oklch(0.86 0.125 86)",
+        "tonalRamp": [
+          "oklch(15% 0.05625 86)",
+          "oklch(26% 0.0875 86)",
+          "oklch(38% 0.1125 86)",
+          "oklch(49% 0.125 86)",
+          "oklch(61% 0.125 86)",
+          "oklch(72% 0.1125 86)",
+          "oklch(84% 0.0875 86)",
+          "oklch(95% 0.0525 86)"
+        ]
+      },
+      "coral": {
+        "role": "tertiary",
+        "displayName": "Coral",
+        "canonical": "oklch(0.74 0.145 24)",
+        "tonalRamp": [
+          "oklch(15% 0.06525 24)",
+          "oklch(26% 0.1015 24)",
+          "oklch(38% 0.1305 24)",
+          "oklch(49% 0.145 24)",
+          "oklch(61% 0.145 24)",
+          "oklch(72% 0.1305 24)",
+          "oklch(84% 0.1015 24)",
+          "oklch(95% 0.0609 24)"
+        ]
+      },
+      "sky": {
+        "role": "tertiary",
+        "displayName": "Cielo",
+        "canonical": "oklch(0.84 0.105 240)",
+        "tonalRamp": [
+          "oklch(15% 0.04725 240)",
+          "oklch(26% 0.0735 240)",
+          "oklch(38% 0.0945 240)",
+          "oklch(49% 0.105 240)",
+          "oklch(61% 0.105 240)",
+          "oklch(72% 0.0945 240)",
+          "oklch(84% 0.0735 240)",
+          "oklch(95% 0.0441 240)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "heading": {
+        "displayName": "Encabezado de ajustes",
+        "purpose": "Encabezado de ajustes"
+      },
+      "title": {
+        "displayName": "Título de diálogo",
+        "purpose": "Título de diálogo"
+      },
+      "button": {
+        "displayName": "Acciones del diálogo",
+        "purpose": "Acciones del diálogo"
+      },
+      "field": {
+        "displayName": "Entrada de texto",
+        "purpose": "Entrada de texto"
+      },
+      "select": {
+        "displayName": "Selector normal",
+        "purpose": "Selector normal"
+      },
+      "compact": {
+        "displayName": "Selector compacto",
+        "purpose": "Selector compacto"
+      },
+      "code": {
+        "displayName": "Valores técnicos",
+        "purpose": "Valores técnicos"
+      }
+    },
+    "shadows": [
+      {
+        "name": "rq-context-menu",
+        "value": "0 12px 32px #0003, 0 3px 8px #0002",
+        "purpose": "Menú contextual"
+      }
+    ],
+    "motion": [
+      {
+        "name": "rq-stage",
+        "value": "330ms cubic-bezier(.28,.82,.34,1.09)",
+        "purpose": "Ajuste del espacio del lienzo"
+      },
+      {
+        "name": "M3_SPRING_FAST",
+        "value": "spring(560, 34, 0.72)",
+        "purpose": "Respuesta rápida (rigidez, amortiguación, masa)"
+      },
+      {
+        "name": "M3_SPRING_SPATIAL",
+        "value": "spring(440, 30, 0.85)",
+        "purpose": "Desplazamiento (rigidez, amortiguación, masa)"
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Confirmación",
+      "kind": "button",
+      "refersTo": "confirm",
+      "description": "Confirma la acción principal.",
+      "html": "<button type=\"button\" class=\"ds-confirm\">Aceptar</button>",
+      "css": ".ds-confirm{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-primary,oklch(0.875 0.09522 290));color:var(--cs-on-primary,oklch(0.195 0.04554 290));border:0;border-radius:9999px;corner-shape:round;padding:8px 16px;font:500 12px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-confirm:hover{filter:brightness(1.05)}.ds-confirm:focus-visible{outline:2px solid var(--cs-primary,oklch(0.875 0.09522 290));outline-offset:2px}.ds-confirm:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Cancelación",
+      "kind": "button",
+      "refersTo": "cancel",
+      "description": "Cierra el diálogo sin aplicar cambios.",
+      "html": "<button type=\"button\" class=\"ds-cancel\">Cancelar</button>",
+      "css": ".ds-cancel{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-surface-high,oklch(0.278 0.034776 290));color:var(--cs-ink,oklch(0.935 0.018216 290));border:0;border-radius:9999px;corner-shape:round;padding:8px 16px;font:500 12px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-cancel:hover{background:var(--cs-surface-highest,oklch(0.335 0.039744 290))}.ds-cancel:focus-visible{outline:2px solid var(--cs-primary,oklch(0.875 0.09522 290));outline-offset:2px}.ds-cancel:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Campo de diálogo",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Permite editar un valor del diálogo.",
+      "html": "<input class=\"ds-field\" aria-label=\"Nombre\" value=\"Prototipo\">",
+      "css": ".ds-field{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-surface,oklch(0.228 0.028152 290));color:var(--cs-ink,oklch(0.935 0.018216 290));border:1px solid transparent;border-radius:16px;corner-shape:squircle;padding:10px 14px;font:400 12.5px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-field:hover{filter:brightness(1.05)}.ds-field:focus-visible{--accent:var(--cs-primary,oklch(0.875 0.09522 290));outline:none;caret-color:var(--accent);background:linear-gradient(var(--accent),var(--accent)) center bottom/32px 2px no-repeat color-mix(in oklab,var(--cs-surface,oklch(0.228 0.028152 290)) 92%,var(--accent))}@media(forced-colors:active){.ds-field:focus-visible{outline:2px solid Highlight}}.ds-field:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Selector",
+      "kind": "button",
+      "refersTo": "select",
+      "description": "Abre la lista de opciones.",
+      "html": "<button type=\"button\" class=\"ds-select\">Diseño<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M6 9l6 6 6-6\"/></svg></button>",
+      "css": ".ds-select{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-shell,oklch(0.185 0.023184 290));color:var(--cs-ink,oklch(0.935 0.018216 290));border:0;border-radius:9999px;height:36px;padding:0 14px;font:500 11.5px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-select:hover{background:var(--cs-surface-high,oklch(0.278 0.034776 290))}.ds-select:focus-visible{outline:2px solid var(--cs-primary,oklch(0.875 0.09522 290));outline-offset:2px}.ds-select:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Selector abierto",
+      "kind": "button",
+      "refersTo": "select-open",
+      "description": "Indica que el selector compacto está abierto.",
+      "html": "<button type=\"button\" class=\"ds-select-open\">Diseño<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M6 15l6-6 6 6\"/></svg></button>",
+      "css": ".ds-select-open{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-secondary-container,oklch(0.355 0.05382 290));color:var(--cs-on-secondary,oklch(0.925 0.03726 290));border:0;border-radius:9999px;height:28px;padding:0 10px;font:500 10.5px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-select-open:hover{filter:brightness(1.05)}.ds-select-open:focus-visible{outline:2px solid var(--cs-primary,oklch(0.875 0.09522 290));outline-offset:2px}.ds-select-open:active{filter:brightness(.95)}"
+    },
+    {
+      "name": "Adjunto",
+      "kind": "chip",
+      "refersTo": "attachment",
+      "description": "Identifica una referencia en la barra de instrucciones.",
+      "html": "<button type=\"button\" class=\"ds-attachment\">Referencia</button>",
+      "css": ".ds-attachment{box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;background:var(--cs-surface,oklch(0.228 0.028152 290));color:var(--cs-ink,oklch(0.935 0.018216 290));border:0;border-radius:9999px;height:24px;padding:0 4px 0 8px;font:500 10.5px/1.5 Google Sans Flex, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;letter-spacing:-.01em}.ds-attachment:hover{filter:brightness(1.05)}.ds-attachment:focus-visible{outline:2px solid var(--cs-primary,oklch(0.875 0.09522 290));outline-offset:2px}.ds-attachment:active{filter:brightness(.95)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Caelestia Shell",
+    "overview": "El lienzo ocupa el plano más oscuro. A su alrededor, barras y paneles compactos dejan espacio para comparar prototipos. El tono de cada superficie permite distinguir qué se puede tocar, qué está seleccionado y qué queda en segundo plano.\n\nLa extensión toma el matiz elegido por la persona y lo reparte entre superficies, texto y controles. Los prototipos conservan sus propios colores. La referencia [Riquex Caelestia](CAELESTIA.md) orienta los componentes nuevos y este documento registra también las excepciones que ya existen.",
+    "keyCharacteristics": [
+      "Superficies oscuras con separación tonal.",
+      "Controles compactos con esquinas continuas.",
+      "Movimiento breve que conserva la posición del elemento activo."
+    ],
+    "rules": [
+      {
+        "name": "The Tonal Hierarchy Rule",
+        "section": "elevation",
+        "body": "Antes de añadir una sombra, compara el tono del elemento flotante con el de la superficie que cubre. Un menú debe distinguirse incluso sobre un campo abierto."
+      },
+      {
+        "name": "The Accent Rule",
+        "section": "colors",
+        "body": "Cambia el matiz en Ajustes. La selección debe seguir el tema y una acción destructiva debe conservar el coral."
+      }
+    ],
+    "dos": [
+      "**Do** Usa los pares de fondo y texto de la misma familia para las selecciones.",
+      "**Do** Comprueba el foco de teclado y un contraste mínimo de 4.5:1 para texto normal en los dos modos de superficie."
+    ],
+    "donts": [
+      "**Don’t** Traslades los colores de la extensión al HTML de un prototipo.",
+      "**Don’t** Añadas bordes, sombras o fondos anidados a un selector para diferenciar sus estados.",
+      "**Don’t** Uses el verde de confirmación para una puntuación cotidiana."
+    ]
+  }
+}

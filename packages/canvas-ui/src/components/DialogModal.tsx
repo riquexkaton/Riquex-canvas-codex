@@ -123,7 +123,7 @@ export function DialogModal() {
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder={dialog.placeholder}
-                className="os-squircle mb-4 w-full rounded-[16px] border border-transparent bg-[var(--cs-surface)] px-3.5 py-2.5 text-[12.5px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none focus:border-[var(--cs-primary)]/50"
+                className="os-squircle mb-4 w-full rounded-[16px] border border-transparent bg-[var(--cs-surface)] px-3.5 py-2.5 text-[12.5px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
               />
             )}
 

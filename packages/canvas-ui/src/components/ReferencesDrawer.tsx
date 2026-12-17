@@ -911,7 +911,7 @@ export function ReferencesDrawer() {
                           <img
                             src={url}
                             alt={`Banda ${idx + 1}`}
-                            className="h-full w-full rounded-[10px] object-cover object-top"
+                            className="h-full w-full os-squircle rounded-[10px] object-cover object-top"
                           />
                           <span className="absolute bottom-1 right-1 rounded-full bg-[var(--cs-shell)]/90 px-1.5 font-mono text-[9px] text-[var(--cs-ink)]">
                             {String(idx + 1).padStart(2, "0")}
@@ -923,7 +923,7 @@ export function ReferencesDrawer() {
                 )}
 
                 {/* Metrics + Color Swatches Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] bg-[var(--cs-surface)] px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 os-squircle rounded-[16px] bg-[var(--cs-surface)] px-4 py-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--cs-ink-2)]">
                     <span className="font-mono text-[var(--cs-ink)]">
                       {selectedRef.metrics.width}×{selectedRef.metrics.height}px
@@ -962,7 +962,7 @@ export function ReferencesDrawer() {
                 </div>
 
                 {swatches.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-[var(--cs-surface)] px-4 py-2">
+                  <div className="flex flex-wrap items-center gap-2 os-squircle rounded-[16px] bg-[var(--cs-surface)] px-4 py-2">
                     {swatches.map((sw) => (
                       <div key={sw.label} className="flex items-center gap-1.5 rounded-full bg-[var(--cs-shell)] px-2.5 py-1 text-[10.5px]">
                         <span
@@ -1261,7 +1261,7 @@ export function ReferencesDrawer() {
               </div>
             </div>
           ) : subView === "upload" ? (
-            <div className="flex flex-1 flex-col overflow-y-auto rounded-[20px] bg-[var(--cs-surface)] p-4">
+            <div className="flex flex-1 flex-col overflow-y-auto os-squircle rounded-[20px] bg-[var(--cs-surface)] p-4">
               <div className="m-auto flex w-full flex-col items-center gap-5 md:flex-row">
               <div className="flex w-full min-w-0 flex-1 flex-col">
                 <input
@@ -1278,11 +1278,11 @@ export function ReferencesDrawer() {
                     handleUploadFile(e.dataTransfer.files?.[0]);
                   }}
                   onClick={() => uploadInputRef.current?.click()}
-                  className="mx-auto flex min-h-56 w-full max-w-lg flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-[var(--cs-ink-3)] p-5 text-center hover:bg-[var(--cs-surface-high)]"
+                  className="mx-auto flex min-h-56 w-full max-w-lg flex-col items-center justify-center gap-3 os-squircle rounded-[20px] border border-dashed border-[var(--cs-ink-3)] p-5 text-center hover:bg-[var(--cs-surface-high)]"
                 >
                   {uploadDataUrl ? (
                     <>
-                      <img src={uploadDataUrl} alt="Vista previa de la captura" className="max-h-[45vh] w-full rounded-xl object-contain" />
+                      <img src={uploadDataUrl} alt="Vista previa de la captura" className="max-h-[45vh] w-full os-squircle rounded-xl object-contain" />
                       <span className="text-sm text-[var(--cs-primary)]">Cambiar imagen</span>
                     </>
                   ) : (
@@ -1305,7 +1305,7 @@ export function ReferencesDrawer() {
                   placeholder="Título descriptivo…"
                   className="h-9 rounded-full bg-[var(--cs-shell)] px-3.5 text-[12px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] focus-visible:outline-[var(--cs-primary)]"
                 />
-                <details className="rounded-2xl bg-[var(--cs-surface-high)] p-3">
+                <details className="os-squircle rounded-2xl bg-[var(--cs-surface-high)] p-3">
                   <summary className="cursor-pointer font-medium">Clasificación, enlace y notas</summary>
                   <div className="mt-3 flex flex-col gap-3">
                     <label htmlFor="capture-source">Enlace de origen (opcional)</label>
@@ -1373,11 +1373,11 @@ export function ReferencesDrawer() {
           ) : subView === "url" ? (
             /* MODE B2: High-Fidelity URL Extractor View */
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-              <form onSubmit={handleExtractUrl} className={extraction ? "flex flex-col gap-2" : "flex flex-1 flex-col justify-center rounded-[20px] bg-[var(--cs-surface)] p-4"}>
+              <form onSubmit={handleExtractUrl} className={extraction ? "flex flex-col gap-2" : "flex flex-1 flex-col justify-center os-squircle rounded-[20px] bg-[var(--cs-surface)] p-4"}>
                 <div className={extraction ? "" : "mx-auto w-full max-w-xl"}>
                   {!extraction && <label htmlFor="reference-url" className="mb-3 block text-lg font-semibold text-[var(--cs-ink)]">Pega el enlace de la página</label>}
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="flex h-11 min-w-0 items-center gap-2.5 rounded-full bg-[var(--cs-shell)] px-4 ring-1 ring-[var(--cs-ink-3)] focus-within:ring-[var(--cs-primary)] sm:flex-1">
+                  <div className="rq-field flex h-11 min-w-0 items-center gap-2.5 rounded-full bg-[var(--cs-shell)] px-4 sm:flex-1">
                     <Globe className="h-4 w-4 shrink-0 text-[var(--cs-ink-2)]" />
                     <input id="reference-url" aria-label="Enlace de la página" inputMode="url"
                       type="text"
@@ -1417,7 +1417,7 @@ export function ReferencesDrawer() {
                   <SlidersHorizontal className="h-4 w-4" />{showAdvancedExtract ? "Ocultar opciones" : "Opciones de captura"}
                 </button>
                 {showAdvancedExtract && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-[18px] bg-[var(--cs-surface)] px-4 py-2.5 text-[11px] text-[var(--cs-ink-2)]">
+                  <div className="flex flex-wrap items-center gap-3 os-squircle rounded-[18px] bg-[var(--cs-surface)] px-4 py-2.5 text-[11px] text-[var(--cs-ink-2)]">
                     <input
                       type="text" aria-label="Selector CSS"
                       value={selectorInput}
@@ -1452,7 +1452,7 @@ export function ReferencesDrawer() {
                     {/* Featured Full-Page Card */}
                     <div className="os-squircle flex flex-col gap-3 rounded-[22px] bg-[var(--cs-surface)] p-4 md:flex-row">
                       {extraction.fullPageImagePath && (
-                        <div className="h-44 w-full shrink-0 overflow-hidden rounded-[14px] bg-[var(--cs-canvas)] md:w-56">
+                        <div className="h-44 w-full shrink-0 overflow-hidden os-squircle rounded-[14px] bg-[var(--cs-canvas)] md:w-56">
                           <img
                             src={stagingImageUrl(
                               extraction.extractionId,
@@ -1663,7 +1663,7 @@ export function ReferencesDrawer() {
                   </>
                 ) : (
                   <>
-                    <span className="grid h-14 w-14 place-items-center rounded-[20px] bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"><Layers className="h-7 w-7" /></span>
+                    <span className="grid h-14 w-14 place-items-center os-squircle rounded-[20px] bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"><Layers className="h-7 w-7" /></span>
                     <h3 className="mt-5 text-xl font-semibold text-[var(--cs-ink)]">Añade tu primera referencia</h3>
                     <p className="mt-2 max-w-[370px] text-sm leading-relaxed text-[var(--cs-ink-2)]">Guarda una página, una sección o una captura. Después podrás fijarla para guiar tu próximo diseño.</p>
                     <div className="mt-6 flex w-full flex-col justify-center gap-2 sm:flex-row">

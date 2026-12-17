@@ -1,7 +1,7 @@
 import { useReducedMotion, type MotionProps } from "motion/react";
 import { M3_DRAWER_OPEN, M3_DRAWER_CLOSE } from "../lib/motion";
 
-export function useSideDrawerMotion() {
+export function useSideDrawerMotion(): Pick<MotionProps, "initial" | "animate" | "exit" | "transition"> {
   const reduced = useReducedMotion();
   if (reduced) {
     return {

@@ -182,12 +182,13 @@ export function RightHelpDrawer() {
             {/* Left Category Sidebar (Exact Caelestia Settings Screenshot 4 Layout) */}
             <div className="flex w-full shrink-0 flex-col gap-2 md:w-[248px]">
               {/* Search Pill */}
-              <div className="flex h-11 items-center gap-2.5 rounded-full bg-[var(--cs-surface)] px-4">
+              <div className="rq-field flex h-11 items-center gap-2.5 rounded-full bg-[var(--cs-surface)] px-4">
                 <Search className="h-4 w-4 shrink-0 text-[var(--cs-ink-2)]" />
                 <input
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Buscar comando"
                   placeholder="Buscar comando…"
                   className="w-full bg-transparent text-[14px] text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
                 />
@@ -212,6 +213,7 @@ export function RightHelpDrawer() {
                     <button
                       key={cat.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setCategory(cat.id)}
                       className={`os-squircle flex shrink-0 items-center gap-3 px-4 py-3 text-left transition-colors rounded-[20px] ${
                         active
@@ -229,11 +231,11 @@ export function RightHelpDrawer() {
                         <Icon className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate text-[14px] font-semibold leading-tight">
+                        <div className="truncate text-[13px] font-semibold leading-tight">
                           {cat.title}
                         </div>
                         <div
-                          className={`mt-0.5 hidden truncate text-[12px] md:block ${
+                          className={`mt-0.5 hidden text-[12px] leading-snug md:line-clamp-2 ${
                             active ? "text-[var(--cs-on-secondary)]/80" : "text-[var(--cs-ink-2)]"
                           }`}
                         >
@@ -251,7 +253,7 @@ export function RightHelpDrawer() {
               {/* Top Header Bar */}
               <div className="mb-2 flex items-center justify-between gap-3 px-2">
                 <div className="min-w-0">
-                  <h2 className="truncate text-[22px] font-semibold tracking-tight text-[var(--cs-ink)]">
+                  <h2 className="text-[18px] leading-tight font-semibold tracking-tight text-[var(--cs-ink)]">
                     {activeCategoryMeta.title}
                   </h2>
                   <p className="mt-0.5 text-[14px] text-[var(--cs-ink-2)]">
@@ -264,6 +266,7 @@ export function RightHelpDrawer() {
 
                 <button
                   type="button"
+                  aria-label="Cerrar ayuda"
                   onClick={() => setHelpOpen(false)}
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--cs-surface)] text-[var(--cs-ink-2)] transition hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                 >
@@ -285,7 +288,7 @@ export function RightHelpDrawer() {
                           <code className="rounded-full bg-[var(--cs-shell)] px-3.5 py-1 font-mono text-[14px] font-semibold text-[var(--cs-primary)]">
                             /{cmd.id}
                           </code>
-                          <h3 className="text-[17px] font-semibold tracking-tight text-[var(--cs-ink)]">
+                          <h3 className="text-[15px] font-semibold tracking-tight text-[var(--cs-ink)]">
                             {cmd.label}
                           </h3>
                         </div>
@@ -294,15 +297,15 @@ export function RightHelpDrawer() {
                           <button
                             type="button"
                             onClick={() => void runCommand(cmd.id)}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--cs-primary)] px-4 py-1.5 text-[13px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105"
+                            className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--cs-primary)] px-4 py-1.5 text-[13px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105"
                           >
                             <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>Ejecutar en {activeProto.title}</span>
+                            <span className="truncate">Ejecutar en {activeProto.title}</span>
                           </button>
                         )}
                       </div>
 
-                      <p className="mt-2.5 text-[15px] leading-relaxed text-[var(--cs-ink)]">
+                      <p className="mt-2.5 text-pretty text-[14px] leading-relaxed text-[var(--cs-ink)]">
                         {cmd.shortDesc}
                       </p>
 

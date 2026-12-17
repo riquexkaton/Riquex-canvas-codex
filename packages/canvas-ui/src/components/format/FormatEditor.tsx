@@ -49,10 +49,12 @@ export function FormatEditor({
         "*",
       );
     let timer: number | undefined;
+    let lastBounds: number[] | undefined;
     // The tool stays armed independently of the current selection.
     function release(commit = false) {
       observer?.disconnect();
       cancelAnimationFrame(raf);
+      lastBounds = undefined;
       clearTimeout(timer);
       send(commit ? "commit" : "cancel");
       session = crypto.randomUUID();
@@ -86,6 +88,13 @@ export function FormatEditor({
         y = box.top + r.top * scale,
         w = r.width * scale,
         h = r.height * scale;
+      // Read geometry together. Avoid invalidating layout on every idle frame.
+      const width = host.offsetWidth;
+      const bounds = [x, y, w, h, box.top, width, innerWidth, innerHeight];
+      raf = requestAnimationFrame(position);
+      const previous = lastBounds;
+      if (previous && bounds.every((value, i) => previous[i] === value)) return;
+      lastBounds = bounds;
       Object.assign(outline.style, {
         left: x + "px",
         top: y + "px",
@@ -107,16 +116,9 @@ export function FormatEditor({
         (below ? innerHeight - top - 65 : top - ceiling - 7) < 285,
       );
       host.style.top = top + "px";
-      host.style.left =
-        Math.max(
-          8,
-          Math.min(
-            innerWidth - host.offsetWidth - 8,
-            x + (w - host.offsetWidth) / 2,
-          ),
-        ) + "px";
-      // Keep the text controls anchored while the menu opens on the roomier side.
-      const center = host.offsetLeft + host.offsetWidth / 2;
+      const hostLeft = Math.max(8, Math.min(innerWidth - width - 8, x + (w - width) / 2));
+      host.style.left = hostLeft + "px";
+      const center = hostLeft + width / 2;
       const left = center - 148;
       const right = innerWidth - center - 148;
       const side = Math.max(left,right) < 312 ? "stack" : right >= left ? "right" : "left";
@@ -125,7 +127,6 @@ export function FormatEditor({
         "--space",
         Math.max(90, below ? innerHeight - top - 65 : top - ceiling - 7) + "px",
       );
-      raf = requestAnimationFrame(position);
     }
     async function pick(e: MouseEvent) {
       e.stopPropagation();

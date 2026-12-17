@@ -51,6 +51,20 @@ type PreviewDocument = {
   kind: 'loader' | 'design' | 'error'
 }
 
+// Resolve theme colors in the shell because a sandboxed srcdoc cannot inherit them.
+function previewErrorHtml() {
+  const probe = document.createElement("span")
+  document.body.append(probe)
+  const tone = (token: string) => {
+    probe.style.color = "var(--cs-" + token + ")"
+    return getComputedStyle(probe).color
+  }
+  const background = tone("shell")
+  const text = tone("ink")
+  probe.remove()
+  return `<!doctype html><html lang="es"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:${background};color:${text};font:14px/1.5 system-ui;text-align:center"><p role="alert">No se pudo cargar el frame.<br>Vuelve a cargar la vista desde el menú del frame.</p></body></html>`
+}
+
 export function usePreviewDocument(
   id: string | undefined, token: number,
   {freeze, miniature=false, artboard=false}: {freeze: boolean; miniature?: boolean; artboard?: boolean}
@@ -68,7 +82,7 @@ export function usePreviewDocument(
         (_:string,key:string)=>'<script>'+window.rqScripts[key].replace(/<\/script/gi,'<\\/script')+'</script>')
       // Publishing an unchanged draft should not restart its iframe or lose its paint signal.
       setDoc(prev=>({id,html,token,kind,navigation:prev?.id===id && prev.html===html ? prev.navigation : token}))
-    }).catch(()=>{if(live)setDoc({id,token,navigation:token,kind:'error',html:'<p>No se pudo cargar el frame.</p>'})})
+    }).catch(()=>{if(live)setDoc({id,token,navigation:token,kind:'error',html:previewErrorHtml()})})
     return ()=>{live=false}
   },[id,token,freeze,miniature,artboard])
   return doc?.id===id ? doc : undefined

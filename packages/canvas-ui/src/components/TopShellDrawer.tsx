@@ -255,7 +255,8 @@ export function TopShellDrawer() {
     if (res.ok) upsertComment((await res.json()) as CanvasComment);
   };
 
-  const targetWidth = Math.min(EXPANDED_WIDTH, Math.max(300, viewportWidth - 108));
+  const availableWidth = Math.max(0, viewportWidth - 108);
+  const targetWidth = Math.min(EXPANDED_WIDTH, availableWidth);
 
   return (
     <div className="pointer-events-none absolute left-0 right-0 top-0 z-30 flex justify-center">
@@ -292,7 +293,7 @@ export function TopShellDrawer() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                style={{ width: collapsedWidth, x: "-50%" }}
+                style={{ width: Math.min(collapsedWidth, availableWidth), x: "-50%" }}
                 className="absolute left-1/2 top-0 flex h-[36px] items-center justify-center gap-2 whitespace-nowrap px-4 text-[11.5px] font-medium text-[var(--cs-ink-2)] transition-colors hover:text-[var(--cs-ink)]"
               >
                 {generatingAny || workingCount > 0 || curatingAny ? (
@@ -383,7 +384,7 @@ export function TopShellDrawer() {
 
                 <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
                   {visibleComments.length === 0 && (
-                    <div className="rounded-[18px] bg-[var(--cs-surface)] p-5 text-center text-[11.5px] text-[var(--cs-ink-3)]">
+                    <div className="os-squircle rounded-[18px] bg-[var(--cs-surface)] p-5 text-center text-[11.5px] text-[var(--cs-ink-3)]">
                       Presiona <kbd className="rounded bg-[var(--cs-shell)] px-1.5 py-0.5 font-mono">C</kbd> y haz clic sobre cualquier elemento para comentar.
                     </div>
                   )}

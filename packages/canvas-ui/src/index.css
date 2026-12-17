@@ -25,7 +25,7 @@
   /* Tonal Typography */
   --cs-ink: oklch(0.935 calc(var(--cs-chroma) * 0.22) var(--cs-hue));
   --cs-ink-2: oklch(0.735 calc(var(--cs-chroma) * 0.34) var(--cs-hue));
-  --cs-ink-3: oklch(0.545 calc(var(--cs-chroma) * 0.30) var(--cs-hue));
+  --cs-ink-3: oklch(0.71 calc(var(--cs-chroma) * 0.30) var(--cs-hue));
 
   /* Expressive Primary & Secondary Containers */
   --cs-primary: oklch(0.875 calc(var(--cs-chroma) * 1.15) var(--cs-hue));
@@ -71,7 +71,14 @@ pre,
   font-family: var(--font-mono) !important;
 }
 
-.os-squircle {
+/* Keep curvature independent of each component's radius and animation. */
+.os-squircle,
+.rq-context-menu,
+.rq-menu-item,
+.rq-active-marker,
+.rq-board .react-flow__resize-control.handle,
+.rq-jelly-track > :first-child,
+.rq-jelly-track > :last-child {
   corner-shape: squircle;
 }
 
@@ -733,4 +740,56 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
   .rq-menu-group::before { transition: clip-path var(--morph), opacity 140ms ease; }
   .rq-menu-options { transition: grid-template-rows var(--morph), opacity var(--morph); }
   .rq-menu-chevron { transition: transform var(--morph); }
+}
+
+/* Keep keyboard focus visible inside clipped panels and floating controls. */
+:is(.rq-shell, #cs-portal-root, [data-floating-ui-portal]) :is(button, input[type="range"], select):focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: -2px;
+}
+
+/* The short accent belongs to the writing surface, never the whole dock. */
+.rq-shell :is(input, textarea) {
+  caret-color: var(--cs-primary);
+}
+.rq-field:has(:is(input, textarea):focus),
+.rq-shell :is(textarea, input:not([type]), input:is([type="text"], [type="search"], [type="url"], [type="number"])):focus:not(.rq-field *) {
+  background-color: color-mix(in oklab, var(--cs-surface) 92%, var(--cs-primary));
+  background-image: linear-gradient(var(--cs-primary), var(--cs-primary));
+  background-size: 32px 2px;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  outline: none;
+}
+.rq-shell .rq-field :is(input, textarea):focus {
+  outline: none;
+}
+.rq-writing-area {
+  position: relative;
+  flex-shrink: 0;
+}
+.rq-shell .rq-writing-area:focus-within {
+  background: transparent;
+}
+.rq-writing-area:focus-within::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto auto -6px;
+  width: 2px;
+  height: 16px;
+  background: var(--cs-primary);
+}
+@media (forced-colors: active) {
+  .rq-shell :is(input, textarea):focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 1px;
+  }
+}
+.rq-shell :is(button[aria-pressed="true"], button[type="submit"]):focus-visible {
+  outline-color: var(--cs-ink);
+  outline-offset: 2px;
+}
+.rq-shell label:has(> input.sr-only:focus-visible) {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 2px;
 }

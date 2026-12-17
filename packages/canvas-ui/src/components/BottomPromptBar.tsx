@@ -544,7 +544,8 @@ export function BottomPromptBar() {
         "--rq-radius": { type: "spring" as const, stiffness: 380, damping: 32 }
       };
 
-  const targetWidth = Math.min(EXPANDED_WIDTH, Math.max(320, viewportWidth - 108));
+  const availableWidth = Math.max(0, viewportWidth - 108);
+  const targetWidth = Math.min(EXPANDED_WIDTH, availableWidth);
   const showNeko = useCanvasStore(s =>
     s.showNeko && !s.settingsOpen && !s.helpOpen && !s.referencesOpen && !s.dialog
   );
@@ -595,7 +596,7 @@ export function BottomPromptBar() {
             </span>
           </span>
         )}
-        <kbd className="rounded-[5px] px-1.5 py-0.5 font-mono text-[9.5px]">/</kbd>
+        <kbd className="os-squircle rounded-[5px] px-1.5 py-0.5 font-mono text-[9.5px]">/</kbd>
       </div>
 
       <div ref={containerRef} className="pointer-events-none relative">
@@ -645,7 +646,7 @@ export function BottomPromptBar() {
                     transition: { duration: 0.16, delay: 0.13, ease: [0.2, 0, 0, 1] }
                   }}
                   exit={{ opacity: 0, y: 3, transition: { duration: 0.08, ease: "easeOut" } }}
-                  style={{ width: collapsedWidth, x: "-50%" }}
+                  style={{ width: Math.min(collapsedWidth, availableWidth), x: "-50%" }}
                   className="absolute bottom-0 left-1/2 flex h-[36px] items-center justify-center gap-2 whitespace-nowrap px-4 text-[11.5px] font-medium text-[var(--cs-ink-2)] transition-colors hover:text-[var(--cs-ink)]"
                 >
                   <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
@@ -658,7 +659,7 @@ export function BottomPromptBar() {
                       </span>
                     </span>
                   )}
-                  <kbd className="rounded-[5px] bg-[var(--cs-surface)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--cs-ink-3)]">
+                  <kbd className="os-squircle rounded-[5px] bg-[var(--cs-surface)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--cs-ink-3)]">
                     /
                   </kbd>
                 </motion.button>
@@ -689,7 +690,7 @@ export function BottomPromptBar() {
                   }}
                   exit={{ opacity: 0, y: 4, transition: { duration: 0.08, ease: "easeOut" } }}
                   style={{ width: targetWidth, x: "-50%" }}
-                  className={`absolute bottom-0 left-1/2 flex flex-col gap-2 px-4 pb-3 pt-3.5 ${
+                  className={`absolute bottom-0 left-1/2 flex max-h-[70dvh] flex-col gap-2 overflow-y-auto px-4 pb-3 pt-3.5 max-[428px]:px-2.5 ${
                     isDraggingFile ? "ring-2 ring-inset ring-[var(--cs-primary)]" : ""
                   }`}
                 >
@@ -785,7 +786,7 @@ export function BottomPromptBar() {
                       {attachments.map((att) => (
                         <div
                           key={att.id}
-                          className="group relative h-12 w-12 overflow-hidden rounded-[12px] bg-[var(--cs-surface)]"
+                          className="group relative h-12 w-12 overflow-hidden os-squircle rounded-[12px] bg-[var(--cs-surface)]"
                         >
                           <img
                             src={att.dataUrl}
@@ -795,7 +796,8 @@ export function BottomPromptBar() {
                           <button
                             type="button"
                             onClick={() => removeAttachment(att.id)}
-                            className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100"
+                            aria-label="Quitar imagen"
+                            className="absolute right-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100"
                           >
                             <X className="h-2.5 w-2.5" />
                           </button>
@@ -804,42 +806,45 @@ export function BottomPromptBar() {
                     </div>
                   )}
 
-                  <textarea
-                    ref={textareaRef}
-                    rows={2}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
-                    onPaste={(e) => {
-                      const files = Array.from(e.clipboardData.items)
-                        .filter((item) => item.type.startsWith("image/"))
-                        .map((item) => item.getAsFile())
-                        .filter((f): f is File => Boolean(f));
-                      if (files.length > 0) {
-                        e.preventDefault();
-                        void addImageFiles(files);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        void handleSubmit();
-                      } else if (e.key === "Escape") {
-                        if (targetMenuOpen) {
-                          setTargetMenuOpen(false);
-                        } else {
-                          setLauncherOpen(false);
+                  <div className="rq-field rq-writing-area">
+                    <textarea
+                      ref={textareaRef}
+                      aria-label="Instrucciones para Codex"
+                      rows={2}
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      onPaste={(e) => {
+                        const files = Array.from(e.clipboardData.items)
+                          .filter((item) => item.type.startsWith("image/"))
+                          .map((item) => item.getAsFile())
+                          .filter((f): f is File => Boolean(f));
+                        if (files.length > 0) {
+                          e.preventDefault();
+                          void addImageFiles(files);
                         }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          void handleSubmit();
+                        } else if (e.key === "Escape") {
+                          if (targetMenuOpen) {
+                            setTargetMenuOpen(false);
+                          } else {
+                            setLauncherOpen(false);
+                          }
+                        }
+                      }}
+                      placeholder={
+                        explicitEditProto
+                          ? `¿Qué quieres cambiar en "${explicitEditProto.title}"? (o usa /polish, /audit)…`
+                          : linkedPrototypes.length > 0
+                            ? "Describe un cambio o pide un nuevo diseño (la IA decide)…"
+                            : "Describe la página o dashboard (puedes pegar imágenes o usar /comandos)…"
                       }
-                    }}
-                    placeholder={
-                      explicitEditProto
-                        ? `¿Qué quieres cambiar en "${explicitEditProto.title}"? (o usa /polish, /audit)…`
-                        : linkedPrototypes.length > 0
-                          ? "Describe un cambio o pide un nuevo diseño (la IA decide)…"
-                          : "Describe la página o dashboard (puedes pegar imágenes o usar /comandos)…"
-                    }
-                    className="w-full resize-none bg-transparent text-[12.5px] leading-relaxed text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
-                  />
+                      className="rq-composer-input block w-full resize-none bg-transparent text-[12.5px] leading-relaxed text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
+                    />
+                  </div>
 
                   {/* Inline borderless target switcher (Auto · IA decide / Crear nuevo frame / Frame específico) */}
                   {targetMenuOpen && linkedPrototypes.length > 0 && (
@@ -919,7 +924,7 @@ export function BottomPromptBar() {
                   )}
 
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-[428px]:gap-1">
                       <input
                         ref={fileInputRef}
                         type="file"
@@ -943,7 +948,7 @@ export function BottomPromptBar() {
                       </Tooltip>
 
                       {explicitEditProto ? (
-                        <div className="flex h-7 max-w-[260px] items-center gap-0.5 rounded-full bg-[var(--cs-secondary-container)] pl-2.5 pr-1 text-[11px] font-medium text-[var(--cs-on-secondary)]">
+                        <div className="flex h-7 max-w-[min(260px,100%)] items-center gap-0.5 rounded-full bg-[var(--cs-secondary-container)] pl-2.5 pr-1 text-[11px] font-medium text-[var(--cs-on-secondary)]">
                           <button
                             type="button"
                             onClick={() => setTargetMenuOpen((v) => !v)}
@@ -1053,6 +1058,7 @@ export function BottomPromptBar() {
                     <motion.button
                       whileTap={{ scale: 0.9 }}
                       type="submit"
+                      aria-label="Enviar a Codex"
                       disabled={(!text.trim() && attachments.length === 0) || sending}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--cs-primary)] text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-35"
                     >

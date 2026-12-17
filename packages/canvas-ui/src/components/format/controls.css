@@ -6,7 +6,16 @@ section {
   position: relative;
   z-index: 1;
 }
-.os-squircle {
+.os-squircle,
+#bar,
+#preview,
+#sizes,
+#hint,
+.options,
+.family-options .line,
+.track:before,
+.track:after,
+.track i {
   corner-shape: squircle;
 }
 button,
@@ -470,8 +479,22 @@ article {
 .family-options .line {background:var(--cs-shell);border-radius:16px;padding:0 10px;height:36px}
 .family-options .line svg {width:16px;height:16px}
 .family-options .line input {background:transparent;min-width:0}
-input:focus {outline:none}
-.family-options .line:focus-within {background:color-mix(in srgb,var(--cs-primary) 9%,var(--cs-shell))}
+input:not([type="range"]):focus {
+  caret-color: var(--cs-primary);
+  outline: none;
+}
+.field:focus-within,
+.family-options .line:focus-within,
+input:not([type="range"], .field input, .family-options .line input):focus {
+  background-color: color-mix(in oklab, var(--cs-surface) 92%, var(--cs-primary));
+  background-image: linear-gradient(var(--cs-primary), var(--cs-primary));
+  background-size: 32px 2px;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  input:focus-visible { outline: 2px solid Highlight !important }
+}
 .family-options .choices button[aria-pressed=false] svg {display:none}
 .weight-options .choices {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .options.weight-options .choices button {

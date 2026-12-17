@@ -113,7 +113,7 @@ export function Tooltip({
                       {label}
                     </span>
                     {shortcut && (
-                      <kbd className="rounded-[7px] bg-[var(--cs-shell)] px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[var(--cs-primary)]">
+                      <kbd className="os-squircle rounded-[7px] bg-[var(--cs-shell)] px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[var(--cs-primary)]">
                         {shortcut}
                       </kbd>
                     )}

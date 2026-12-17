@@ -26,16 +26,19 @@ class CanvasErrorBoundary extends Component<
     if (this.state.error) {
       return (
         <div
+          role="alert"
           style={{
             padding: 24,
-            background: "#0d0d0f",
-            color: "#fca5a5",
-            fontFamily: "monospace",
+            maxHeight: "100%",
+            overflow: "auto",
+            background: "var(--cs-shell)",
+            color: "var(--cs-ink)",
+            fontFamily: "var(--font-mono)",
             fontSize: 12,
             whiteSpace: "pre-wrap"
           }}
         >
-          <h2 style={{ color: "#ef6461", marginBottom: 8 }}>
+          <h2 style={{ color: "var(--cs-coral)", marginBottom: 8 }}>
             Riquex Canvas — Error de renderizado
           </h2>
           {this.state.error}

@@ -271,6 +271,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                 </h2>
                 <button
                   type="button"
+                  aria-label="Cerrar ajustes"
                   onClick={() => setSettingsOpen(false)}
                   className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--cs-surface)] text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                 >
@@ -302,6 +303,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                             <span>{currentHex.toUpperCase()}</span>
                             <input
                               type="color"
+                              aria-label="Color de la interfaz"
                               value={currentHex}
                               onChange={(e) => {
                                 const { hue, intensity } = hexToAccent(e.target.value);
@@ -323,6 +325,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                           </div>
                           <input
                             type="range"
+                            aria-label="Tono" aria-valuetext={accentHue + "°"}
                             min={0}
                             max={360}
                             value={accentHue}
@@ -340,6 +343,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                           </div>
                           <input
                             type="range"
+                            aria-label="Intensidad tonal" aria-valuetext={accentIntensity + "%"}
                             min={0}
                             max={100}
                             value={accentIntensity}
@@ -429,8 +433,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
                     </div>
                     {showNeko && <div className="os-squircle rounded-[22px] bg-[var(--cs-surface)] p-4">
-                      <div className="relative mb-4 flex min-h-20 items-center justify-end gap-3 rounded-2xl bg-[var(--cs-shell)] pr-2 pl-3">
-                        {nekoLevel !== "silent" && <p key={nekoLevel} className="rounded-[18px_18px_5px_18px] bg-[var(--cs-secondary-container)] px-3 py-2 text-xs text-[var(--cs-on-secondary)]">
+                      <div className="relative mb-4 flex min-h-20 items-center justify-end gap-3 os-squircle rounded-2xl bg-[var(--cs-shell)] pr-2 pl-3">
+                        {nekoLevel !== "silent" && <p key={nekoLevel} className="os-squircle rounded-[18px_18px_5px_18px] bg-[var(--cs-secondary-container)] px-3 py-2 text-xs text-[var(--cs-on-secondary)]">
                           {nekoLevel === "balanced" ? "Pulsa C para comentar un elemento." : "¡Gemelos! ¿Probamos otra idea en la copia?"}
                         </p>}
                         <NekoAvatar key={nekoLevel} preview mood={nekoLevel === "silent" ? "sleep" : nekoLevel === "balanced" ? "alert" : "sent"} />
@@ -443,7 +447,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                           ["expressive", "Expresivo", "Todo lo anterior, más comentarios y reacciones al trabajar."]
                         ] as const).map(([value, label, detail]) => (
                           <button type="button" key={value} aria-pressed={nekoLevel === value} onClick={() => setNekoLevel(value)}
-                            className={"flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors " + (nekoLevel === value
+                            className={"flex w-full items-center gap-3 os-squircle rounded-2xl px-4 py-3 text-left transition-colors " + (nekoLevel === value
                               ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                               : "bg-[var(--cs-surface-high)] text-[var(--cs-ink)] hover:bg-[var(--cs-surface-highest)]")}>
                             <span className={"size-4 shrink-0 rounded-full border-[var(--cs-primary)] motion-safe:transition-[border-width] " + (nekoLevel === value ? "border-[5px]" : "border-2 opacity-60")} />
@@ -493,7 +497,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                         <div className="grid grid-cols-2 gap-2">
                           {([["economy","Económica"],["balanced","Equilibrada"],["full","Exhaustiva"],["off","Desactivada"]] as const).map(([mode,label]) =>
                             <button key={mode} type="button" aria-pressed={reviewMode === mode} onClick={() => setReviewMode(mode)}
-                              className={"rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
+                              className={"os-squircle rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
                                 ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
                                 : "bg-[var(--cs-surface-highest)] text-[var(--cs-ink)]")}>{label}</button>)}
                         </div>

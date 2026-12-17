@@ -26,6 +26,30 @@ export function CanvasClock() {
   const [now, setNow] = useState(() => new Date());
   const [compact, setCompact] = useState(false);
 
+  // Keep the time out of the dock's path, including long status messages.
+  useEffect(() => {
+    const el = clock.current;
+    const dock = el?.closest(".rq-shell")?.querySelector(".rq-dock-top");
+    const time = el?.querySelector("time b");
+    if (!compact || !el || !dock || !time) return;
+    const measure = () => {
+      el.style.visibility = dock.getBoundingClientRect().right + 8 > time.getBoundingClientRect().left
+        ? "hidden" : "";
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    observer.observe(time);
+    window.addEventListener("resize", measure);
+    el.addEventListener("transitionend", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      el.removeEventListener("transitionend", measure);
+      el.style.visibility = "";
+    };
+  }, [compact]);
+
   useEffect(() => {
     let timer: number;
     function refresh() {

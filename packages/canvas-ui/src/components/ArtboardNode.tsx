@@ -667,7 +667,7 @@ export const ArtboardNode = memo(function ArtboardNode({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.96 }}
                 transition={M3_SPRING_FAST}
-                className="pointer-events-none absolute left-1/2 top-4 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--cs-primary)]/45 bg-[var(--cs-shell)]/92 px-3.5 py-1.5 text-[11px] font-medium text-[var(--cs-ink)] shadow-lg backdrop-blur-md"
+                className="pointer-events-none absolute left-1/2 top-4 z-30 flex max-w-[calc(100%-32px)] -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--cs-surface-high)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--cs-ink)]"
               >
                 {activeOperation.kind === "scan" ? (
                   <ScanEye className="h-3.5 w-3.5 shrink-0 animate-pulse text-[var(--cs-primary)]" />

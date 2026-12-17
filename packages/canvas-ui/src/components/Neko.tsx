@@ -200,7 +200,7 @@ export function Neko({ open, text, sending, result, feedback, canPrepare, onAdvi
     <>
       <div aria-live={feedback ? "polite" : "off"} aria-atomic="true">
         {message && (
-          <div className="rq-neko-comment" data-action={!!fix}
+          <div className="rq-neko-comment os-squircle" data-action={!!fix}
             onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
             {fix && <div className="mb-1 flex gap-2 text-[11px] text-[var(--cs-ink-2)]">
