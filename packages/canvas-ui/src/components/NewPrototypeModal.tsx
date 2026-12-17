@@ -1,4 +1,4 @@
-import { MorphPill } from "./MorphPill";
+import { SlidingPill } from "./MorphPill";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AppWindow, Sparkles, X } from "lucide-react";
@@ -15,6 +15,49 @@ interface NewPrototypeModalProps {
 }
 
 type ModalMode = "ai" | "blank";
+
+function FrameOptions<T extends string | boolean>({ label, options, value, onChange, className }: {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  className: string;
+}) {
+  const [requested, setRequested] = useState<T>();
+  const index = options.findIndex(option => option.id === value);
+  return (
+    <div role="group" aria-label={label}
+      onAnimationEnd={() => setRequested(undefined)}
+      className={`rq-options relative isolate flex overflow-hidden rounded-full bg-[var(--cs-surface)] px-0.5 py-1 font-medium ${className}`}>
+      {/* Keep the slide in row coordinates when the form changes height. */}
+      <div className="pointer-events-none absolute inset-x-0.5 inset-y-1">
+        <SlidingPill
+          index={index}
+          steps={options.length - 1}
+          moving={requested === value}
+          className={options.length === 2 ? "h-full w-1/2 px-0.5" : "h-full w-1/3 px-0.5"}
+        />
+      </div>
+      {options.map(option => (
+        <button
+          key={String(option.id)}
+          type="button"
+          aria-pressed={value === option.id}
+          onClick={() => {
+            if (value === option.id) return;
+            setRequested(option.id);
+            onChange(option.id);
+          }}
+          className={`relative mx-0.5 min-w-0 flex-1 rounded-full py-1.5 ${
+            value === option.id ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeModalProps) {
   const {
@@ -50,8 +93,8 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    setModalMode(canUseAi ? "ai" : "blank");
+    // Resolve the default before the dialog mounts, including after closing in blank mode.
+    if (!open) setModalMode(canUseAi ? "ai" : "blank");
   }, [open, canUseAi]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -152,6 +195,7 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
         }
       }}>
         {open && (
+          // Keep the mode buttons at the same height in both forms.
           <motion.div
             key="new-proto-backdrop"
             initial={{ opacity: 0 }}
@@ -161,7 +205,7 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) onClose();
             }}
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4"
+            className="fixed inset-0 z-[120] flex items-start justify-center bg-black/55 px-4 pb-4 pt-[max(1rem,50dvh-15.5rem)]"
           >
             <motion.div
               key="new-proto-card"
@@ -188,32 +232,16 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                 </button>
               </div>
 
-              <div className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-[var(--cs-surface)] p-1">
-                {(
-                  [
-                    { id: "ai", label: "Diseñar con IA" },
-                    { id: "blank", label: "Frame en blanco" }
-                  ] as const
-                ).map((tab) => {
-                  const active = modalMode === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setModalMode(tab.id)}
-                      className={`relative isolate rounded-full py-1.5 text-[11.5px] font-medium transition-colors ${
-                        active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-                      }`}
-                    >
-                      {active && (
-                        <MorphPill id="new-proto-mode" />
-                      )}
-                      <span className="relative z-10">{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <FrameOptions
+                label="Modo de creación"
+                className="mb-4 text-[11.5px]"
+                value={modalMode}
+                onChange={setModalMode}
+                options={[
+                  { id: "ai", label: "Diseñar con IA" },
+                  { id: "blank", label: "Frame en blanco" }
+                ]}
+              />
 
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 {modalMode === "ai" ? (
@@ -263,59 +291,33 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                   <span className="mb-1.5 block px-1 text-[11px] font-medium text-[var(--cs-ink-2)]">
                     Viewport
                   </span>
-                  <div className="grid grid-cols-3 gap-1 rounded-full bg-[var(--cs-surface)] p-1">
-                    {(["desktop", "tablet", "mobile"] as const).map((v) => {
-                      const active = viewport === v;
-                      return (
-                        <button
-                          key={v}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setViewport(v)}
-                          className={`relative isolate rounded-full py-1.5 text-[11.5px] font-medium capitalize transition-colors ${
-                            active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-                          }`}
-                        >
-                          {active && (
-                            <MorphPill id="new-proto-vp" />
-                          )}
-                          <span className="relative z-10">{v}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <FrameOptions
+                    label="Viewport"
+                    className="text-[11.5px]"
+                    value={viewport}
+                    onChange={setViewport}
+                    options={[
+                      { id: "desktop", label: "Desktop" },
+                      { id: "tablet", label: "Tablet" },
+                      { id: "mobile", label: "Mobile" }
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <span className="mb-1.5 block px-1 text-[11px] font-medium text-[var(--cs-ink-2)]">
                     Vista del frame
                   </span>
-                  <div className="grid grid-cols-2 gap-1 rounded-full bg-[var(--cs-surface)] p-1">
-                    {(
-                      [
-                        { id: true, label: "Interactivo (viewport)" },
-                        { id: false, label: "Estático (página completa)" }
-                      ] as const
-                    ).map((opt) => {
-                      const active = interactive === opt.id;
-                      return (
-                        <button
-                          key={String(opt.id)}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setInteractive(opt.id)}
-                          className={`relative isolate rounded-full py-1.5 text-[11px] font-medium transition-colors ${
-                            active ? "text-[var(--cs-on-primary)]" : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
-                          }`}
-                        >
-                          {active && (
-                            <MorphPill id="new-proto-interactive" />
-                          )}
-                          <span className="relative z-10">{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <FrameOptions
+                    label="Vista del frame"
+                    className="text-[11px]"
+                    value={interactive}
+                    onChange={setInteractive}
+                    options={[
+                      { id: true, label: "Interactivo (viewport)" },
+                      { id: false, label: "Estático (página completa)" }
+                    ]}
+                  />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2">

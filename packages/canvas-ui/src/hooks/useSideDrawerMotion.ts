@@ -11,9 +11,17 @@ export function useSideDrawerMotion(): Pick<MotionProps, "initial" | "animate" |
       transition: { duration: 0.12 }
     } satisfies MotionProps;
   }
+  // Share the original spring offset with the two joins at the canvas edge.
   return {
-    initial: { x: "104%" },
-    animate: { x: "0%", transition: { ...M3_DRAWER_OPEN, damping: 31 } },
-    exit: { x: "104%", transition: M3_DRAWER_CLOSE }
+    initial: { "--rq-drawer-x": "104%", "--rq-drawer-join": "0px" },
+    animate: {
+      "--rq-drawer-x": "0%",
+      "--rq-drawer-join": "20px",
+      transition: {
+        "--rq-drawer-x": { ...M3_DRAWER_OPEN, damping: 31 },
+        "--rq-drawer-join": { ...M3_DRAWER_OPEN, delay: 0.06 }
+      }
+    },
+    exit: { "--rq-drawer-x": "104%", "--rq-drawer-join": "0px", transition: M3_DRAWER_CLOSE }
   } satisfies MotionProps;
 }

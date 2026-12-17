@@ -1,5 +1,5 @@
 import { DockSurface } from "./CanvasBackground";
-import { MorphPill } from "./MorphPill";
+import { MorphPill, PillGroup } from "./MorphPill";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -45,7 +45,7 @@ import { formatPreview } from "./format/preview";
 export function InteractivePlayerModal() {
   const [playerFrame, setPlayerFrame] = useState<HTMLIFrameElement | null>(null);
   const closeFormat = useCallback(() => useCanvasStore.getState().setMode("interact"), []);
-  const [viewport, setViewport] = useState<PlayerViewport>("full");
+  const [selectedViewport, setViewport] = useState<PlayerViewport | null>(null);
   const [notchHidden, setNotchHidden] = useState(false);
   const [notchPeeking, setNotchPeeking] = useState(false);
   const [copiedHtml, setCopiedHtml] = useState(false);
@@ -80,6 +80,9 @@ export function InteractivePlayerModal() {
     [playingPrototypeId, prototypes]
   );
 
+  const viewport = selectedViewport ?? (
+    prototype?.viewport === "mobile" || prototype?.viewport === "tablet" ? prototype.viewport : "full"
+  );
   const reloadToken = prototype ? reloadTokens[prototype.id] ?? 0 : 0;
   const preview = usePreview(prototype?.id, reloadToken, false);
 
@@ -90,12 +93,9 @@ export function InteractivePlayerModal() {
 
   // Reset default viewport & notch visibility when switching which prototype is playing
   useEffect(() => {
-    if (!prototype) return;
+    setViewport(null);
     setNotchHidden(false);
     setNotchPeeking(false);
-    if (prototype.viewport === "mobile") setViewport("mobile");
-    else if (prototype.viewport === "tablet") setViewport("tablet");
-    else setViewport("full");
   }, [prototype?.id]);
 
   // Unhide notch automatically whenever leaving fullscreen mode
@@ -191,7 +191,7 @@ export function InteractivePlayerModal() {
                 <span className="h-4 w-px bg-[var(--cs-outline)]" />
 
                 {/* Responsive Viewport Switcher */}
-                <div className="flex items-center gap-0.5 rounded-full bg-[var(--cs-surface)] p-0.5">
+                <PillGroup label="Viewport del reproductor" value={viewport} className="flex items-center gap-0.5 rounded-full bg-[var(--cs-surface)] p-0.5">
                   {PLAYER_VIEWPORTS.map(({ id, label, icon: Icon }) => {
                     const active = viewport === id;
                     return (
@@ -200,21 +200,21 @@ export function InteractivePlayerModal() {
                           type="button"
                           aria-label={label} aria-pressed={active}
                           onClick={() => setViewport(id)}
-                          className={`relative isolate flex h-6 w-7 items-center justify-center rounded-full transition-colors ${
+                          className={`relative flex h-6 w-7 items-center justify-center rounded-full transition-colors ${
                             active
                               ? "text-[var(--cs-on-primary)]"
                               : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                           }`}
                         >
                           {active && (
-                            <MorphPill id="player-vp-pill" />
+                            <MorphPill />
                           )}
                           <Icon className="relative z-10 h-3 w-3" />
                         </button>
                       </Tooltip>
                     );
                   })}
-                </div>
+                </PillGroup>
 
                 <span className="h-4 w-px bg-[var(--cs-outline)]" />
 

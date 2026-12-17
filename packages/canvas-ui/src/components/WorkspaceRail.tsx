@@ -108,7 +108,7 @@ function FrameTray({ frames, active, choose, close }: {
   const [visible, setVisible] = useState(5);
   const input = useRef<HTMLInputElement>(null);
   const focusFrame = useRef(false);
-  const direction = useRef(1);
+  const direction = useRef(0);
   const results = matchingFrames(frames, query);
   const total = results.length;
   const index = Math.max(0, results.findIndex(({ frame }) => frame.id === cursor));
@@ -178,6 +178,7 @@ function FrameTray({ frames, active, choose, close }: {
           <div className="flex min-w-0 flex-1 items-center justify-center gap-3">
             {results.slice(start, start + visible).map(({frame, i}, slot) => {
               const current = start + slot === index;
+              const moving = !reduced && direction.current !== 0;
               const bend = direction.current > 0 ? "24px 9px 9px 24px" : "9px 24px 24px 9px";
               return <motion.button key={frame.id} layout={reduced ? false : "position"}
                 aria-current={current} aria-label={number(i) + " " + frame.title} title={frame.title}
@@ -194,11 +195,11 @@ function FrameTray({ frames, active, choose, close }: {
                     layoutId={reduced ? undefined : "frame-tray-selection"}
                     transition={M3_SPRING_SPATIAL}
                     className="pointer-events-none absolute inset-0">
-                    <motion.div initial={reduced ? false : { borderRadius: bend }}
-                      animate={reduced ? {} : {
+                    <motion.div initial={moving ? { borderRadius: bend } : false}
+                      animate={moving ? {
                         borderRadius: [bend, "26px 26px 26px 26px", "14px 14px 14px 14px"],
                         scaleX: [1, 1.055, 1], scaleY: [1, .9, 1]
-                      }}
+                      } : {}}
                       transition={{ duration: .36, ease: "easeOut" }}
                       className="absolute inset-0 os-squircle rounded-[14px] border-2 border-[var(--cs-primary)] opacity-75" />
                   </motion.div>}

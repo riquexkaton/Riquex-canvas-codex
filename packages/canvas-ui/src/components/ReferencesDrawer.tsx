@@ -1,6 +1,6 @@
 import { DockSurface } from "./CanvasBackground";
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
-import { MorphPill } from "./MorphPill";
+import { MorphPill, PillGroup } from "./MorphPill";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -1705,7 +1705,7 @@ export function ReferencesDrawer() {
                 </div>
 
                 {/* Tone quick filter */}
-                <div className="flex items-center gap-1 rounded-full bg-[var(--cs-surface)] p-1">
+                <PillGroup label="Tono de referencia" value={toneFilter} className="flex items-center gap-1 rounded-full bg-[var(--cs-surface)] p-1">
                   {(
                     [
                       { id: "all", label: "Todos" },
@@ -1721,18 +1721,18 @@ export function ReferencesDrawer() {
                         type="button"
                         onClick={() => setToneFilter(t.id)}
                         aria-pressed={active}
-                        className={`relative isolate flex-1 rounded-full py-1 text-[10.5px] font-medium transition-colors ${
+                        className={`relative flex-1 rounded-full py-1 text-[10.5px] font-medium transition-colors ${
                           active
                             ? "text-[var(--cs-on-primary)]"
                             : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                         }`}
                       >
-                        {active && <MorphPill id="reference-tone" />}
+                        {active && <MorphPill />}
                         {t.label}
                       </button>
                     );
                   })}
-                </div>
+                </PillGroup>
 
                 {/* Segmented Category Stack */}
                 <div className="flex flex-row gap-1 overflow-x-auto md:flex-1 md:flex-col md:overflow-y-auto">

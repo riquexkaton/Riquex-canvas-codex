@@ -1,6 +1,6 @@
 import { suggestTip } from "../hooks/useNekoFeedback";
 import { WorkspaceRail } from "./WorkspaceRail";
-import { MorphPill } from "./MorphPill";
+import { MorphPill, PillGroup } from "./MorphPill";
 import { motion } from "motion/react";
 import { useReactFlow } from "@xyflow/react";
 import {
@@ -140,7 +140,7 @@ export function LeftShellRail() {
           <path d="M16 14H35C43.284 14 50 20.716 50 29C50 35.1 46.35 40.35 41.1 42.7L50 52H37.5L29.8 43.5H26V52H16V14ZM26 23V34.5H34.5C37.8 34.5 40 32.2 40 28.75C40 25.3 37.8 23 34.5 23H26Z" />
           <circle cx="48" cy="16" r="4.5" />
         </svg>
-        <div className="flex flex-col items-center gap-1 rounded-full bg-[var(--rq-rail-group)] p-1">
+        <PillGroup label="Herramientas" value={mode} vertical className="flex flex-col items-center gap-1 rounded-full bg-[var(--rq-rail-group)] p-1">
           {TOOLS.map(({ mode: toolMode, label, description, shortcut, icon: Icon }) => {
             const active = mode === toolMode;
             return (
@@ -160,21 +160,21 @@ export function LeftShellRail() {
                     if (!active && (toolMode === "pick" || toolMode === "free-pin" || toolMode === "move")) suggestTip(toolMode);
                     setMode(active && toolMode === "format" ? "move" : toolMode);
                   }}
-                  className={`relative isolate flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                  className={`relative flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                     active
                       ? "text-[var(--cs-on-primary)]"
                       : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                   }`}
                 >
                   {active && (
-                    <MorphPill id="cs-rail-active-tool" vertical />
+                    <MorphPill />
                   )}
                   <Icon className="relative z-10 h-3.5 w-3.5" />
                 </motion.button>
               </Tooltip>
             );
           })}
-        </div>
+        </PillGroup>
       </div>
 
       {visiblePrototypes.length > 1 ? (

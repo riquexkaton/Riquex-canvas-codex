@@ -51,6 +51,76 @@ test('Panel: foco modal, nombres accesibles y espacio para escribir en 320 px',a
    assert.equal(await page.locator('.rq-clock[data-compact=true]').isVisible(),false)
  }finally{await browser.close()}
 })
+test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=>{
+ const w=await workspace('panel-controls')
+ const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
+ const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
+ try{
+   const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'no-preference'})
+   page.setDefaultTimeout(8000)
+   await page.goto(url)
+   const button=name=>page.getByRole('button',{name})
+   const drawer=page.locator('.rq-side-drawer')
+   const dialog=page.getByRole('dialog',{name:'Nuevo frame'})
+   await page.evaluate(()=>{
+     window.stretches=[]
+     document.addEventListener('animationstart',event=>{
+       if(event.animationName==='rq-stretch-x')
+         window.stretches.push(event.target.closest('[role="group"], [role="switch"]').ariaLabel)
+     })
+   })
+   const changes=()=>page.evaluate(()=>new Promise(resolve=>{
+     requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(window.stretches.splice(0))))
+   }))
+   await button('Ajustes y color').click()
+   const toggle=page.getByRole('switch',{name:'Interfaz translúcida'})
+   await toggle.waitFor()
+   await button(/Canvas Gelatina/).click()
+   await button(/Apariencia Color/).click()
+   assert.deepEqual(await changes(),[])
+   await toggle.press('Space')
+   assert.deepEqual(await changes(),['Interfaz translúcida'])
+   // Freeze the spring at its overshoot and check the join against the canvas edge.
+   const edge=await drawer.evaluate(el=>{
+     el.style.setProperty('--rq-drawer-x','-1.15%','important')
+     const delta=el.querySelector('.rq-dock-surface').getBoundingClientRect().right-el.parentElement.getBoundingClientRect().right
+     el.style.removeProperty('--rq-drawer-x')
+     return {delta,filter:getComputedStyle(el).backdropFilter}
+   })
+   assert.ok(edge.delta>=0 && edge.delta<=1.1,JSON.stringify(edge))
+   assert.equal(edge.filter,'none')
+   await button(/Frames y Sesión/).click()
+   await button(/^Nuevo$/).click()
+   await dialog.waitFor()
+   await drawer.waitFor({state:'hidden'})
+   assert.deepEqual(await changes(),[])
+   const row=dialog.getByRole('group',{name:'Modo de creación'})
+   const top=(await row.boundingBox()).y
+   await button('Frame en blanco').click()
+   assert.deepEqual(await changes(),['Modo de creación'])
+   assert.ok(Math.abs((await row.boundingBox()).y-top)<1)
+   for(const group of await dialog.getByRole('group').all()){
+     const aligned=await group.evaluate(el=>{
+       const pill=el.querySelector('.rq-pill').getBoundingClientRect()
+       const option=el.querySelector('button[aria-pressed=true]').getBoundingClientRect()
+       return Math.abs(pill.top+pill.height/2-option.top-option.height/2)<1
+     })
+     assert.ok(aligned)
+   }
+   await button('Mobile').click()
+   assert.deepEqual(await changes(),['Viewport'])
+   await dialog.getByRole('textbox',{name:'Título'}).fill('Frame temporal')
+   await button('Crear frame').click()
+   await dialog.waitFor({state:'hidden'})
+   const [frame]=(await w.state()).prototypes
+   assert.equal(frame.viewport,'mobile')
+   await button(/^(Play|Probar prototipo)$/).click()
+   await button(/Mobile \(390/).waitFor()
+   assert.deepEqual(await changes(),[])
+   await button(/Tablet \(768/).click()
+   assert.deepEqual(await changes(),['Viewport del reproductor'])
+ }finally{await browser.close()}
+})
 test('Islas líquidas espera al diseño y se retira al publicar sin recargarlo',async()=>{
  const w=await workspace('liquid-islands')
  const {id}=await w.begin({action:'create',title:'Vista previa'})

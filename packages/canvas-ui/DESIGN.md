@@ -149,6 +149,8 @@ Los adjuntos se presentan en cápsulas de hasta 200 px con texto truncado. La pe
 
 Usa los [resortes compartidos](src/lib/motion.ts) para respuestas rápidas y desplazamientos. El cambio de tamaño del dispositivo emplea 330 ms con `cubic-bezier(.28,.82,.34,1.09)` cuando se permite movimiento. Mantén la selección comprensible con movimiento reducido.
 
+Los interruptores y selectores aparecen en su posición final. Reserva el deslizamiento y el estiramiento de 380 ms para una selección que cambie por acción de la persona, incluido el teclado. Abrir un panel, restaurar preferencias, cambiar de sección, crear un frame o reorganizar el formulario debe conservar quietos los indicadores ajenos a la acción. Calcula el recorrido dentro de cada grupo. Comprueba los fotogramas intermedios y las dos uniones del panel lateral con y sin transparencia.
+
 ## Do's and Don'ts
 
 ### Do:

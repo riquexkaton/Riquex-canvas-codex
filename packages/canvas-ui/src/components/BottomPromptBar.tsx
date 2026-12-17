@@ -2,7 +2,7 @@
 import { DockSurface } from "./CanvasBackground";
 import { dismissCue, useNekoFeedback } from "../hooks/useNekoFeedback";
 import { Neko } from "./Neko";
-import { MorphPill } from "./MorphPill";
+import { MorphPill, PillGroup } from "./MorphPill";
 import { useSyncExternalStore, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -98,6 +98,20 @@ function subscribeLayout(update: () => void) {
 }
 
 const floatingComposer = () => document.documentElement.hasAttribute("data-rq-floating");
+
+function InteractionLabel({ interactive, children }: { interactive: boolean; children: React.ReactNode }) {
+  const label = useRef<HTMLSpanElement>(null);
+  const previous = useRef(interactive);
+  useLayoutEffect(() => {
+    if (previous.current !== interactive) label.current?.classList.add("rq-inline-switch");
+    previous.current = interactive;
+  }, [interactive]);
+  return (
+    <span ref={label} key={String(interactive)} className="flex items-center gap-1.5">
+      {children}
+    </span>
+  );
+}
 
 export function BottomPromptBar() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -721,7 +735,7 @@ export function BottomPromptBar() {
                   {/* Pinned References from Biblioteca de Buen Gusto + Faithful/Inspire Mode Toggle */}
                   {pinnedRefObjects.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <div className="inline-flex h-6 items-center rounded-full bg-[var(--cs-surface)] p-0.5 text-[10px] font-semibold">
+                      <PillGroup label="Modo de referencia" value={referenceMode} className="inline-flex h-6 items-center rounded-full bg-[var(--cs-surface)] p-0.5 text-[10px] font-semibold">
                         <Tooltip
                           label="Modo Fiel"
                           description="Lee la captura Retina, Google Fonts, tokens reales y skeleton.html para replicar con máxima fidelidad."
@@ -731,13 +745,13 @@ export function BottomPromptBar() {
                             type="button"
                             onClick={() => setReferenceMode("faithful")}
                             aria-pressed={referenceMode === "faithful"}
-                            className={`relative isolate h-5 rounded-full px-2 transition ${
+                            className={`relative h-5 rounded-full px-2 transition ${
                               referenceMode === "faithful"
                                 ? "text-[var(--cs-on-primary)]"
                                 : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                             }`}
                           >
-                            {referenceMode === "faithful" && <MorphPill id="prompt-reference" />}
+                            {referenceMode === "faithful" && <MorphPill />}
                             Fiel
                           </button>
                         </Tooltip>
@@ -750,17 +764,17 @@ export function BottomPromptBar() {
                             type="button"
                             onClick={() => setReferenceMode("inspire")}
                             aria-pressed={referenceMode === "inspire"}
-                            className={`relative isolate h-5 rounded-full px-2 transition ${
+                            className={`relative h-5 rounded-full px-2 transition ${
                               referenceMode === "inspire"
                                 ? "text-[var(--cs-on-primary)]"
                                 : "text-[var(--cs-ink-2)] hover:text-[var(--cs-ink)]"
                             }`}
                           >
-                            {referenceMode === "inspire" && <MorphPill id="prompt-reference" />}
+                            {referenceMode === "inspire" && <MorphPill />}
                             Inspiración
                           </button>
                         </Tooltip>
-                      </div>
+                      </PillGroup>
 
                       {pinnedRefObjects.map((ref) => (
                         <span
@@ -1041,14 +1055,14 @@ export function BottomPromptBar() {
                                   : "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
                               }`}
                             >
-                            <span key={String(interactive)} className="rq-inline-switch flex items-center gap-1.5">
+                            <InteractionLabel interactive={interactive}>
                               {interactive ? (
                                 <MousePointerClick className="h-3 w-3" />
                               ) : (
                                 <Layers className="h-3 w-3" />
                               )}
                               <span>{interactive ? "Interactivo" : "Estático"}</span>
-                            </span>
+                            </InteractionLabel>
                           </button>
                           </Tooltip>
                         </>

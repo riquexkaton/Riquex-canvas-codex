@@ -197,6 +197,11 @@ pre,
   background: var(--cs-primary);
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* Keep both labels readable under the moving selection, including reversals. */
+  .rq-options:has(.rq-pill-x) button {
+    color: var(--cs-ink);
+    mix-blend-mode: difference;
+  }
   .rq-pill-x { animation: rq-stretch-x 380ms ease-in-out }
   .rq-pill-y { animation: rq-stretch-y 380ms ease-in-out }
   .rq-stage { transition: padding 330ms cubic-bezier(.28,.82,.34,1.09) }
@@ -457,8 +462,29 @@ pre,
    to separate corner pieces produces a dark seam at their intersections. */
 .rq-dock, .rq-side-drawer, .rq-neko-question {
   isolation: isolate;
+}
+.rq-dock, .rq-neko-question, .rq-side-drawer::before {
   /* Keep the backdrop off the mask layer: Chromium can rasterize its full box. */
   backdrop-filter: var(--rq-glass-filter);
+}
+.rq-side-drawer {
+  --rq-drawer-x: 0%;
+  --rq-drawer-join: 20px;
+  transform: translateX(var(--rq-drawer-x));
+  /* Counter the translation through the entire slide, including overshoot.
+     Paint one extra pixel past the clip for fractional spring positions. */
+  --drawer-edge: calc(var(--rq-drawer-x) - 1px);
+}
+/* Chromium clips the contents of a translated backdrop filter at the canvas
+   edge. Filter only the background, underneath the mask and controls. */
+.rq-side-drawer::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--drawer-edge) 0 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 .rq-dock-surface, .rq-neko-question::before {
   position: absolute;
@@ -485,7 +511,7 @@ pre,
 }
 .rq-dock-top .rq-dock-edge { top: 0 }
 .rq-dock-bottom .rq-dock-edge { bottom: 0 }
-.rq-side-drawer .rq-dock-edge { inset: 0 16px 0 auto; width: 36px; --edge: right }
+.rq-side-drawer .rq-dock-edge { inset: 0 0 0 auto; width: 36px; --edge: right }
 .rq-dock-edge .rq-backdrop {
   width: calc(100vw - 68px + 120px);
   height: calc(100vh - 24px + 120px);
@@ -496,6 +522,7 @@ pre,
 .rq-dock-bottom .rq-backdrop { top: auto }
 .rq-side-drawer .rq-dock-edge .rq-backdrop {
   left: auto;
+  right: -59px;
   top: 50%;
   translate: 0 -50%;
 }
@@ -531,14 +558,18 @@ pre,
   border-radius: var(--round-x) var(--round-x) 0 0 / var(--rq-radius) var(--rq-radius) 0 0;
 }
 .rq-side-drawer > .rq-dock-surface {
-  /* The extra width covers the drawer spring's overshoot. */
-  inset: -20px -16px -20px 0;
+  --join: clamp(0px, var(--rq-drawer-join), 20px);
+  --offset: calc(20px - var(--join));
+  /* Overlap the body by a pixel to avoid seams as the mask grows. */
+  --tile: calc(var(--join) + 1px);
+  --cut: transparent calc(var(--join) - .5px), #000 calc(var(--join) + .5px);
+  inset: -20px var(--drawer-edge) -20px 0;
   padding-block: 20px;
   border-radius: 38px 0 0 38px / 58px 0 0 58px;
   mask:
     linear-gradient(#000 0 0) content-box,
-    radial-gradient(circle at 0 0, transparent 19.5px, #000 20.5px) right 16px top 0 / 20px 20px no-repeat,
-    radial-gradient(circle at 0 100%, transparent 19.5px, #000 20.5px) right 16px bottom 0 / 20px 20px no-repeat;
+    radial-gradient(circle at 0 0, var(--cut)) right 0 top var(--offset) / var(--tile) var(--tile) no-repeat,
+    radial-gradient(circle at 0 100%, var(--cut)) right 0 bottom var(--offset) / var(--tile) var(--tile) no-repeat;
 }
 .rq-neko-question::before {
   content: "";

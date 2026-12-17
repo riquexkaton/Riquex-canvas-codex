@@ -1,7 +1,7 @@
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { BackgroundPicker, DockSurface } from "./CanvasBackground";
 import { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   AppWindow,
   Cat,
@@ -20,8 +20,8 @@ import type { PrototypeMeta } from "@riquex/shared";
 import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
-import { useReducedMotion } from "motion/react";
 import { NekoAvatar } from "./Neko";
+import { SlidingPill } from "./MorphPill";
 import { Tooltip } from "./Tooltip";
 
 interface SettingsDrawerProps {
@@ -82,21 +82,29 @@ function ToggleSwitch({
   ariaLabel: string;
 }) {
   const reduced = useReducedMotion();
+  const [requested, setRequested] = useState<boolean>();
+  const moving = !reduced && requested === checked;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      onClick={onChange}
-      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors ${
-        checked ? "justify-end bg-[var(--cs-primary)]" : "justify-start bg-[var(--cs-surface-highest)]"
+      onAnimationEnd={() => setRequested(undefined)}
+      onClick={() => {
+        setRequested(!checked);
+        onChange();
+      }}
+      className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${moving ? "transition-colors" : ""} ${
+        checked ? "bg-[var(--cs-primary)]" : "bg-[var(--cs-surface-highest)]"
       }`}
     >
-      <motion.span layout transition={{ duration: reduced ? 0 : 0.38, ease: [0.42, 0, 0.18, 1] }} className="h-5 w-5">
-        <span key={String(checked)} className="rq-pill rq-pill-x"
-          style={{ background: checked ? "var(--cs-on-primary)" : "var(--cs-ink-2)" }} />
-      </motion.span>
+      <SlidingPill
+        index={checked ? 1 : 0}
+        moving={moving}
+        className="h-5 w-5"
+        background={checked ? "var(--cs-on-primary)" : "var(--cs-ink-2)"}
+      />
     </button>
   );
 }

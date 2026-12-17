@@ -391,7 +391,7 @@ export default function App() {
       <LeftShellRail />
 
       <div
-        className={`os-squircle relative flex-1 overflow-hidden rounded-[28px] bg-[var(--cs-canvas)] ${
+        className={`os-squircle relative min-w-0 flex-1 overflow-clip rounded-[28px] bg-[var(--cs-canvas)] ${
           mode === "free-pin" ? "cursor-crosshair" : ""
         }`}
       >
