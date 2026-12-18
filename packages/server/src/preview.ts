@@ -63,6 +63,24 @@ function buildCanvasStaticSnippet(): string {
         };
         function freezeNow() {
           if (frozen) return;
+          // Settle finite entrances before pausing the artboard. Keep loops and
+          // scroll-bound scenes at their current position. The player stays live.
+          for (const a of document.getAnimations()) {
+            const el = a.effect?.target;
+            if (!el || a.playState !== "running" || a.timeline !== document.timeline ||
+                !Number.isFinite(a.effect.getComputedTiming().endTime)) continue;
+            const keys = a.effect.getKeyframes();
+            if (Number(keys[0]?.opacity) === 0 && Number(keys[keys.length-1]?.opacity) !== 0) {
+              try { a.finish(); } catch {}
+            }
+          }
+          const tweens=window.gsap?.globalTimeline?.getChildren?.(true,true,false) || [];
+          for (const t of tweens) {
+            const vars=t.vars;
+            if (t.scrollTrigger || t.parent?.scrollTrigger || t.repeat() < 0 || t.paused()) continue;
+            if (vars.runBackwards && (vars.opacity===0 || vars.autoAlpha===0) ||
+                vars.startAt?.opacity===0 || vars.startAt?.autoAlpha===0) t.progress(1,true);
+          }
           frozen = true;
           document.documentElement.classList.add("rq-canvas-frozen");
           window.scrollTo(0, 0);

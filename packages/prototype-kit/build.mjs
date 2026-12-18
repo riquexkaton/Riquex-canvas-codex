@@ -44,4 +44,17 @@ copyFirstExisting(
   "chart.umd.min.js"
 );
 
-console.log("[prototype-kit] Ready (Tailwind + Lucide + Chart.js).");
+for (const [pkg, name] of [["gsap","gsap.min.js"],["gsap","ScrollTrigger.min.js"],["lenis","lenis.min.js"],["lenis","lenis.css"]]) {
+  copyFirstExisting([path.join(nmDir,pkg,"dist",name)], name);
+}
+copyFirstExisting([path.join(nmDir,"lenis","LICENSE")],"lenis.LICENSE");
+for (const name of ["inter","manrope"]) {
+  const dir = path.join(nmDir,"@fontsource-variable",name);
+  const styles = name === "inter" ? ["wght","wght-italic"] : ["wght"];
+  const rules = styles.flatMap(style => fs.readFileSync(path.join(dir,style+".css"),"utf8")
+    .match(/@font-face\s*\{[^}]+\}/g).filter(rule => rule.includes(name+"-latin")));
+  const css = rules.join("\n").replaceAll(" Variable'","'").replace(/url\(\.\/files\/([\w.-]+)\)/g,
+    (_,file) => "url(data:font/woff2;base64,"+fs.readFileSync(path.join(dir,"files",file)).toString("base64")+")");
+  fs.writeFileSync(path.join(distDir,name+".css"),"/*"+fs.readFileSync(path.join(dir,"LICENSE"),"utf8")+"*/\n"+css);
+}
+console.log("[prototype-kit] Ready.");

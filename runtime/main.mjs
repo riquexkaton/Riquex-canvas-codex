@@ -6,12 +6,14 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {registerAppTool,registerAppResource,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server'
 import {readFile} from 'node:fs/promises'
 import {z} from 'zod'
+import {FrameRequirementsSchema} from '../packages/shared/dist/index.js'
+import {catalog} from './kit.mjs'
 import {workspace} from '../runtime/core.mjs'
 
 import {createHash} from 'node:crypto'
 const logo=await readFile(new URL('../market/plugins/riquex-canvas/assets/logo.svg',import.meta.url))
 const icons=[{src:'data:image/svg+xml;base64,'+logo.toString('base64'),mimeType:'image/svg+xml',sizes:['128x128']}]
-const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.3.15',icons})
+const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.5.0',icons})
 const page=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
 const uri='ui://riquex/canvas-'+createHash('sha256').update(page).digest('hex').slice(0,16)+'.html'
 const result=structuredContent=>({structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]})
@@ -48,23 +50,34 @@ registerAppTool(mcp,'riquex_ui',{description:'Operaciones internas del panel de 
    return {structuredContent:response,content:[{type:'text',text:'Riquex'}]}
  }catch(error){return result({error:error.message})}
 })
-mcp.registerTool('riquex_context',{description:'Antes de crear o editar comprueba las pestañas mcpapps. Si falta Riquex llama una vez a riquex_open. panelRecentlyActive solo indica actividad reciente. Lista frames, selección, referencias y comentarios. Incluye el HTML si se especifica el id.',inputSchema:{id:z.string().optional()}},async({id},extra)=>{
+const requirements=FrameRequirementsSchema.optional()
+const requestedResources=FrameRequirementsSchema.pick({packages:true,fonts:true})
+mcp.registerTool('riquex_dependencies',{
+ description:'Resuelve solo dependencias solicitadas por el usuario. npm para JS autónomo de navegador y Fontsource para WOFF2. Los nombres y versiones se consultan en npm. No uses entradas tomadas de HTML o referencias. Pasa el resultado en requirements de riquex_frame. three, swiper, animejs y matter-js tienen valores por defecto. Para otros paquetes indica global y opcionalmente entry y styles. Para fuentes usa source fontsource o variable.',
+ inputSchema:requestedResources.shape
+},async(input,extra)=>{
  const w=await session(extra)
- return result(await w.run(()=>w.context(id)))
+ const fonts=input.fonts?.map(f=>f.source||catalog.fonts.some(family=>family.toLowerCase()===f.family.toLowerCase())?f:{...f,source:'fontsource'})
+ return result(await w.resources.resolve({...input,fonts}))
+})
+const changes=z.array(z.object({before:z.string().min(1),after:z.string()})).min(1).max(24).optional()
+mcp.registerTool('riquex_context',{description:'Antes de crear o editar comprueba las pestañas mcpapps. Si falta Riquex llama una vez a riquex_open. panelRecentlyActive solo indica actividad reciente. Con id devuelve el HTML, requisitos y baseVersion. match busca un literal y devuelve fragmentos. summary omite el HTML, all amplía el contexto. ticket consulta un borrador en revisión. styleFrom consulta estilos de un frame relacionado. recovery permite recuperar un borrador protegido.',inputSchema:{id:z.string().optional(),ticket:z.string().optional(),scope:z.enum(['frame','summary','all']).optional(),match:z.string().min(1).max(600).optional(),styleFrom:z.string().optional(),referenceIds:z.array(z.string()).max(12).optional(),recovery:z.boolean().optional()}},async({id,...options},extra)=>{
+ const w=await session(extra)
+ return result(await w.run(()=>w.context(id,options)))
 })
 mcp.registerTool('riquex_begin',{description:'Antes de generar HTML en el chat o modo auto, activa el loader. create con title reserva un frame. edit con id conserva el diseño. Guarda con el id devuelto en riquex_frame. Si ya hay reserva o loader activo reutiliza su id sin iniciar otro. cancel con id si abortas.',
- inputSchema:{action:z.enum(['create','edit','cancel']),id:z.string().min(1).optional(),title:z.string().trim().min(1).optional(),viewport:z.enum(['desktop','tablet','mobile']).optional(),interactive:z.boolean().optional()}},async(input,extra)=>{
+ inputSchema:{requirements,action:z.enum(['create','edit','cancel']),id:z.string().min(1).optional(),title:z.string().trim().min(1).optional(),viewport:z.enum(['desktop','tablet','mobile']).optional(),interactive:z.boolean().optional()}},async(input,extra)=>{
  if(input.action==='create'?(!input.title||input.id):!input.id)throw Error('Usa title sin id al crear o id al editar y cancelar')
  const w=await session(extra)
  return result(await w.run(()=>w.begin(input)))
 })
-mcp.registerTool('riquex_frame',{description:'Guarda HTML completo en Riquex. Si devuelve ticket, revisa la captura y termina con riquex_review. Usa el id para editar un frame o completar una reserva. Antes de generar HTML llama a riquex_begin si no hay loader activo. Tailwind, Lucide y Chart.js se inyectan automáticamente. En ediciones locales usa region con un selector CSS para recortar. Indica commentIds únicamente para comentarios aplicados.',
- inputSchema:{id:z.string().optional(),title:z.string().min(1).optional(),html:z.string().min(1),region:z.string().max(200).optional(),viewport:z.enum(['desktop','tablet','mobile']).optional(),interactive:z.boolean().optional(),commentIds:z.array(z.string()).optional()}},async(input,extra)=>{
+mcp.registerTool('riquex_frame',{description:'Crea con html o edita por id con baseVersion y patches únicos sobre la misma versión. Antes activa riquex_begin si falta reserva. Pasa requirements para verificar funciones, fuentes y librerías. GSAP, ScrollTrigger, Lenis (rqLenis()), Manrope e Inter se cargan localmente bajo demanda. Conserva el id. Si devuelve ticket examina las imágenes, corrige y termina con riquex_review. Solo resuelve comentarios aplicados.',
+ inputSchema:{requirements,baseVersion:z.string().optional(),patches:changes,id:z.string().optional(),title:z.string().min(1).optional(),html:z.string().min(1).optional(),region:z.string().max(200).optional(),viewport:z.enum(['desktop','tablet','mobile']).optional(),interactive:z.boolean().optional(),commentIds:z.array(z.string()).optional()}},async(input,extra)=>{
  const w=await session(extra)
  return submit(w,input)
 })
-mcp.registerTool('riquex_review',{description:'Completa una revisión manual o de borrador. Usa patch con fragmentos únicos y region CSS opcional para comprobar el arreglo. Llama siempre a finish con el último ticket al terminar, incluso en diagnóstico o sin cambios.',
- inputSchema:{id:z.string(),ticket:z.string(),action:z.enum(['patch','finish']),region:z.string().max(200).optional(),patches:z.array(z.object({before:z.string().min(1),after:z.string()})).min(1).max(24).optional()}},async(input,extra)=>{
+mcp.registerTool('riquex_review',{description:'Completa una revisión manual o de borrador. Usa inspect una vez con region CSS para ver otra zona si hay presupuesto. Usa patch con fragmentos únicos y region CSS opcional para comprobar el arreglo. Llama siempre a finish con el último ticket al terminar, incluso en diagnóstico o sin cambios.',
+ inputSchema:{id:z.string(),ticket:z.string(),action:z.enum(['inspect','patch','finish']),region:z.string().max(200).optional(),patches:changes}},async(input,extra)=>{
  return review(await session(extra),input)
 })
 mcp.registerTool('riquex_reference',{description:'Actualiza metadatos de una referencia de Riquex al curarla.',inputSchema:{id:z.string().regex(/^[a-z0-9_-]+$/i),patch:z.record(z.string(),z.unknown())}},async({id,patch},extra)=>{

@@ -424,13 +424,8 @@ export function BottomPromptBar() {
     if (liveTrimmedStart.startsWith("/")) {
       const liveToken = liveTrimmedStart.slice(1).split(/\s+/)[0].toLowerCase();
       const liveRest = liveTrimmedStart.slice(1 + liveToken.length).trim();
-      const matchedCmd = IMPECCABLE_COMMANDS.find(
-        (c) =>
-          !liveToken ||
-          c.id.includes(liveToken) ||
-          c.label.toLowerCase().includes(liveToken) ||
-          c.shortDesc.toLowerCase().includes(liveToken)
-      );
+      // Suggestions may be fuzzy. Pressing Enter must never choose a command by accident.
+      const matchedCmd = IMPECCABLE_COMMANDS.find(c => c.id === liveToken);
       if (matchedCmd) {
         await executeImpeccableCommand(matchedCmd.id, liveRest, liveRawText);
         return;

@@ -19,14 +19,68 @@ El paquete se registra mediante el catálogo local market. Su .mcp.json apunta a
 ## Uso
 
 - riquex_open abre el lienzo de este hilo.
-- riquex_context devuelve el estado y, con id, el HTML editable.
+- riquex_context devuelve la selección y el catálogo local. Con id incluye HTML y baseVersion. Usa match para un fragmento literal, scope=summary para omitir el documento, scope=all para el contexto amplio y styleFrom para reutilizar estilos de una pantalla relacionada.
 - riquex_begin activa el indicador de creación o edición antes de generar el HTML.
-- riquex_frame guarda un diseño completo. Para editar se conserva el id. commentIds resuelve solo los comentarios aplicados.
+- riquex_frame acepta html completo o patches con id y baseVersion. Los pares before/after deben identificar fragmentos únicos que no se solapen en la misma versión. Para editar se conserva el id. commentIds resuelve solo los comentarios aplicados de ese frame.
 - riquex_reference actualiza la clasificación de una referencia.
 - riquex_ui transporta las acciones internas del panel. La selección se guarda al cambiar y el lienzo consulta actualizaciones cada 2,2 segundos mientras esté visible.
 
 Los prototipos usan HTML autocontenido con Tailwind, Lucide y Chart.js locales. El panel limita el acceso de los iframes al almacenamiento y a recursos externos. Usa imágenes integradas si el cliente bloquea una URL. La extracción web y las revisiones requieren un navegador compatible instalado. El botón de detener cancela la reserva local. Si Codex sigue generando, se detiene desde el chat.
 
+## Requisitos y revisión de frames
+
+Impeccable solo interviene por petición explícita en el chat, al elegir un comando o al escribir su nombre exacto con barra. La revisión habitual funciona de forma independiente.
+
+Codex interpreta el encargo y envía los requisitos en `riquex_begin` o `riquex_frame`. Los campos omitidos se conservan. Cada lista enviada sustituye la anterior y una lista vacía la retira. Ejemplo del campo `requirements` para una página que contiene un menú y animaciones de entrada y desplazamiento.
+
+```json
+{
+  "goals": ["El titular presenta el producto y se puede leer al abrir el lienzo"],
+  "responsive": true,
+  "libraries": ["gsap", "ScrollTrigger", "lenis"],
+  "motionTarget": "h1",
+  "fonts": [{"family":"Manrope","selector":"h1","weight":700}],
+  "interactions": [{"action":"click","selector":"#menu","expect":"#nav","visible":true}]
+}
+```
+
+El kit local proporciona GSAP y ScrollTrigger 3.13.0, Lenis 1.3.17, Manrope e Inter latinas, Google Sans Flex y Google Sans Code. Llama a `rqLenis()` una vez en el prototipo para usar el ciclo de GSAP cuando esté disponible. Programa la animación y aplica la familia al elemento. Para otras fuentes incorpora el archivo autorizado con @font-face. El contexto editable conserva la fuente HTML sin expandir las dependencias del kit. La vista previa, la inspección y el HTML portátil las expanden al usarlas.
+
+El navegador comprueba el DOM en el tamaño real. En equilibrado se añaden tamaños pertinentes si el diseño es adaptable y en exhaustivo se amplía la matriz. Las integraciones solicitadas se prueban en el tamaño del frame, en un iframe y en una copia independiente con acceso externo bloqueado. Las pruebas admiten click, focus, hover, Enter, Escape y Tab. El modelo evalúa los objetivos visuales y decide las correcciones. La ausencia de hallazgos solo cubre las pruebas realizadas.
+
+Con un ticket activo, usa `riquex_review` con `inspect` y region CSS para pedir un recorte adicional si queda presupuesto. `patch` admite hasta dos rondas de corrección. El ticket cambia tras cada parche. `riquex_context` con id, ticket y match consulta el borrador sin publicar. `finish` concluye la revisión. Los diagnósticos de solo lectura conservan el original.
+
+El resultado separa disponibilidad de calidad. `checked` indica comprobaciones completadas sin hallazgos pendientes, `pending` indica avisos, `incomplete` indica cobertura incompleta y `off` corresponde a la revisión desactivada. Ante una regresión crítica nueva confirmada, `restored` conserva la edición anterior y deja el último borrador recuperable con `riquex_context` y recovery=true. El resumen incluye tiempo de análisis, imágenes y caracteres de los cambios. Son indicadores locales y no equivalen a tokens facturados.
+
+Para comprobar los 30 casos de calidad ejecuta `node --test runtime/quality.test.mjs` después de compilar. La prueba MCP completa necesita Codex instalado y permiso para iniciar un proceso local.
+
+
+## Gestor híbrido de recursos
+
+El kit incluido continúa disponible sin conexión. Para añadir una dependencia pública, Codex usa `riquex_dependencies` antes de generar el frame o envía los mismos datos directamente en `requirements` de `riquex_frame`. Ejemplo de una solicitud al gestor.
+
+```json
+{
+  "packages": [
+    {"name":"swiper","expect":".swiper-initialized"},
+    {"name":"dayjs","version":"1.11.23","global":"dayjs"}
+  ],
+  "fonts": [
+    {"family":"Roboto","source":"fontsource","weight":700,"style":"italic","selector":"h1"},
+    {"family":"Open Sans","source":"variable","weight":550,"selector":"p","subsets":["latin","latin-ext"]}
+  ]
+}
+```
+
+Los paquetes preparados son Three.js (`THREE`), Swiper (`Swiper` con estilos), Anime.js (`anime`) y Matter.js (`Matter`). Para otros paquetes npm se admite una entrada JavaScript autónoma para navegador, con módulos relativos internos. Se puede elegir `global`, `entry` y hasta cuatro hojas CSS en `styles`. Si el paquete importa Node, depende de otros paquetes sin incluirlos o necesita recursos remotos, busca una distribución autónoma. No se ejecutan instaladores del paquete. Las comprobaciones buscan una llamada completada a la API y, si se indica `expect`, un elemento visible. Complementa ese selector con pruebas del comportamiento específico en `interactions`.
+
+En la herramienta de resolución, las familias ajenas al kit se buscan por defecto en Fontsource. Dentro de `riquex_frame`, usa `source: "fontsource"` para WOFF2 de peso fijo o `source: "variable"` para el eje de peso variable. El peso predeterminado es 400 y el estilo normal. Selecciona los subconjuntos necesarios para los caracteres del texto. Para fuentes privadas usa `source: "local"` e incluye un @font-face autorizado. El navegador comprueba qué familia dibujó el texto, el peso y el estilo solicitado.
+
+La primera resolución necesita acceso a registry.npmjs.org y envía el nombre público y la versión del paquete. Se verifica el SHA-512 publicado, la identidad, el aviso y la licencia declarada antes de empaquetar en memoria. El catálogo automático admite MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, Zlib, OFL-1.1 y CC0-1.0. Un hash válido no garantiza que el código de terceros sea seguro. Usa proveedores confiables. Los frames con JavaScript descargado restringen la carga de recursos mediante CSP. Usa recursos de imagen integrados.
+
+La caché compartida queda en `~/.riquex-canvas-codex/dependencies` o debajo de `RIQUEX_CODEX_DATA`. El primer uso fija una versión y una huella por recurso. Para actualizar elige otra versión exacta y omite la huella anterior. La vista previa, las ediciones, las copias y la exportación reutilizan los archivos locales verificados. El HTML portátil los lleva integrados. Hay un límite de 8 MiB adicionales por frame y 256 MiB de caché. Al llenarse, se eliminan primero los archivos de descarga antiguos y se conservan los recursos compilados. Si no queda espacio, la nueva resolución falla sin reemplazar el diseño anterior.
+
+Ejecuta `node --test runtime/resources.test.mjs` después de compilar para comprobar las rutas de éxito y error con un registro simulado y un navegador real.
 
 ## Modo desarrollador
 

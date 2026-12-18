@@ -28,7 +28,7 @@ export async function downloadPrototypeHtml(
     }
 
     // Fallback to browser Blob download (with delayed revoke so Chromium finishes reading it)
-    const htmlRes = await apiFetch(`api/prototypes/${encodeURIComponent(proto.id)}/html`);
+    const htmlRes = await apiFetch(`api/prototypes/${encodeURIComponent(proto.id)}/portable`);
     if (!htmlRes.ok) {
       showToast(data?.error || "No se pudo descargar el HTML.", "warn");
       return false;

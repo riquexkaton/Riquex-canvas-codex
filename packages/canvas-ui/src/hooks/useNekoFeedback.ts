@@ -10,6 +10,7 @@ export type NekoCue = {
 };
 
 const advice: Record<VisualReviewFinding["category"], [string, string]> = {
+  integration: ["Falta verificar una función del frame.", "Comprueba las integraciones, fuentes e interacciones solicitadas y corrige el fallo."],
   contrast: ["Hay texto con poco contraste.", "Mejora el contraste del texto con su fondo sin cambiar la paleta."],
   overflow: ["El contenido se sale de la pantalla.", "Ajusta el contenido al área visible sin ocultar información."],
   clipping: ["Puede haber texto recortado.", "Revisa los textos y controles recortados y ajusta sus contenedores."],
@@ -23,7 +24,7 @@ const advice: Record<VisualReviewFinding["category"], [string, string]> = {
 
 function reviewResult(frame: PrototypeMeta): NekoCue {
   const { finding, incomplete, pass } = frame.review!;
-  if (incomplete) return { mood: "error", message: "La captura quedó incompleta. Prueba a revisar el frame otra vez." };
+  if (incomplete) return { mood: "error", message: "Quedaron comprobaciones pendientes. Revisa el frame otra vez." };
   if (finding && Object.hasOwn(advice, finding.category)) {
     const [summary, change] = advice[finding.category];
     const size = finding.viewport ? " a " + finding.viewport + " px" : "";

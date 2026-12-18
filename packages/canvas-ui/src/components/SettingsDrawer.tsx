@@ -505,7 +505,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                                 ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
                                 : "bg-[var(--cs-surface-highest)] text-[var(--cs-ink)]")}>{label}</button>)}
                         </div>
-                        <p className="text-xs opacity-75">{{economy:"Una captura reducida y control del DOM.",balanced:"Una captura y otra si hay correcciones.",full:"Varios tamaños y estados, hasta tres capturas.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
+                        <p className="text-xs text-[var(--cs-ink-2)]">{{economy:"Una captura reducida y pruebas locales.",balanced:"Comprueba el diseño y las funciones. Repite la captura tras cada corrección.",full:"Prueba más tamaños y estados. Incluye hasta cuatro capturas si hay correcciones.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
                       </div>
                     </div>
                   </>

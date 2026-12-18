@@ -1309,7 +1309,7 @@ function resetSharedBrowserIdleTimer() {
   sharedBrowserIdleTimer.unref?.();
 }
 
-async function acquireSharedBrowser(): Promise<Browser> {
+export async function acquireSharedBrowser(): Promise<Browser> {
   if (sharedBrowser && sharedBrowser.isConnected()) {
     resetSharedBrowserIdleTimer();
     return sharedBrowser;
@@ -1373,12 +1373,12 @@ export async function inspectLocalPreview(params: {
   height?: number;
   multiDevice?: boolean;
   viewportPreset?: "desktop" | "tablet" | "mobile" | "custom";
-  automatic?: { budget: number; width: number; region?: string };
+  automatic?: { budget: number; width: number; region?: string; compact?: boolean; target?: string };
   isCancelled?: () => boolean;
 }): Promise<VisualReviewReport> {
   const startedAt = Date.now();
-  const baseWidth = Math.max(320, Math.min(3840, Math.round(params.width ?? 1200)));
-  const baseHeight = Math.max(480, Math.min(2160, Math.round(params.height ?? 780)));
+  const baseWidth = Math.max(200, Math.min(3840, Math.round(params.width ?? 1200)));
+  const baseHeight = Math.max(200, Math.min(2160, Math.round(params.height ?? 780)));
   const multiDevice = params.multiDevice ?? true;
   const isMobileOnlyFrame = params.viewportPreset === "mobile";
   await fsp.mkdir(params.outDir, { recursive: true });
@@ -1478,8 +1478,12 @@ export async function inspectLocalPreview(params: {
 
   const browser = await acquireSharedBrowser();
   const auto = params.automatic;
-  if (auto && multiDevice) {
-    presets.unshift({ id: "current", label: baseWidth + "×" + baseHeight, width: baseWidth, height: baseHeight, maxCapH: 2200, captureByDefault: true });
+  if (multiDevice) {
+    for (let i=presets.length-1;i>=0;i--) {
+      const vp=presets[i];
+      if ((vp.width===baseWidth && vp.height===baseHeight) || (auto?.compact && vp.width>768)) presets.splice(i,1);
+    }
+    presets.unshift({ id: "current", label: baseWidth + "×" + baseHeight, width: baseWidth, height: baseHeight, maxCapH: 2200, captureByDefault: true, checkFold:true });
   }
   const firstVp = presets[0];
   const context = await browser.newContext({
@@ -2028,18 +2032,22 @@ export async function inspectLocalPreview(params: {
     ) => {
       // Cap capture width at 1024px via Chromium compositor scale (~36% fewer vision tokens, crisp UI text)
       let x = 0, width = vp.width;
+      let region: string | undefined;
       if (auto?.region) {
         const rect = await page.evaluate(selector => {
           const r = document.querySelector(selector)?.getBoundingClientRect();
           return r && { left:r.left, top:r.top + scrollY, right:r.right, bottom:r.bottom + scrollY };
         }, auto.region).catch(() => null);
-        if (rect && rect.right > 0 && rect.left < width && rect.bottom > rect.top) {
+        if (rect && rect.right > rect.left && rect.right > 0 && rect.left < width && rect.bottom > rect.top) {
+          region=auto.region;
           x = Math.max(0, Math.floor(rect.left)-40);
           width = Math.min(width, Math.ceil(rect.right)+40)-x;
           yStart = Math.max(0, Math.floor(rect.top)-40);
           capH = Math.max(1, Math.ceil(rect.bottom)+40-yStart);
         }
       }
+      // A long page scaled to a single thumbnail makes even a large title illegible.
+      if (auto) capH = Math.min(capH, Math.round(Math.max(auto.width, width)*1.5));
       const cdpScale = Math.min(1,(auto?.width ?? 1024)/width,auto ? auto.width*1.5/capH : 1);
       const outPath = path.join(
         params.outDir,
@@ -2061,6 +2069,7 @@ export async function inspectLocalPreview(params: {
       await fsp.writeFile(outPath, Buffer.from(shotData.data, "base64"));
       screenshots.push({
         label: `${vp.label}${labelSuffix}`,
+        region,
         viewport: vp.id,
         path: normalizePosix(outPath),
         yStart,
@@ -2085,14 +2094,20 @@ export async function inspectLocalPreview(params: {
       }
 
       const dims = await runDomAuditAtViewport(vp.label, vp.width, vp.height, Boolean(vp.checkFold));
-      if (vp.id === "hd720" || vp.id === "desktop" || !multiDevice) {
+      if (idx === 0) {
         primaryScrollWidth = dims.scrollWidth;
         primaryScrollHeight = dims.scrollHeight;
       }
 
       if (auto) {
-        if (screenshots.length < auto.budget && (idx === 0 || (vp.id === "mobile" && baseWidth > 500) || vp.id === "tablet")) {
-          await captureBand(vp, 0, Math.min(12000, Math.max(dims.scrollHeight, vp.height)));
+        const target=auto.target&&presets.some(v=>v.label.includes(auto.target!))?auto.target:undefined;
+        if (screenshots.length < auto.budget && (target ? vp.label.includes(target) : idx === 0 || idx === 1)) {
+          const focus=[...dedupFindings.values()].find(f=>f.viewports.has(vp.label)&&f.selector);
+          const y=focus?.selector&&!auto.region ? await page.evaluate(sel=>{
+            const r=document.querySelector(sel)?.getBoundingClientRect();
+            return r?Math.max(0,Math.floor(r.top+scrollY)-120):0;
+          },focus.selector).catch(()=>0):0;
+          await captureBand(vp, y, Math.min(12000,Math.max(1,Math.max(dims.scrollHeight,vp.height)-y)));
         }
         if (multiDevice && !params.isCancelled?.() && idx === 0) {
           // Exercise focus and hover without activating links or submitting forms.
@@ -2148,14 +2163,14 @@ export async function inspectLocalPreview(params: {
 
     return {
       url: params.url,
-      viewportWidth: multiDevice ? 1200 : baseWidth,
-      viewportHeight: multiDevice ? 780 : baseHeight,
+      viewportWidth: baseWidth,
+      viewportHeight: baseHeight,
       scrollWidth: primaryScrollWidth,
       scrollHeight: primaryScrollHeight,
       durationMs: Date.now() - startedAt,
       testedViewports: presets.map((p) => p.label),
       screenshots,
-      findings: allFindings.slice(0, 16)
+      findings: allFindings.sort((a,b)=>Number(b.severity==="error")-Number(a.severity==="error"))
     };
   } finally {
     await context.close().catch(() => {});

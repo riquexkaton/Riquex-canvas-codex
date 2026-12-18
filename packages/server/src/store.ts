@@ -489,6 +489,7 @@ export class CanvasStore {
       linkedConversationId: input.linkedConversationId ?? null,
       generationStatus: input.generationStatus ?? "ready",
       generationKind: input.generationKind,
+      requirements: input.requirements,
       generationLabel: input.generationLabel,
       createdAt: now,
       updatedAt: now
@@ -526,6 +527,7 @@ export class CanvasStore {
         | "height"
         | "viewport"
         | "interactive"
+        | "requirements"
         | "linkedConversationId"
         | "generationStatus"
         | "generationKind"
@@ -558,6 +560,8 @@ export class CanvasStore {
         | "viewport"
         | "width"
         | "height"
+        | "interactive"
+        | "requirements"
         | "linkedConversationId"
         | "generationStatus"
         | "generationKind"
@@ -587,6 +591,7 @@ export class CanvasStore {
       html,
       viewport: source.viewport,
       interactive: source.interactive,
+      requirements: source.requirements,
       width: source.width,
       height: source.height,
       x: source.x + source.width + 80,

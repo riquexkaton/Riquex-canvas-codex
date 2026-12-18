@@ -56,6 +56,8 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
    return r.structuredContent
  }
  const a=await start(), b=await start()
+ const assets=await invoke(a,'riquex_dependencies',{fonts:[{family:'Inter',weight:400}]})
+ assert.equal(assets.fonts[0].family,'Inter')
  const {id,generationStatus}=await invoke(a,'riquex_begin',{action:'create',title:'Prueba'})
  assert.equal(generationStatus,'generating')
  await invoke(a,'riquex_frame',{id,html:'<h1>Uno</h1>'})
@@ -66,6 +68,13 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
  assert.equal((await invoke(a,'riquex_begin',{action:'edit',id})).generationKind,'edit')
  await invoke(a,'riquex_frame',{id,html:'<h1>Dos</h1>'})
  assert.equal((await invoke(a,'riquex_context',{id})).html,'<h1>Dos</h1>')
+ const ctx=await invoke(a,'riquex_context',{id,match:'Dos'})
+ assert.equal(ctx.snippets[0].html,'<h1>Dos</h1>')
+ await invoke(a,'riquex_frame',{id,baseVersion:ctx.baseVersion,patches:[{before:'Dos',after:'Tres'}],
+   requirements:{goals:['Título legible'],responsive:true}})
+ const saved=await invoke(a,'riquex_context',{id})
+ assert.equal(saved.html,'<h1>Tres</h1>')
+ assert.equal(saved.requirements.responsive,true)
 })
 
 

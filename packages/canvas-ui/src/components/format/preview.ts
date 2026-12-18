@@ -5,7 +5,7 @@ export const formatPreview = `<script>
  const requested=new Set()
  function requestFonts(value){
    for(const family of ['Google Sans Flex','Google Sans Code']){
-     if(!requested.has(family)&&value.toLowerCase().includes(family.toLowerCase())){
+     if(!document.querySelector('style[data-rq-font="'+family+'"]')&&!requested.has(family)&&value.toLowerCase().includes(family.toLowerCase())){
        requested.add(family)
        parent.postMessage({type:'rq:request-font',family},'*')
      }
