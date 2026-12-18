@@ -38,19 +38,27 @@ export function DialogModal() {
   const setDialog = useCanvasStore((s) => s.setDialog);
   const [value, setValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!dialog) return;
+    const trigger = document.activeElement;
     setValue(dialog.kind === "prompt" ? dialog.defaultValue ?? "" : "");
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       if (dialog.kind === "prompt") {
         inputRef.current?.focus();
         inputRef.current?.select();
+      } else if (dialog.danger) {
+        cancelBtnRef.current?.focus();
       } else {
         confirmBtnRef.current?.focus();
       }
     }, 20);
+    return () => {
+      window.clearTimeout(timer);
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, [dialog]);
 
   const close = () => setDialog(null);
@@ -89,20 +97,34 @@ export function DialogModal() {
         >
           <motion.form
             key="dialog-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rq-dialog-title"
+            aria-describedby={dialog.message ? "rq-dialog-message" : undefined}
             initial={{ opacity: 0, scale: 0.92, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 8 }}
             transition={M3_SPRING_SPATIAL}
             onSubmit={handleSubmit}
             onKeyDown={(e) => {
+              e.stopPropagation();
               if (e.key === "Escape") close();
+              if (e.key === "Tab") {
+                const first = e.currentTarget.querySelector("button");
+                const last = confirmBtnRef.current;
+                if (e.shiftKey ? e.target === first : e.target === last) {
+                  e.preventDefault();
+                  (e.shiftKey ? last : first)?.focus();
+                }
+              }
             }}
             className="os-squircle w-full max-w-sm overflow-hidden rounded-[28px] rq-panel p-5"
           >
             <div className="mb-3 flex items-center justify-between gap-3">
-              <h3 className="text-[14px] font-medium text-[var(--cs-ink)]">{dialog.title}</h3>
+              <h3 id="rq-dialog-title" className="text-[14px] font-medium text-[var(--cs-ink)]">{dialog.title}</h3>
               <button
                 type="button"
+                aria-label="Cerrar"
                 onClick={close}
                 className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
               >
@@ -111,7 +133,7 @@ export function DialogModal() {
             </div>
 
             {dialog.message && (
-              <p className="mb-4 text-[12px] leading-relaxed text-[var(--cs-ink-2)]">
+              <p id="rq-dialog-message" className="mb-4 max-h-[40vh] overflow-auto text-[12px] leading-relaxed wrap-anywhere text-[var(--cs-ink-2)]">
                 {dialog.message}
               </p>
             )}
@@ -129,6 +151,7 @@ export function DialogModal() {
 
             <div className="flex justify-end gap-2">
               <button
+                ref={cancelBtnRef}
                 type="button"
                 onClick={close}
                 className="rounded-full bg-[var(--cs-surface-high)] px-4 py-2 text-[12px] font-medium text-[var(--cs-ink)] transition hover:bg-[var(--cs-surface-highest)]"

@@ -89,8 +89,14 @@ const Board = memo(function Board({
   const reduced = useReducedMotion();
   const playerOpen = useCanvasStore((s) => Boolean(s.playingPrototypeId));
   const comments = useCanvasStore(useShallow(s => commentsFor(s.comments, prototype.id)));
-  const headerSize = useViewportStore(({ transform: [, , zoom] }) =>
-    (prototype.width + 16) * zoom < 180 ? "tiny" : prototype.width * zoom < 350 ? "compact" : "normal");
+  const headerSize = useViewportStore(({ transform: [, , zoom] }) => {
+    // Only re-render at a breakpoint. CSS tracks the exact zoom between them.
+    const width = (prototype.width + 16) * Math.min(zoom, 1);
+    if (width < 66) return "menu";
+    if (width < 116) return "pair";
+    if (width < 224) return "actions";
+    return width < 370 ? "compact" : "normal";
+  });
   const [retry, setRetry] = useState(false);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -122,7 +128,7 @@ const Board = memo(function Board({
     setContextMenu,
     setPlayingPrototypeId,
     upsertPrototype,
-    removePrototype,
+    removePrototypes,
     upsertComment,
     showToast
   } = useCanvasStore(
@@ -141,7 +147,7 @@ const Board = memo(function Board({
       setContextMenu: s.setContextMenu,
       setPlayingPrototypeId: s.setPlayingPrototypeId,
       upsertPrototype: s.upsertPrototype,
-      removePrototype: s.removePrototype,
+      removePrototypes: s.removePrototypes,
       upsertComment: s.upsertComment,
       showToast: s.showToast
     }))
@@ -284,7 +290,7 @@ const Board = memo(function Board({
       const payload = await res.json().catch(() => ({}));
       if (res.ok && payload?.ok) {
         if (payload.action === "deleted") {
-          removePrototype(prototype.id);
+          removePrototypes([prototype.id]);
           if (payload.abortedBeforeDispatch) {
             showToast(`Creación cancelada antes de enviar (0 tokens)`, "info");
           } else {
@@ -538,10 +544,10 @@ const Board = memo(function Board({
 
       <div className="rq-frame-header os-squircle absolute z-20 cursor-grab active:cursor-grabbing"
         data-active={active || !!activeOperation || retry} data-busy={!!activeOperation}
-        data-tiny={headerSize === "tiny"}
-        data-compact={headerSize !== "normal"}
-        style={{ maxWidth: "max(194px, calc(" + (prototype.width - 36) + "px * min(1, var(--rq-board-zoom, 1))))" }}>
-        <div className="flex min-w-0 items-center gap-2 px-3">
+        data-size={headerSize}
+        data-tiny={headerSize === "menu" || headerSize === "pair" || headerSize === "actions"}
+        data-compact={headerSize !== "normal"}>
+        <div title={prototype.title} className="flex min-w-0 items-center gap-2 px-3">
           {activeOperation && !isScanningOp ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin text-[var(--cs-primary)]" />
           ) : (
@@ -647,6 +653,7 @@ const Board = memo(function Board({
           <div className="rq-tab-wing" inert={!!activeOperation}>
           <Tooltip
             label={isAnyGenerating ? "Menú bloqueado durante la generación" : "Acciones del frame"}
+            description={headerSize === "normal" ? undefined : prototype.title}
             placement="top"
           >
             <button

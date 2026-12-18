@@ -33,6 +33,7 @@ import {
   type ViewportPreset
 } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
+import { confirmDeleteFrames } from "../lib/deleteFrames";
 import { apiFetch } from "../lib/api";
 import { downloadPrototypeHtml } from "../lib/exportHtml";
 import { M3_SPRING_FAST } from "../lib/motion";
@@ -88,7 +89,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
     setDraftComment,
     setPlayingPrototypeId,
     upsertPrototype,
-    removePrototype,
+    selectedPrototypeIds,
     bumpReload,
     requestFocusPrototype,
     showToast
@@ -104,7 +105,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
       setDraftComment: s.setDraftComment,
       setPlayingPrototypeId: s.setPlayingPrototypeId,
       upsertPrototype: s.upsertPrototype,
-      removePrototype: s.removePrototype,
+      selectedPrototypeIds: s.selectedPrototypeIds,
       bumpReload: s.bumpReload,
       requestFocusPrototype: s.requestFocusPrototype,
       showToast: s.showToast
@@ -411,24 +412,10 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
     }
   };
 
+  const deletion = selectedPrototypeIds.includes(proto.id) ? selectedPrototypeIds : [proto.id];
   const remove = () => {
     close();
-    useCanvasStore.getState().setDialog({
-      kind: "confirm",
-      title: "Eliminar frame",
-      message: `¿Quieres eliminar el frame «${proto.title}»?`,
-      confirmLabel: "Eliminar",
-      danger: true,
-      neko: true,
-      onConfirm: async () => {
-        const res = await apiFetch(`api/prototypes/${proto.id}`, { method: "DELETE" }).catch(() => null);
-        if (!res?.ok) showToast("No se pudo eliminar el frame", "error");
-        else {
-          removePrototype(proto.id);
-          showToast(`"${proto.title}" eliminado`, "info");
-        }
-      }
-    });
+    confirmDeleteFrames(deletion, true);
   };
 
   return (
@@ -561,7 +548,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
             className={`${ITEM_CLASS} text-[var(--cs-coral)]`}
           >
             <Trash2 />
-            <span>Eliminar</span>
+            <span>{deletion.length > 1 ? `Eliminar ${deletion.length} frames` : "Eliminar"}</span>
           </button>
         </div>
       </motion.div>

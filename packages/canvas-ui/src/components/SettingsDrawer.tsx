@@ -17,7 +17,7 @@ import {
   X
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import type { PrototypeMeta } from "@riquex/shared";
+import { confirmDeleteFrames } from "../lib/deleteFrames";
 import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
@@ -157,6 +157,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     return () => window.removeEventListener("rq:dev", refresh);
   }, []);
   const [query, setQuery] = useState("");
+  const [checked, setChecked] = useState(() => new Set<string>());
 
   const {
     settingsOpen,
@@ -177,7 +178,6 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     setShowPins,
     setActiveConversationId,
     setUseCuratedReferences,
-    removePrototype,
     requestFocusPrototype,
     showToast
   } = useCanvasStore(
@@ -202,7 +202,6 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
       setShowPins: s.setShowPins,
       setActiveConversationId: s.setActiveConversationId,
       setUseCuratedReferences: s.setUseCuratedReferences,
-      removePrototype: s.removePrototype,
       requestFocusPrototype: s.requestFocusPrototype,
       showToast: s.showToast
     }))
@@ -221,22 +220,10 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     );
   }, [prototypes, activeConversationId, q]);
 
-  const deletePrototype = (proto: PrototypeMeta) => {
-    useCanvasStore.getState().setDialog({
-      kind: "confirm",
-      title: "Eliminar frame",
-      message: `¿Seguro que quieres eliminar "${proto.title}"?`,
-      confirmLabel: "Eliminar",
-      danger: true,
-      onConfirm: async () => {
-        const res = await apiFetch(`api/prototypes/${proto.id}`, { method: "DELETE" });
-        if (res.ok) {
-          removePrototype(proto.id);
-          showToast(`Frame "${proto.title}" eliminado`, "info");
-        }
-      }
-    });
-  };
+  useEffect(() => setChecked(new Set()), [activeConversationId, settingsCategory, settingsOpen, q]);
+  const available = settingsOpen && settingsCategory === "frames"
+    ? filteredPrototypes.filter(p => p.generationStatus !== "generating") : [];
+  const marked = available.filter(p => checked.has(p.id)).map(p => p.id);
 
   const configureChatId = () => {
     useCanvasStore.getState().setDialog({
@@ -550,7 +537,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <div className="flex h-9 flex-1 items-center gap-2 rounded-full bg-[var(--cs-surface)] px-3.5">
+                      <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-[var(--cs-surface)] px-3.5">
                         <Search className="h-3.5 w-3.5 text-[var(--cs-ink-3)]" />
                         <input
                           type="text"
@@ -573,19 +560,48 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       </button>
                     </div>
 
+                    {available.length > 0 && (
+                      <div className="flex min-h-8 flex-wrap items-center justify-between gap-1 pl-3.5 text-[12px] font-medium">
+                        <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[var(--cs-ink)]">
+                          <input type="checkbox" className="size-4 accent-[var(--cs-primary)]"
+                            aria-label={q ? "Todos los resultados" : "Seleccionar todos"}
+                            checked={marked.length === available.length}
+                            ref={el => { if (el) el.indeterminate = marked.length > 0 && marked.length < available.length; }}
+                            onChange={e => setChecked(new Set(e.target.checked ? available.map(p => p.id) : []))} />
+                          {q ? `Resultados (${available.length})` : `Todos (${available.length})`}
+                        </label>
+                        {marked.length > 0 && (
+                          <button type="button" onClick={() => confirmDeleteFrames(marked)}
+                            className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[var(--cs-coral)] hover:bg-[var(--cs-surface-high)]">
+                            <Trash2 className="size-3.5" />Eliminar ({marked.length})
+                          </button>
+                        )}
+                      </div>
+                    )}
                     <div className="space-y-1.5">
                       {filteredPrototypes.map((p) => (
                         <div
                           key={p.id}
                           className="os-squircle flex items-center justify-between gap-2 rounded-[18px] bg-[var(--cs-surface)] px-3.5 py-2.5"
                         >
-                          <div className="min-w-0">
-                            <div className="truncate text-[12.5px] font-medium text-[var(--cs-ink)]">{p.title}</div>
-                            <div className="text-[10.5px] text-[var(--cs-ink-3)]">
-                              {p.viewport} · {p.width}×{p.height}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input type="checkbox" aria-label={`Seleccionar ${p.title}`}
+                              className="size-4 shrink-0 accent-[var(--cs-primary)]"
+                              disabled={p.generationStatus === "generating"} checked={checked.has(p.id)}
+                              onChange={() => setChecked(previous => {
+                                const next = new Set(previous);
+                                if (next.has(p.id)) next.delete(p.id);
+                                else next.add(p.id);
+                                return next;
+                              })} />
+                            <span className="min-w-0">
+                              <span className="block truncate text-[12.5px] font-medium text-[var(--cs-ink)]">{p.title}</span>
+                              <span className="block truncate text-[10.5px] text-[var(--cs-ink-2)]">
+                                {p.viewport} · {p.width}×{p.height}
+                              </span>
+                            </span>
+                          </label>
+                          <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
                               title="Centrar"
@@ -600,7 +616,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                             <button
                               type="button"
                               title="Eliminar"
-                              onClick={() => deletePrototype(p)}
+                              onClick={() => confirmDeleteFrames([p.id])}
                               className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-3)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-coral)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />

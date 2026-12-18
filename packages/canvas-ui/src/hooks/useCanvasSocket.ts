@@ -56,7 +56,7 @@ function applyRealtimeEvent(event: WsEvent, reload?: string[]) {
       store.bumpReload(event.prototypeId);
       break;
     case "prototype:deleted":
-      store.removePrototype(event.prototypeId);
+      store.removePrototypes([event.prototypeId]);
       break;
     case "comment:created":
     case "comment:updated":

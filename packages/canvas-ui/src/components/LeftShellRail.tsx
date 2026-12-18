@@ -31,7 +31,7 @@ const TOOLS: Array<{
   {
     mode: "move",
     label: "Navegar y mover",
-    description: "Desplaza el canvas o arrastra frames",
+    description: "Arrastra frames o usa Mayús y arrastra sobre el lienzo para seleccionar varios. Supr elimina la selección.",
     shortcut: "V",
     icon: Hand
   },

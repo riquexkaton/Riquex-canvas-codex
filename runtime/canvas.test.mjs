@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {documentationRequests} from './context7.mjs'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-test-'))
 const {workspace}=await import('./core.mjs')
 const w=await workspace('A')
@@ -27,6 +28,40 @@ test('Apariencia compartida entre conversaciones sin compartir preferencias del 
  assert.equal(updated.jelly,65)
 })
 const html='<!doctype html><html><head></head><body><h1>Contenido</h1></body></html>'
+test('Context7 en solicitudes del panel y del chat, con la versión pública sin datos del frame',async()=>{
+ const t=await workspace('docs')
+ const {message}=await t.request('api/prompt','POST',{prompt:'Usar una librería externa'})
+ const {kit}=await t.context()
+ assert.ok(message.includes(kit.libraryDocs))
+ assert.match(kit.libraryDocs,/Context7 MCP.*resolve-library-id.*query-docs/)
+ assert.deepEqual(documentationRequests([{name:'three'},{name:'swiper',version:'14.5.0'}]),[])
+ const requests=documentationRequests([{name:'d3',version:'7.9.0',expect:'#private'},{name:'swiper',version:'9.2.0'}])
+ assert.deepEqual(requests.map(r=>[r.libraryName,r.version]),[['d3','7.9.0'],['swiper','9.2.0']])
+ assert.ok(!JSON.stringify(requests).includes('private'))
+})
+test('Eliminar en lote valida la selección antes del borrado y conserva los comentarios ajenos',async()=>{
+ const t=await workspace('delete')
+ const a=await t.save({title:'Primero',html})
+ const b=await t.save({title:'Segundo',html})
+ const c=await t.save({title:'Conservar',html})
+ for(const p of [a,b,c])await t.request('api/comments','POST',{body:p.title,prototypeId:p.id,x:1,y:1,anchorType:'artboard'})
+ const remove=ids=>t.request('api/prototypes','DELETE',{ids})
+ await assert.rejects(remove([]))
+ await assert.rejects(remove([a.id,'../otros']))
+ await assert.rejects(remove([a.id,'inexistente']))
+ await t.begin({action:'edit',id:b.id})
+ await assert.rejects(remove([a.id,b.id]),/cancélala/)
+ assert.equal(await t.html(a.id),html)
+ await t.begin({action:'cancel',id:b.id})
+ await t.request('api/ui-context','POST',{conversationId:'codex',selectedPrototypeIds:[a.id,c.id,b.id]})
+ const {data}=await remove([b.id,a.id,b.id])
+ assert.ok(data.ok)
+ assert.deepEqual((await t.context()).selection.selectedPrototypeIds,[c.id])
+ assert.deepEqual(data.deleted.sort(),[a.id,b.id].sort())
+ const state=await t.state()
+ assert.deepEqual(state.prototypes.map(p=>p.id),[c.id])
+ assert.deepEqual(state.comments.map(c=>c.prototypeId),[c.id])
+})
 test('Reserva, edición, actualización, selección y aislamiento',async()=>{
  const r=await w.request('api/prompt','POST',{intentMode:'create',prompt:'Tienda',viewport:'mobile'})
  const {id}=r.data.prototype

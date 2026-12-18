@@ -18,6 +18,8 @@ El paquete se registra mediante el catálogo local market. Su .mcp.json apunta a
 
 ## Uso
 
+Para eliminar varios frames, activa **Navegar y mover** y usa Ctrl o Cmd + clic, o mantén Mayús y arrastra desde el fondo del lienzo. Ctrl o Cmd + A selecciona todos los frames de la conversación. Pulsa Supr o Retroceso, o abre el menú contextual de la selección y elige **Eliminar**. En **Ajustes → Frames y Sesión** también puedes filtrar y marcar los resultados. Una sola confirmación elimina los frames y sus comentarios.
+
 En **Ajustes → Restablecer**, elige **Restablecer Riquex Canvas** y confirma con **Borrar todo** para volver a los ajustes de fábrica. Se borran los frames, comentarios y capturas de todas las conversaciones, las preferencias, el fondo, la biblioteca de referencias, la caché y las exportaciones generadas en la carpeta de Riquex. Antes de confirmar, copia fuera de esa carpeta los archivos que quieras conservar. El restablecimiento es irreversible y conserva los chats y ajustes de Codex.
 
 - riquex_open abre el lienzo de este hilo.
@@ -58,6 +60,8 @@ Para comprobar los 30 casos de calidad ejecuta `node --test runtime/quality.test
 
 
 ## Gestor híbrido de recursos
+
+Cuando falta información sobre una API o su versión, Codex consulta el [MCP de Context7](https://context7.com/docs/resources/all-clients). Si el proceso de Riquex recibe `CONTEXT7_API_KEY`, `riquex_dependencies` también consulta directamente los paquetes sin configuración local o con otra versión. Envía el nombre público, la versión y una pregunta técnica genérica. Reutiliza las respuestas en memoria y deja las coincidencias ambiguas o los fallos de conexión a Codex. Sin esa clave se usa el MCP conectado en Codex. La documentación se mantiene separada del HTML y de los requisitos guardados.
 
 El kit incluido continúa disponible sin conexión. Para añadir una dependencia pública, Codex usa `riquex_dependencies` antes de generar el frame o envía los mismos datos directamente en `requirements` de `riquex_frame`. Ejemplo de una solicitud al gestor.
 

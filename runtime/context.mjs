@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {catalog,mergeRequirements} from './kit.mjs'
+import {presets} from './resources.mjs'
+import {libraryDocs} from './context7.mjs'
 
 export const versionOf=(html,p)=>createHash('sha256').update(JSON.stringify([html,p.requirements,p.width,p.height,p.interactive])).digest('hex')
 function styleSummary(html){
@@ -35,7 +37,7 @@ export async function contextFor(w,id,{scope='frame',match,referenceIds=[],style
    comments:comments.filter(c=>all||(related(c.prototypeId)&&c.status!=='resolved')),selection,
    references:references.filter(r=>all||!id||wanted.has(r.id)).map(({id,title,desktopImagePath,sectionImagePaths})=>
      all||wanted.has(id)?{id,title,desktopImagePath,sectionImagePaths}:{id,title}),
-   kit:{...catalog,onDemand:['three','swiper','animejs','matter-js','lottie-web','npm','fontsource']},...(styleFrom?{styles:styleSummary(await w.html(styleFrom))}:{}),
+   kit:{...catalog,onDemand:[...Object.keys(presets),'npm','fontsource'],libraryDocs},...(styleFrom?{styles:styleSummary(await w.html(styleFrom))}:{}),
    ...(p?{...(draft?{ticket}:{baseVersion:versionOf(html,p)}),requirements:draft?.requirements??mergeRequirements(p.requirements,intent?.requirements),
       ...(scope==='summary'?{styles:styleSummary(html)}:excerpt(html,match))}:{})}
  if(recovery&&id)result.recovery=JSON.parse(await readFile(join(w.s.prototypeDir(id),'recovery.json'),'utf8'))

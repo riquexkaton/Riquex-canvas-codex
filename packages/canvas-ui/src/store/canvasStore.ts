@@ -259,7 +259,7 @@ export interface CanvasState {
   setAutoRun: (autoRun: boolean) => void;
   setActiveConversationId: (id: string | null) => void;
   upsertPrototype: (proto: PrototypeMeta) => void;
-  removePrototype: (id: string) => void;
+  removePrototypes: (ids: string[]) => void;
   bumpReload: (prototypeId: string) => void;
   setContentHeight: (prototypeId: string, height: number) => void;
   setComments: (comments: CanvasComment[]) => void;
@@ -420,6 +420,8 @@ export const useCanvasStore = create<CanvasState>()(
             hydrated: true,
             prototypes: reconcile(state.prototypes, prototypes),
             comments: reconcile(state.comments, comments),
+            selectedPrototypeIds: state.selectedPrototypeIds.every(id => ids.has(id))
+              ? state.selectedPrototypeIds : state.selectedPrototypeIds.filter(id => ids.has(id)),
             reloadTokens,
             contentHeights: retainFrames(state.contentHeights, ids),
             livePinPositions: retainFrames(state.livePinPositions, ids),
@@ -504,19 +506,22 @@ export const useCanvasStore = create<CanvasState>()(
           };
         }),
 
-      removePrototype: (id) =>
+      removePrototypes: (ids) =>
         set((state) => {
-          const nextHeights = { ...state.contentHeights };
-          delete nextHeights[id];
-          const nextRefMap = { ...state.prototypeReferenceMap };
-          delete nextRefMap[id];
+          const removed = new Set(ids);
+          const prototypes = state.prototypes.filter(p => !removed.has(p.id));
+          const remaining = new Set(prototypes.map(p => p.id));
+          const comments = state.comments.filter(c => !c.prototypeId || !removed.has(c.prototypeId));
           return {
-            prototypes: state.prototypes.filter((p) => p.id !== id),
-            comments: state.comments.filter((c) => c.prototypeId !== id),
-            selectedPrototypeIds: state.selectedPrototypeIds.filter((sid) => sid !== id),
-            contentHeights: nextHeights,
-            prototypeReferenceMap: nextRefMap,
-            focusRequestId: state.focusRequestId === id ? null : state.focusRequestId
+            prototypes, comments,
+            selectedPrototypeIds: state.selectedPrototypeIds.filter(id => !removed.has(id)),
+            selectedCommentId: comments.some(c => c.id === state.selectedCommentId) ? state.selectedCommentId : null,
+            contentHeights: retainFrames(state.contentHeights, remaining),
+            reloadTokens: retainFrames(state.reloadTokens, remaining),
+            livePinPositions: retainFrames(state.livePinPositions, remaining),
+            prototypeReferenceMap: retainFrames(state.prototypeReferenceMap, remaining),
+            focusRequestId: state.focusRequestId && removed.has(state.focusRequestId) ? null : state.focusRequestId,
+            lastActiveId: state.lastActiveId && removed.has(state.lastActiveId) ? null : state.lastActiveId
           };
         }),
 
@@ -585,6 +590,9 @@ export const useCanvasStore = create<CanvasState>()(
             state.prototypes.some((p) => p.generationStatus === "generating")
           ) {
             return { contextMenu: null };
+          }
+          if (contextMenu?.kind === "node" && !state.selectedPrototypeIds.includes(contextMenu.prototypeId)) {
+            return { contextMenu, selectedPrototypeIds: [contextMenu.prototypeId], lastActiveId: contextMenu.prototypeId };
           }
           return { contextMenu };
         }),

@@ -27,12 +27,18 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { ReferencesDrawer } from "./components/ReferencesDrawer";
 import { InteractivePlayerModal } from "./components/InteractivePlayerModal";
 import { NewPrototypeModal } from "./components/NewPrototypeModal";
-import { apiFetch } from "./lib/api";
+import { confirmDeleteFrames } from "./lib/deleteFrames";
 import { applyAccentToRoot } from "./lib/color";
 
 const nodeTypes: NodeTypes = {
   artboard: ArtboardNode
 };
+
+function canSelectFrames(state: ReturnType<typeof useCanvasStore.getState>) {
+  return state.mode === "move" && state.activeConversationId && !state.draggingNode &&
+    !state.playingPrototypeId && !state.draftComment && !state.selectedCommentId &&
+    !state.settingsOpen && !state.referencesOpen && !state.helpOpen && !state.topDrawerTab && !state.launcherOpen;
+}
 
 export default function App() {
   useCanvasSocket();
@@ -54,16 +60,13 @@ export default function App() {
     focusRequestId,
     setMode,
     setDraftComment,
-    setSelectedPrototypeIds,
     setDraggingNode,
     setContextMenu,
     setTopDrawerTab,
     setLauncherOpen,
     setHelpOpen,
     setZoom,
-    removePrototype,
-    requestFocusPrototype,
-    showToast
+    requestFocusPrototype
   } = useCanvasStore(
     useShallow((s) => ({
       prototypes: s.prototypes,
@@ -76,16 +79,13 @@ export default function App() {
       focusRequestId: s.focusRequestId,
       setMode: s.setMode,
       setDraftComment: s.setDraftComment,
-      setSelectedPrototypeIds: s.setSelectedPrototypeIds,
       setDraggingNode: s.setDraggingNode,
       setContextMenu: s.setContextMenu,
       setTopDrawerTab: s.setTopDrawerTab,
       setLauncherOpen: s.setLauncherOpen,
       setHelpOpen: s.setHelpOpen,
       setZoom: s.setZoom,
-      removePrototype: s.removePrototype,
-      requestFocusPrototype: s.requestFocusPrototype,
-      showToast: s.showToast
+      requestFocusPrototype: s.requestFocusPrototype
     }))
   );
 
@@ -105,15 +105,27 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // A modal with disabled actions can temporarily leave focus on the body.
-      if (document.querySelector("dialog:modal")) return;
+      if (e.defaultPrevented || document.querySelector("dialog:modal") || useCanvasStore.getState().dialog) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
       ) {
         return;
       }
       const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key === "a" && !e.shiftKey && !e.altKey) {
+          const state = useCanvasStore.getState();
+          if (!canSelectFrames(state) || window.getSelection()?.toString()) return;
+          const ids = state.prototypes.filter(p => p.linkedConversationId === state.activeConversationId).map(p => p.id);
+          if (ids.length) {
+            e.preventDefault();
+            state.setSelectedPrototypeIds(ids);
+          }
+        }
+        return;
+      }
       if (key === "v") { learnedTip("move"); setMode("move"); }
       else if (key === "i") {
         const state = useCanvasStore.getState();
@@ -160,26 +172,10 @@ export default function App() {
         setMode("move");
       } else if (e.key === "Delete" || e.key === "Backspace") {
         const state = useCanvasStore.getState();
-        if (state.dialog) return;
-        if (state.selectedPrototypeIds.length === 1 && state.mode === "move") {
-          const proto = state.prototypes.find((p) => p.id === state.selectedPrototypeIds[0]);
-          if (proto) {
-            state.setDialog({
-              kind: "confirm",
-              title: "Eliminar frame",
-              message: `¿Seguro que quieres eliminar "${proto.title}" y sus archivos?`,
-              confirmLabel: "Eliminar",
-              danger: true,
-              onConfirm: () => {
-                void apiFetch(`api/prototypes/${proto.id}`, { method: "DELETE" }).then((res) => {
-                  if (res.ok) {
-                    removePrototype(proto.id);
-                    showToast(`Frame "${proto.title}" eliminado`, "info");
-                  }
-                });
-              }
-            });
-          }
+        if (!e.repeat && canSelectFrames(state) && state.selectedPrototypeIds.length) {
+          e.preventDefault();
+          state.setContextMenu(null);
+          confirmDeleteFrames(state.selectedPrototypeIds);
         }
       }
     };
@@ -191,9 +187,7 @@ export default function App() {
     setContextMenu,
     setTopDrawerTab,
     setLauncherOpen,
-    setHelpOpen,
-    removePrototype,
-    showToast
+    setHelpOpen
   ]);
 
   useEffect(() => {
@@ -325,7 +319,6 @@ export default function App() {
         .getState()
         .prototypes.some((p) => p.generationStatus === "generating");
       if (isGeneratingAny) return;
-      setSelectedPrototypeIds([node.id]);
       setContextMenu({
         kind: "node",
         prototypeId: node.id,
@@ -333,7 +326,7 @@ export default function App() {
         screenY: event.clientY
       });
     },
-    [setContextMenu, setSelectedPrototypeIds]
+    [setContextMenu]
   );
 
   const openNewModal = (pos: { x: number; y: number } | null = null) => {
@@ -380,6 +373,9 @@ export default function App() {
             onPaneClick={handlePaneClick}
             onPaneContextMenu={handlePaneContextMenu}
             onNodeContextMenu={handleNodeContextMenu}
+            onSelectionContextMenu={(event, group) => {
+              if (group.length) handleNodeContextMenu(event, group[0]);
+            }}
             defaultViewport={window.rqView}
             fitView={!window.rqView}
             fitViewOptions={{ padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" } }}

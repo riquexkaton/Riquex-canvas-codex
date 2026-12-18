@@ -69,6 +69,7 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
  await invoke(a,'riquex_frame',{id,html:'<h1>Dos</h1>'})
  assert.equal((await invoke(a,'riquex_context',{id})).html,'<h1>Dos</h1>')
  const ctx=await invoke(a,'riquex_context',{id,match:'Dos'})
+ assert.match(ctx.kit.libraryDocs,/Context7 MCP/)
  assert.equal(ctx.snippets[0].html,'<h1>Dos</h1>')
  await invoke(a,'riquex_frame',{id,baseVersion:ctx.baseVersion,patches:[{before:'Dos',after:'Tres'}],
    requirements:{goals:['Título legible'],responsive:true}})

@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {gzipSync} from 'node:zlib'
 import {pack} from 'tar-stream'
 import {ResourceStore} from './resources.mjs'
+import {dependencyDocs} from './context7.mjs'
 import {submit,review} from './review.mjs'
 import {requirementsFromPrompt} from './kit.mjs'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
@@ -14,6 +15,38 @@ import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-resource-tests-'))
 const {workspace}=await import('./core.mjs')
 test.after(closeCaptureBrowser)
+test('Context7 MCP resuelve el ID, consulta la versión y deja los casos ambiguos a Codex',async()=>{
+ const calls=[]
+ const request=async(url,init)=>{
+   assert.equal(String(url),'https://mcp.context7.com/mcp')
+   if(init.method==='GET')return new Response(null,{status:405})
+   const {id,method,params}=JSON.parse(init.body)
+   if(id===undefined)return new Response(null,{status:202})
+   let result
+   if(method==='initialize'){
+     result={protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:'context7',version:'1'}}
+   }else{
+     calls.push(params)
+     const text=params.name==='query-docs'?'Browser example':
+       params.arguments.libraryName==='d3'?'Context7-compatible library ID: /d3/d3':
+         'Library ID: /first/example\nLibrary ID: /second/example'
+     result={content:[{type:'text',text}]}
+   }
+   return Response.json({jsonrpc:'2.0',id,result})
+ }
+ const packages=[{name:'d3',version:'7.9.0',expect:'#secret'}]
+ const options={apiKey:'test',request}
+ assert.ok((await dependencyDocs(packages,{apiKey:''}))[0].action)
+ assert.equal((await dependencyDocs(packages,options))[0].excerpt,'Browser example')
+ await dependencyDocs(packages,options)
+ assert.deepEqual(calls.map(c=>c.name),['resolve-library-id','query-docs'])
+ assert.equal(calls[1].arguments.libraryId,'/d3/d3')
+ assert.equal(calls[1].arguments.version,'7.9.0')
+ assert.ok(!JSON.stringify(calls).includes('#secret'))
+ assert.ok((await dependencyDocs([{name:'example'}],options))[0].action)
+ assert.equal(calls.length,3)
+ assert.ok((await dependencyDocs([{name:'offline'}],{apiKey:'test',request:async()=>{throw Error()}}))[0].action)
+})
 const folder=()=>mkdtemp(join(tmpdir(),'riquex-assets-'))
 const spec={name:'demo',global:'Demo',styles:['theme.css'],expect:'output.done'}
 const req={packages:[spec]}

@@ -610,18 +610,37 @@ export class CanvasStore {
   }
 
   async deletePrototype(id: string): Promise<boolean> {
-    const dir = this.prototypeDir(id);
-    try {
-      await fs.rm(dir, { recursive: true, force: true });
-      const comments = await this.listComments();
-      const filtered = comments.filter((c) => c.prototypeId !== id);
-      if (filtered.length !== comments.length) {
-        await this.saveComments(filtered);
-      }
-      return true;
-    } catch {
-      return false;
+    const result = await this.deletePrototypes([id]);
+    return result.deleted.length === 1 && !result.commentsPending;
+  }
+
+  async deletePrototypes(ids: string[]) {
+    if (!ids.length || ids.some(id => !/^[a-z0-9_-]+$/i.test(id))) {
+      throw new Error("Identificador de frame inválido");
     }
+    const unique = [...new Set(ids)];
+    const deleted = new Set<string>();
+    const failed: string[] = [];
+    // The comments file is shared. Independent read-modify-writes would
+    // restore comments removed by another deletion in this batch.
+    const comments = await this.listComments();
+    for (let i = 0; i < unique.length; i += 8) {
+      await Promise.all(unique.slice(i, i + 8).map(async id => {
+        try {
+          await fs.rm(this.prototypeDir(id), { recursive: true, force: true });
+          deleted.add(id);
+        } catch {
+          failed.push(id);
+        }
+      }));
+    }
+    const remaining = comments.filter(c => !c.prototypeId || !deleted.has(c.prototypeId));
+    let commentsPending = false;
+    if (remaining.length !== comments.length) {
+      try { await this.saveComments(remaining); }
+      catch { commentsPending = true; }
+    }
+    return { deleted: [...deleted], failed, commentsPending };
   }
 
   async listComments(): Promise<CanvasComment[]> {

@@ -257,6 +257,7 @@ pre,
 }
 .rq-frame-header {
   left: 50%; bottom: calc(100% - 30px);
+  max-width: calc((100% - 52px) * min(1, var(--rq-board-zoom, 1)));
   transform: translateX(-50%) scale(max(1, calc(1 / var(--rq-board-zoom, 1))));
   transform-origin: bottom center;
   display: flex; width: max-content; height: 36px;
@@ -272,7 +273,7 @@ pre,
 .rq-tab-title, .rq-tab-status { width: max-content; margin-left: 8px }
 .rq-tab-status { overflow: hidden; white-space: nowrap; transform-origin: right center }
 .rq-frame-header[data-busy=false] .rq-tab-status,
-.rq-frame-header[data-tiny=true][data-busy=false]:not(:hover,:focus-within) .rq-tab-title {
+.rq-frame-header:is([data-size=menu],[data-size=pair]) .rq-tab-title {
   width: 0; margin-left: 0; padding-inline: 0; opacity: 0; transform: scale(.8,.55);
 }
 .rq-tab-wing { display: grid; place-items: center; width: 28px; flex: none; overflow: clip }
@@ -280,7 +281,7 @@ pre,
 .rq-frame-header[data-busy=true] .rq-tab-actions { gap: 0 }
 .rq-frame-header[data-tiny=true][data-busy=false]:not(:hover,:focus-within) { height: 28px }
 .rq-frame-header[data-active=true][data-tiny=true]:not(:hover,:focus-within) { color: var(--cs-primary) }
-.rq-frame-header[data-busy=false] .rq-tab-actions button:focus-visible:first-child { outline-color: var(--cs-on-primary) }
+.rq-frame-header[data-busy=false] .rq-tab-wing:first-child button:focus-visible { outline-color: var(--cs-on-primary) }
 .rq-frame-header[data-compact=true] .rq-tab-status { position:absolute; clip-path:inset(50%) }
 .rq-tab-actions {
   flex-shrink: 0; overflow: clip; max-width: 104px; transform-origin: left bottom;
@@ -298,7 +299,27 @@ pre,
 .rq-tab-actions button:focus-visible { outline: 2px solid var(--cs-ink); outline-offset: -2px }
 .rq-tab-actions button svg.rq-progress-eye { width: 20px; height: 20px }
 .rq-tab-actions button svg { width: 14px; height: 14px }
+/* At low zoom replace the label in place. Secondary actions stay in the menu. */
+.rq-frame-header[data-tiny=true] {
+  max-width: 100px;
+  border-radius: 12px 12px 0 0;
+}
+.rq-frame-header[data-tiny=true]:is(:hover,:focus-within,[data-busy=true]) > :first-child {
+  position: absolute;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+.rq-frame-header[data-tiny=true]:is(:hover,:focus-within,[data-busy=true]) .rq-tab-actions {
+  padding-inline: 4px;
+}
+.rq-frame-header:is([data-size=menu],[data-size=pair])[data-busy=false] .rq-tab-actions > :nth-child(2),
+.rq-frame-header[data-size=menu] .rq-tab-wing:first-child {
+  display: none;
+}
+.rq-frame-header[data-size=pair] .rq-tab-actions { gap: 0 }
+.rq-frame-header[data-size=menu] { min-width: 38px; justify-content: center }
 @media (prefers-reduced-motion: no-preference) {
+  .rq-frame-header[data-tiny=true] .rq-tab-actions { transition: opacity .15s ease-out }
   .rq-tab-actions {
     transition: max-width var(--morph), gap var(--morph), padding-right var(--morph), opacity .15s ease-out, transform var(--morph);
   }
@@ -845,6 +866,10 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
 }
 
 /* Keep keyboard focus visible inside clipped panels and floating controls. */
+.rq-side-drawer input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 2px;
+}
 :is(.rq-shell, #cs-portal-root, [data-floating-ui-portal]) :is(button, input[type="range"], select):focus-visible {
   outline: 2px solid var(--cs-primary);
   outline-offset: -2px;

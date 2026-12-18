@@ -11,6 +11,119 @@ const {chromium}=createRequire(new URL('../packages/server/package.json',import.
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-workspaces-'))
 const {workspace}=await import('./core.mjs')
 test.after(closeCaptureBrowser)
+function contrast(el,background){
+ const shell=el.closest('.rq-shell'),old=shell.dataset.translucent
+ const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+ function light(color){
+   ctx.fillStyle=color
+   ctx.fillRect(0,0,1,1)
+   const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data,v=>v/255)
+     .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+   return .2126*r+.7152*g+.0722*b
+ }
+ const ratios=['true','false'].map(mode=>{
+   shell.dataset.translucent=mode
+   light(getComputedStyle(shell).backgroundColor)
+   const bg=background==='drawer'
+     ? getComputedStyle(el.closest('.rq-side-drawer').querySelector('.rq-dock-surface'),'::after')
+     : getComputedStyle(el.closest(background))
+   const l=light(bg.backgroundColor)
+   return (light(getComputedStyle(el).color)+.05)/(l+.05)
+ })
+ shell.dataset.translucent=old
+ return Math.min(...ratios)
+}
+test('Cabeceras al alejar el lienzo y eliminación múltiple desde el lienzo y Ajustes',async()=>{
+ const w=await workspace('multiple')
+ let x=0
+ const frames=[]
+ for(const [i,width] of [400,320,900,1440,2400].entries()){
+   const title=['Café móvil','Café pequeño','Café tableta','Editorial','Conservar'][i]
+   const html='<html><body style="background:#fff7dc"><h1>'+title+'</h1></body></html>'
+   const {id}=await w.save({title,html})
+   frames.push(await w.s.updatePrototype(id,{x,y:0,width,height:850,viewport:'custom'}))
+   x+=width+150
+ }
+ w.focus=null
+ const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
+ try{
+   const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'})
+   page.setDefaultTimeout(5000)
+   await page.addInitScript(()=>{window.rqView={x:70,y:210,zoom:.16}})
+   const requests=[]
+   page.on('request',r=>{
+     if(r.url().endsWith('/rpc')&&r.postDataJSON().method==='DELETE')requests.push(r.postDataJSON().body.ids)
+   })
+   await page.goto(await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8')))
+   const board=i=>page.locator('.react-flow__node[data-id="'+frames[i].id+'"]')
+   const header=i=>board(i).locator('.rq-frame-header')
+   const button=name=>page.getByRole('button',{name,exact:true})
+   const shot=async label=>{
+     if(process.env.RQ_PERF_SHOT)await page.screenshot({path:process.env.RQ_PERF_SHOT+'-'+label+'.png'})
+   }
+   await header(4).waitFor()
+   for(const i of [4,3,2,1,0]){
+     await header(i).hover()
+     const box=await board(i).boundingBox(),tab=await header(i).boundingBox()
+     assert.ok(tab.x>=box.x && tab.x+tab.width<=box.x+box.width+1,'Cabecera '+i+' dentro del frame')
+     assert.ok(await header(i).getByRole('button',{name:'Acciones del frame'}).isVisible())
+   }
+   await header(0).getByRole('button',{name:'Probar prototipo'}).focus()
+   await shot('headers')
+   const click=(i,modifiers=[])=>board(i).click({position:{x:25,y:70},modifiers})
+   await click(0)
+   await click(1,['Control'])
+   await page.keyboard.press('Delete')
+   await button('Eliminar 2').waitFor()
+   await page.waitForFunction(()=>document.activeElement?.textContent==='Cancelar')
+   await page.keyboard.press('Escape')
+   await button('Eliminar 2').waitFor({state:'hidden'})
+   assert.deepEqual(requests,[])
+   const first=await board(0).boundingBox(),last=await board(1).boundingBox()
+   await page.keyboard.down('Shift')
+   await page.mouse.move(first.x-15,first.y-45)
+   await page.mouse.down()
+   await page.mouse.move(last.x+last.width+10,last.y+last.height+10,{steps:6})
+   await page.mouse.up()
+   await page.keyboard.up('Shift')
+   assert.equal(await page.locator('.react-flow__node.selected').count(),2)
+   await page.mouse.click(last.x+25,last.y+70,{button:'right'})
+   await button('Eliminar 2 frames').click()
+   await page.getByRole('dialog').getByRole('button',{name:/Eliminar/}).click()
+   await board(0).waitFor({state:'detached'})
+   assert.equal(requests.length,1)
+   assert.deepEqual(requests[0].sort(),frames.slice(0,2).map(p=>p.id).sort())
+   await page.keyboard.press('Control+a')
+   await page.keyboard.press('Backspace')
+   await button('Eliminar 3').waitFor()
+   await button('Cancelar').click()
+   await page.setViewportSize({width:380,height:720})
+   await button('Ajustes y color').click()
+   await page.getByRole('button',{name:/^Frames y Sesión/}).click()
+   const search=page.getByPlaceholder('Buscar frame…')
+   await search.fill('Caféx')
+   await search.press('Backspace')
+   const all=page.getByRole('checkbox',{name:'Todos los resultados'})
+   await all.press('Space')
+   assert.ok(await all.evaluate(el=>el.checked&&getComputedStyle(el).outlineStyle!=='none'))
+   assert.ok(await button('Eliminar (1)').evaluate(contrast,'drawer')>=4.5)
+   await shot('filtered')
+   await button('Eliminar (1)').click()
+   await page.getByRole('dialog').getByRole('button',{name:'Eliminar'}).click()
+   await board(2).waitFor({state:'detached'})
+   await search.fill('')
+   await page.setViewportSize({width:1024,height:768})
+   await page.getByRole('checkbox',{name:'Seleccionar Editorial'}).check()
+   assert.ok(await page.getByRole('checkbox',{name:'Seleccionar todos'}).evaluate(el=>el.indeterminate))
+   await page.getByRole('checkbox',{name:'Seleccionar todos'}).check()
+   await shot('checked')
+   await button('Eliminar (2)').click()
+   await button('Eliminar 2').click()
+   await board(4).waitFor({state:'detached'})
+   assert.equal((await w.state()).prototypes.length,0)
+   assert.equal(requests.length,3)
+ }finally{await browser.close()}
+})
 test('Lienzo: virtualización, altura estática, arrastre en grupo y edición',async()=>{
  const w=await workspace('viewport')
  const frames=[]
@@ -45,26 +158,7 @@ test('Lienzo: virtualización, altura estática, arrastre en grupo y edición',a
    await header.getByRole('button',{name:'Probar prototipo'}).focus()
    assert.ok(await header.evaluate(el=>el.contains(document.activeElement)))
    assert.ok(await header.evaluate(el=>getComputedStyle(document.activeElement).outlineStyle!=='none'))
-   const contrast=await header.evaluate(el=>{
-     const shell=el.closest('.rq-shell'),old=shell.dataset.translucent
-     const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
-     function light(color){
-       ctx.fillStyle=color
-       ctx.fillRect(0,0,1,1)
-       const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data,v=>v/255)
-         .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
-       return .2126*r+.7152*g+.0722*b
-     }
-     const ratios=['true','false'].map(mode=>{
-       shell.dataset.translucent=mode
-       light(getComputedStyle(shell).backgroundColor)
-       const bg=light(getComputedStyle(el).backgroundColor)
-       return (light(getComputedStyle(el.querySelector('.rq-tab-title')).color)+.05)/(bg+.05)
-     })
-     shell.dataset.translucent=old
-     return Math.min(...ratios)
-   })
-   assert.ok(contrast>=4.5)
+   assert.ok(await header.locator('.rq-tab-title').evaluate(contrast,'.rq-frame-header')>=4.5)
    if(process.env.RQ_PERF_SHOT)await page.screenshot({path:process.env.RQ_PERF_SHOT+'-wide.png'})
    const box=await board(0).boundingBox()
    await page.mouse.move(box.x+120,box.y+120)
