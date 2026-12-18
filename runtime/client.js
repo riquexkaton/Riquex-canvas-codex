@@ -85,6 +85,7 @@ const dev=window.rqDev={enabled:false,status:off,toggle(){
   setDeveloperMode(!dev.enabled)
   window.riquex.request("api/settings","PATCH",{developerMode:dev.enabled}).catch(()=>report("No se pudo guardar el modo desarrollador"))
 }}
+window.addEventListener('rq:reset',()=>setDeveloperMode(false))
 function setDeveloperMode(enabled){
   dev.enabled=enabled
   generation++

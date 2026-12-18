@@ -11,6 +11,7 @@ import {
   Focus,
   Palette,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X
@@ -23,6 +24,7 @@ import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
 import { NekoAvatar } from "./Neko";
 import { SlidingPill } from "./MorphPill";
 import { Tooltip } from "./Tooltip";
+import { ResetSettings } from "./ResetSettings";
 
 interface SettingsDrawerProps {
   onNewPrototype: () => void;
@@ -69,6 +71,12 @@ const CATEGORIES: Array<{
     title: "Desarrollo",
     subtitle: "Recarga en vivo",
     icon: CodeXml
+  },
+  {
+    id: "reset",
+    title: "Restablecer",
+    subtitle: "Todas las conversaciones",
+    icon: RotateCcw
   }
 ];
 
@@ -509,6 +517,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       </div>
                     </div>
                   </>
+                ) : settingsCategory === "reset" ? (
+                  <ResetSettings />
                 ) : settingsCategory === "development" ? (
                   <>
                     <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">

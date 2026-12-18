@@ -18,6 +18,8 @@ El paquete se registra mediante el catálogo local market. Su .mcp.json apunta a
 
 ## Uso
 
+En **Ajustes → Restablecer**, elige **Restablecer Riquex Canvas** y confirma con **Borrar todo** para volver a los ajustes de fábrica. Se borran los frames, comentarios y capturas de todas las conversaciones, las preferencias, el fondo, la biblioteca de referencias, la caché y las exportaciones generadas en la carpeta de Riquex. Antes de confirmar, copia fuera de esa carpeta los archivos que quieras conservar. El restablecimiento es irreversible y conserva los chats y ajustes de Codex.
+
 - riquex_open abre el lienzo de este hilo.
 - riquex_context devuelve la selección y el catálogo local. Con id incluye HTML y baseVersion. Usa match para un fragmento literal, scope=summary para omitir el documento, scope=all para el contexto amplio y styleFrom para reutilizar estilos de una pantalla relacionada.
 - riquex_begin activa el indicador de creación o edición antes de generar el HTML.

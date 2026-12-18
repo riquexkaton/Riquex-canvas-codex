@@ -1,4 +1,5 @@
-import {compactChecks,discard,reviewFeedback,reviewPreview,startManualReview} from './review.mjs'
+import {clearReviews,compactChecks,discard,reviewFeedback,reviewing,reviewPreview,startManualReview} from './review.mjs'
+import {readResetId,resetStorage} from './reset.mjs'
 import {readFile,writeFile,mkdir,stat,rm,rename,readdir,copyFile} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
@@ -19,6 +20,8 @@ const root=process.env.RIQUEX_CODEX_DATA||join(homedir(),'.riquex-canvas-codex')
 const resources=new ResourceStore(join(root,'dependencies'))
 const refs=new ReferenceLibraryRegistry(join(root,'references'))
 const workspaces=new Map()
+let resetting=false
+const resetBusy='Hay otra operación en curso. Espera a que termine y vuelve a intentarlo.'
 const hash=s=>createHash('sha256').update(s).digest('hex')
 const data=value=>({data:value})
 function valid(id){
@@ -77,15 +80,35 @@ async function settingsFor(store,patch={}){
 }
 export async function workspace(thread){
  if(!thread)throw Error('Abre Riquex desde una conversación de Codex.')
+ if(resetting)throw Error(resetBusy)
  const key=hash(thread)
  if(!workspaces.has(key)){
    const store=new CanvasStore(join(root,'threads',key))
    workspaces.set(key,store.init().then(async()=>{
      await (appearanceReady??=migrateAppearance())
-     return new Workspace(store)
+     return new Workspace(store,await readResetId(root))
    }))
  }
  return workspaces.get(key)
+}
+async function resetCanvas(current){
+ if(resetting)throw Error(resetBusy)
+ resetting=true
+ try{
+   const open=await Promise.all(workspaces.values())
+   // The calling workspace already owns its queue. Drain the others first.
+   await Promise.all(open.filter(w=>w!==current).map(w=>w.queue))
+   if(open.some(reviewing))throw Error(resetBusy)
+   await Promise.all([resources.queue,appearanceWrites])
+   const result=await resetStorage(root)
+   appearanceReady=migrateAppearance()
+   await appearanceReady
+   await Promise.all(open.map(w=>w.reinitialize(result.resetId)))
+   return data(result)
+ }catch(error){
+   if(error.code)throw Error('No se pudo completar el borrado. Cierra los archivos de Riquex y comprueba los permisos antes de reintentar.')
+   throw error
+ }finally{resetting=false}
 }
 const files=new Map()
 async function inline(html){
@@ -118,8 +141,9 @@ async function library(){
  return {references:await refs.listReferences(),...await refs.readConfig(),curatingReferenceIds:[],rootDir:refs.rootDir}
 }
 class Workspace{
- constructor(store){
+ constructor(store,resetId){
    this.s=store
+   this.resetId=resetId
    this.resources=resources
    this.backgroundFile=wallpaper
    this.contextFile=join(store.canvasDir,'selection.json')
@@ -131,8 +155,25 @@ class Workspace{
    this.panelSeenAt=0
    this.focusVersion=0
  }
+ async reinitialize(id){
+   clearReviews(this)
+   this.revisions.clear()
+   this.intents.clear()
+   this.thumbnails.clear()
+   this.probes=new ProbeCache()
+   this.focus=null
+   this.focusVersion=0
+   await this.s.init()
+   this.resetId=id
+ }
  run(fn){
-   const result=this.queue.then(fn)
+   if(resetting)return Promise.reject(Error(resetBusy))
+   const result=this.queue.then(async()=>{
+     // Another Codex process can be serving a different conversation.
+     const id=await readResetId(root)
+     if(id!==this.resetId)await this.reinitialize(id)
+     return fn()
+   })
    this.queue=result.catch(()=>{})
    return result
  }
@@ -147,7 +188,7 @@ class Workspace{
    catch(error){if(error.code==='ENOENT')return '';throw error}
  }
  async state(){
-   return {backgroundVersion:await this.backgroundVersion(),prototypes:await this.s.listPrototypes(),comments:await this.s.listComments(),
+   return {resetId:this.resetId,backgroundVersion:await this.backgroundVersion(),prototypes:await this.s.listPrototypes(),comments:await this.s.listComments(),
      settings:await settingsFor(this.s),serverConversationId:'codex',agentapiAvailable:true,
      workspaceDir:this.s.workspaceDir,...await library()}
  }
@@ -282,6 +323,15 @@ class Workspace{
  async request(path,method='GET',b={}){
    const [,kind,id,op,filename]=path.split('/')
    const s=this.s
+   if(Object.hasOwn(b,'_resetId')){
+     const {_resetId,...payload}=b
+     if(_resetId!==this.resetId)throw Error('Riquex Canvas se ha restablecido. Espera a que se actualice el panel.')
+     b=payload
+   }
+   if(path==='api/reset'){
+     if(method!=='POST'||b.confirm!==true)throw Error('Confirma el restablecimiento de Riquex Canvas.')
+     return resetCanvas(this)
+   }
    if(path.startsWith('preview/')){
      const draft=b.artboard && reviewPreview(this,valid(kind))
      const frame=await this.frame(kind)

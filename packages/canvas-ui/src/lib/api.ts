@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {documents} from './previewQueue'
+import {clearThumbnails,documents} from './previewQueue'
 
 declare global {
   interface Window {
@@ -12,9 +12,27 @@ declare global {
   }
 }
 let revision=window.rqRevision ?? ''
+let resetId=''
+try { resetId=localStorage.getItem('rq_reset_id') ?? '' } catch { /* Session only. */ }
+
 async function request(path:string,method='GET',body:any={}){
-  const response=await window.riquex.request(path.split('?')[0],method,body)
+  const previous=resetId
+  const response=await window.riquex.request(path.split('?')[0],method,method==='GET'?body:{...body,_resetId:previous})
+  if(previous!==resetId)throw Error('Respuesta anterior al restablecimiento.')
   if(response.error) throw new Error(response.error)
+  // Other panels observe the same generation on their next state sync.
+  const next=path==='api/changes'?response.data?.state?.resetId:
+    path==='api/reset'||path.startsWith('api/state')?response.data?.resetId:undefined
+  if(typeof next==='string' && next!==resetId){
+    resetId=next
+    revision=window.rqRevision=''
+    images.clear()
+    pending.clear()
+    clearThumbnails()
+    window.dispatchEvent(new CustomEvent('rq:reset',{detail:{
+      id:next,confirmed:path==='api/reset',cleanupPending:response.data.cleanupPending
+    }}))
+  }
   return response
 }
 export async function apiFetch(path:string, init:RequestInit={}){

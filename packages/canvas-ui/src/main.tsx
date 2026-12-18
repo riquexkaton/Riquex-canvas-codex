@@ -1,8 +1,12 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { ReactFlowProvider } from "@xyflow/react";
 import { MotionConfig } from "motion/react";
 import App from "./App";
+import { resetCanvasStore, useCanvasStore } from "./store/canvasStore";
+import { resetNeko } from "./hooks/useNekoFeedback";
+import { resetBackground } from "./components/CanvasBackground";
 import { M3_SPRING_SPATIAL } from "./lib/motion";
 import "./index.css";
 
@@ -55,11 +59,29 @@ const onError = (evt: ErrorEvent) => {
 window.rqMount?.();
 window.addEventListener("error", onError);
 const root = createRoot(document.getElementById("root")!);
+function onReset(event: Event) {
+  const { id, confirmed, cleanupPending } = (event as CustomEvent).detail;
+  // Drop mounted editors, selection, local drafts and React Flow's viewport,
+  // keeping the existing MCP connection and the host conversation intact.
+  flushSync(() => root.render(null));
+  delete window.rqView;
+  resetBackground();
+  resetNeko();
+  resetCanvasStore(id);
+  renderCanvas();
+  if (cleanupPending) {
+    useCanvasStore.getState().showToast("Quedan archivos bloqueados. Ciérralos y repite el restablecimiento.", "warn");
+  } else if (confirmed) {
+    useCanvasStore.getState().showToast("Riquex Canvas se ha restablecido.", "success");
+  }
+}
+window.addEventListener("rq:reset", onReset);
 window.rqMount = () => {
+  window.removeEventListener("rq:reset", onReset);
   window.removeEventListener("error", onError);
   root.unmount();
 };
-root.render(
+const renderCanvas = () => root.render(
   <StrictMode>
     <CanvasErrorBoundary>
       <MotionConfig reducedMotion="user" transition={M3_SPRING_SPATIAL}>
@@ -70,3 +92,4 @@ root.render(
     </CanvasErrorBoundary>
   </StrictMode>
 );
+renderCanvas();

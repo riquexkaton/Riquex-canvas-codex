@@ -66,6 +66,16 @@ const uses = new Map<Tip, number>();
 const known = new Set<Tip>();
 let nextTip = 0;
 
+export function resetNeko() {
+  dismissCue();
+  known.clear();
+  uses.clear();
+  nextTip = 0;
+  try {
+    for (const tool of Object.keys(tips)) localStorage.removeItem("rq_neko_known_" + tool);
+  } catch { /* Session only. */ }
+}
+
 export function learnedTip(tool: Tip) {
   if (known.has(tool)) return;
   known.add(tool);

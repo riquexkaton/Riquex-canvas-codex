@@ -20,7 +20,7 @@ import { apiFetch } from "../lib/api";
 import { applyAccentToRoot } from "../lib/color";
 
 export type TopDrawerTab = "comments";
-export type SettingsCategory = "appearance" | "canvas" | "neko" | "automation" | "frames" | "development";
+export type SettingsCategory = "appearance" | "canvas" | "neko" | "automation" | "frames" | "development" | "reset";
 
 export interface DraftComment {
   anchorType: CommentAnchorType;
@@ -111,6 +111,23 @@ function readInitialBool(key: string, fallback: boolean): boolean {
 let pendingSettingsPatch: Partial<CanvasSettings> = {};
 let settingsSaveTimer: number | null = null;
 let lastLocalSettingsWriteAt = 0;
+
+export function resetCanvasStore(id: string) {
+  if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = null;
+  pendingSettingsPatch = {};
+  lastLocalSettingsWriteAt = 0;
+  for (const key of ["rq_active_conversation_id", "rq_accent_hue", "rq_accent_intensity", "rq_auto_run",
+    "rq_use_curated_refs", "rq_translucent_rail", "rq_show_neko", "rq_show_pins"]) prefs.removeItem(key);
+  prefs.setItem("rq_reset_id", id);
+  // getInitialState includes the preferences read at startup, before the reset.
+  useCanvasStore.setState({
+    ...useCanvasStore.getInitialState(),
+    accentHue: readInitialHue(), accentIntensity: readInitialIntensity(),
+    autoRun: true, showNeko: true, showPins: true, translucentUI: false, useCuratedReferences: false
+  }, true);
+  useCanvasStore.temporal.getState().clear();
+}
 
 export function flushPendingSettings() {
   if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);

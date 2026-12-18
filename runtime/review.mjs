@@ -10,6 +10,14 @@ function pending(w){
  if(!sessions.has(w))sessions.set(w,new Map())
  return sessions.get(w)
 }
+export function reviewing(w){
+ return [...pending(w).values()].some(d=>d.busy)
+}
+export function clearReviews(w){
+ for(const draft of pending(w).values())clearTimeout(draft.timer)
+ sessions.delete(w)
+ w.reviewResults.clear()
+}
 // Only the canvas preview follows the draft. Editing, export and rollback use the saved HTML.
 export function reviewPreview(w,id){
  const draft=sessions.get(w)?.get(id)
@@ -185,12 +193,13 @@ export async function submit(w,input){
    const base=p?await w.html(p.id):''
    if(input.baseVersion&&(!p||versionOf(base,p)!==input.baseVersion))throw Error('Versión obsoleta. Consulta riquex_context de nuevo.')
    const html=input.patches?applyChanges(base,input.patches):input.html
-   return {p,base,html,requirements:mergeRequirements(p?.requirements,w.intents.get(input.id)?.requirements,input.requirements)}
+   return {p,base,html,resetId:w.resetId,requirements:mergeRequirements(p?.requirements,w.intents.get(input.id)?.requirements,input.requirements)}
  })
  // Keep the UI responsive and cancellation available during registry requests.
  const requirements=await w.resources.resolve(snapshot.requirements)
  const d=await w.run(async()=>{
    const {p,base,html}=snapshot
+   if(snapshot.resetId!==w.resetId)throw Error('Riquex Canvas se ha restablecido.')
    if(p){
      const current=await w.frame(p.id)
      if(pending(w).has(p.id)||current.updatedAt!==p.updatedAt||current.generationStatus!==p.generationStatus||

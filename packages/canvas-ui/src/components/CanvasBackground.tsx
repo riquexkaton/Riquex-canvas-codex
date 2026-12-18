@@ -9,6 +9,11 @@ type Background = { image: string; version: string; busy: boolean };
 const useBackground = create<Background>(() => ({ image: "", version: "", busy: false }));
 let requestId = 0;
 
+export function resetBackground() {
+  ++requestId;
+  useBackground.setState(useBackground.getInitialState());
+}
+
 export async function syncBackground(version?: string) {
   const current = useBackground.getState();
   if (current.busy || current.version === version) return;
@@ -43,7 +48,7 @@ async function optimize(file: File) {
 
 async function save(file?: File) {
   if (useBackground.getState().busy) return;
-  ++requestId;
+  const id = ++requestId;
   useBackground.setState({ busy: true });
   try {
     const { image } = file ? await optimize(file) : { image: "" };
@@ -54,12 +59,14 @@ async function save(file?: File) {
       await next.decode();
       accent = sampleAccent(next);
     }
+    if (id !== requestId) return;
     const res = await apiFetch("api/background", {
       method: file ? "POST" : "DELETE", body: JSON.stringify({ image })
     });
     if (!res.ok) throw Error("No se pudo guardar el fondo.");
     const { version } = await res.json();
     const apply = () => {
+      if (id !== requestId) return;
       useBackground.setState({ image, version });
       if (accent) useCanvasStore.getState().setAccent(accent.hue, accent.intensity);
     };
@@ -78,7 +85,7 @@ async function save(file?: File) {
     }
   } catch (error) {
     useCanvasStore.getState().showToast(error instanceof Error ? error.message : "Error al guardar", "error");
-  } finally { useBackground.setState({ busy: false }); }
+  } finally { if (id === requestId) useBackground.setState({ busy: false }); }
 }
 
 export function CanvasBackground() {

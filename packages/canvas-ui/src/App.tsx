@@ -104,6 +104,8 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // A modal with disabled actions can temporarily leave focus on the body.
+      if (document.querySelector("dialog:modal")) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
