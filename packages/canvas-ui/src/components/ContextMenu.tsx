@@ -500,7 +500,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
               </button>
             ))}
           </MenuGroup>
-          <MenuGroup {...groups} icon={ScanEye} label="Revisar" hint="Móvil → 4K">
+          <MenuGroup {...groups} icon={ScanEye} label="Revisar" hint="Tamaño actual">
             <button type="button" onClick={() => void runVisualReview("fix")} className={ITEM_CLASS}>
               <ScanEye />
               <span>Revisar y corregir</span>
