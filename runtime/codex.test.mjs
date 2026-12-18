@@ -53,7 +53,7 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
      assert.ok(ticket)
      return invoke(threadId,'riquex_review',{action:'finish',id,ticket})
    }
-   return r.structuredContent
+   return r.structuredContent??JSON.parse(r.content[0].text)
  }
  const a=await start(), b=await start()
  const assets=await invoke(a,'riquex_dependencies',{fonts:[{family:'Inter',weight:400}]})
@@ -75,6 +75,10 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
  const saved=await invoke(a,'riquex_context',{id})
  assert.equal(saved.html,'<h1>Tres</h1>')
  assert.equal(saved.requirements.responsive,true)
+ const other=await invoke(b,'riquex_begin',{action:'create',title:'Autodetección'})
+ const finished=await invoke(b,'riquex_frame',{id:other.id,html:'<details><summary>Más</summary>Contenido</details>'})
+ assert.equal(finished.quality,'checked')
+ assert.equal(finished.verification.verified,2)
 })
 
 

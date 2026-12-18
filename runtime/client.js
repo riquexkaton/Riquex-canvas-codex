@@ -1,6 +1,6 @@
 import {hasFloatingComposer} from './prompt-layout.mjs'
 import {App} from '@modelcontextprotocol/ext-apps'
-const app=new App({name:'Riquex Canvas',version:'0.5.0'})
+const app=new App({name:'Riquex Canvas',version:'0.6.0'})
 app.ontoolresult=()=>window.dispatchEvent(new Event('rq:sync'))
 const badge=document.createElement('button')
 badge.style.cssText='position:fixed;top:12px;right:16px;z-index:999999;background:#322c49;color:white;padding:9px 14px;border-radius:20px'

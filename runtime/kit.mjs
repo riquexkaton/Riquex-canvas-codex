@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {enhancePrototypeHtml} from '../packages/server/dist/preview.js'
+import {codeOnly,executable} from './verification-plan.mjs'
 
 const cache=new Map()
 function asset(file){
@@ -22,11 +23,11 @@ function tag(code){
  return '<script data-rq-kit>'+code.replace(/<\/script/gi,'<\\/script')+'</script>'
 }
 export function requirementsFromPrompt(prompt=''){
- prompt=prompt.replace(/\b(?:sin|quita|elimina|no uses|without|remove)\s+(?:usar\s+)?(?:gsap|scrolltrigger|lenis|manrope|inter|google sans (?:flex|code)|three\.?js|swiper|anime\.?js|matter[.-]?js)\b/gi,'')
+ prompt=prompt.replace(/\b(?:sin|quita|elimina|no uses|without|remove)\s+(?:usar\s+)?(?:gsap|scrolltrigger|lenis|manrope|inter|google sans (?:flex|code)|three\.?js|swiper|anime\.?js|matter[.-]?js|lottie-web)\b/gi,'')
  const libraries=Object.keys(catalog).filter(k=>k!=='fonts'&&new RegExp('\\b'+k+'\\b','i').test(prompt))
  const fonts=catalog.fonts.filter(f=>new RegExp('\\b'+f+'\\b','i').test(prompt)).map(family=>({family}))
  const packages=[['three',/\bthree\.?js\b/i],['swiper',/\bswiper(?:\.?js)?\b/i],
-   ['animejs',/\banime\.?js\b/i],['matter-js',/\bmatter[.-]?js\b/i]].filter(([,pattern])=>pattern.test(prompt)).map(([name])=>({name}))
+   ['animejs',/\banime\.?js\b/i],['matter-js',/\bmatter[.-]?js\b/i],['lottie-web',/\blottie-web\b/i]].filter(([,pattern])=>pattern.test(prompt)).map(([name])=>({name}))
  const quoted=prompt.match(/(?:fuente|tipograf[ií]a|font)\s+["'“]([^"'”\n]{1,80})["'”]/i)?.[1]
  if(quoted&&!fonts.some(f=>f.family.toLowerCase()===quoted.toLowerCase()))fonts.push({family:quoted})
  for(const family of ['Roboto','Open Sans','Poppins','Montserrat','Playfair Display','Lato','DM Sans']){
@@ -46,7 +47,7 @@ export function mergeRequirements(base={},hint={},explicit={}){
  return combined
 }
 export function dependencies(html,req={}){
- const scripts=(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi)||[]).join('\n')
+ const scripts=codeOnly(executable(html))
  const libraries=new Set(req.libraries)
  if(/\bScrollTrigger\b|\bscrollTrigger\s*:/.test(scripts))libraries.add('ScrollTrigger')
  if(libraries.has('ScrollTrigger')||/\bgsap\s*(?:\.|\()/.test(scripts))libraries.add('gsap')
@@ -77,7 +78,10 @@ export function prepare(html,id,req={},freeze=false,external=''){
    html=html.replace(src,s=>s.includes('@'+catalog[name]+'/')||s.includes('/'+catalog[name]+'/')?'':s)
    if(src.test(html)||html.includes('data-rq-vendor="'+name+'"'))continue
    if(name==='lenis')head+='<style data-rq-kit>/*'+asset('lenis.LICENSE')+'*/'+asset('lenis.css')+'</style>'
-   head+=tag(asset(name+'.min.js'))
+   // The Lenis distribution exports globalThis.Lenis but also declares minified
+   // helpers at script scope. Isolate those from variables in the prototype.
+   const code=asset(name+'.min.js')
+   head+=tag(name==='lenis'?'(()=>{\n'+code+'\n})();':code)
    if(name==='ScrollTrigger')head+=tag('if(window.gsap&&window.ScrollTrigger)gsap.registerPlugin(ScrollTrigger)')
  }
  if(libraries.includes('lenis')){

@@ -11,6 +11,7 @@ export const presets={
  three:{version:'0.187.0',global:'THREE'},
  swiper:{version:'14.5.0',global:'Swiper',entry:'swiper-bundle.mjs',styles:['swiper-bundle.css']},
  animejs:{version:'5.1.0',global:'anime'},
+ 'lottie-web':{version:'5.13.0',global:'lottie',entry:'build/player/lottie_light.min.js'},
  'matter-js':{version:'0.20.0',global:'Matter'}
 }
 const reserved=new Set(['__proto__','prototype','constructor','eval','Function','globalThis','window','document',

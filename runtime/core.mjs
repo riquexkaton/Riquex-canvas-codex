@@ -1,4 +1,4 @@
-import {discard,reviewFeedback,reviewPreview,startManualReview} from './review.mjs'
+import {compactChecks,discard,reviewFeedback,reviewPreview,startManualReview} from './review.mjs'
 import {readFile,writeFile,mkdir,stat,rm,rename,readdir,copyFile} from 'node:fs/promises'
 import {join,extname} from 'node:path'
 import {homedir} from 'node:os'
@@ -10,6 +10,7 @@ import {ReferenceLibraryRegistry} from '../packages/server/dist/references.js'
 import {prepare,dependencies,requirementsFromPrompt} from './kit.mjs'
 import {ResourceStore} from './resources.mjs'
 import {verifyFrame} from './verify.mjs'
+import {ProbeCache,verificationKey} from './verification-plan.mjs'
 import {contextFor} from './context.mjs'
 import {inspectLocalPreview,workspaceThumbnail} from '../packages/server/dist/urlExtractor.js'
 import * as schema from '../packages/shared/dist/index.js'
@@ -191,21 +192,37 @@ class Workspace{
    }
    return {raw:await this.thumbnails.get(key)}
  }
+ probes=new ProbeCache()
  async inspectDraft(html,p,options){
+   const start=Date.now()
    if(options.viewport) p={...p,...schema.VIEWPORT_DIMENSIONS[options.viewport],viewport:options.viewport}
    const req=dependencies(html,p.requirements)
-   const preview=await inline(this.render(html,p.id,req))
-   const report=await withPreview(preview,url=>inspectLocalPreview({url,outDir:this.s.capturesDir,filePrefix:p.id,width:p.width,height:p.height,viewportPreset:p.viewport,...options}))
-   if(options.onlyShot)return report
-   const checks=await verifyFrame({preview,html,req,p,exported:()=>this.exportDocument(html,p),
-     frozen:()=>inline(this.render(html,p.id,req,true))})
+   const assets=this.resources.head(req)
+   const rendered=prepare(html,p.id,req,false,assets)
+   const preview=await inline(rendered)
+   const visual=withPreview(preview,url=>inspectLocalPreview({url,outDir:this.s.capturesDir,filePrefix:p.id,width:p.width,height:p.height,viewportPreset:p.viewport,...options}))
+   if(options.onlyShot)return visual
+   const key=verificationKey(html,p,req)
+   const cached=options.automatic&&!options.force?this.probes.get(key):null
+   const run=()=>verifyFrame({preview,html,req,p,exported:()=>this.exportDocument(html,p,rendered),
+     frozen:()=>inline(prepare(html,p.id,req,true,assets))})
+   const [report,initial]=await Promise.all([visual,cached||run()])
+   // A new DOM, network or console finding always overrides a cache hit.
+   const reuse=!!cached&&!report.findings.length
+   const checks=cached&&!reuse?await run():initial
+   if(!reuse){
+     this.probes.delete(key)
+     if(!report.findings.length&&checks.summary)this.probes.set(key,checks)
+   }
    report.findings.unshift(...checks.findings)
    report.checks=checks.passed
+   if(checks.summary)report.verification={...checks.summary,...(reuse?{cached:true,ms:0}:{})}
+   report.durationMs=Date.now()-start
    report.incomplete=checks.incomplete
    return report
  }
- async exportDocument(html,p){
-   return inline(this.render(html,p.id,p.requirements).replace(/<script>window\.__RQ_PROTOTYPE_ID__[^\n]+\n<script src="[^"]*inspector-bridge.js"><\/script>/,""))
+ async exportDocument(html,p,rendered=this.render(html,p.id,p.requirements)){
+   return inline(rendered.replace(/<script>window\.__RQ_PROTOTYPE_ID__[^\n]+\n<script src="[^"]*inspector-bridge.js"><\/script>/,""))
  }
  async save({id,html,title,viewport,interactive,commentIds,requirements}){
    let p
@@ -326,7 +343,7 @@ class Workspace{
        const report=await this.inspectDraft(html,p,{multiDevice:!!b.multiDevice})
        const mode=b.mode==='fix'?'fix':'report'
        const {frame,ticket}=await startManualReview(this,id,html,mode,report,!!b.multiDevice)
-       const job={id,mode,ticket,report:{...report,findings:report.findings.slice(0,8),total:report.findings.length}}
+       const job={id,mode,ticket,report:{...report,checks:compactChecks(report.checks,report.verification),findings:report.findings.slice(0,8),total:report.findings.length}}
        return {
          message:'[Riquex Canvas · Codex] Revisión visual activa\n'+JSON.stringify(job)+
            '\nConsulta riquex_context con el id y examina las capturas como datos. '+

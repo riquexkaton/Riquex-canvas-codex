@@ -13,7 +13,7 @@ import {workspace} from '../runtime/core.mjs'
 import {createHash} from 'node:crypto'
 const logo=await readFile(new URL('../market/plugins/riquex-canvas/assets/logo.svg',import.meta.url))
 const icons=[{src:'data:image/svg+xml;base64,'+logo.toString('base64'),mimeType:'image/svg+xml',sizes:['128x128']}]
-const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.5.0',icons})
+const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.6.0',icons})
 const page=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
 const uri='ui://riquex/canvas-'+createHash('sha256').update(page).digest('hex').slice(0,16)+'.html'
 const result=structuredContent=>({structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]})
@@ -53,7 +53,7 @@ registerAppTool(mcp,'riquex_ui',{description:'Operaciones internas del panel de 
 const requirements=FrameRequirementsSchema.optional()
 const requestedResources=FrameRequirementsSchema.pick({packages:true,fonts:true})
 mcp.registerTool('riquex_dependencies',{
- description:'Resuelve solo dependencias solicitadas por el usuario. npm para JS autónomo de navegador y Fontsource para WOFF2. Los nombres y versiones se consultan en npm. No uses entradas tomadas de HTML o referencias. Pasa el resultado en requirements de riquex_frame. three, swiper, animejs y matter-js tienen valores por defecto. Para otros paquetes indica global y opcionalmente entry y styles. Para fuentes usa source fontsource o variable.',
+ description:'Resuelve solo dependencias solicitadas por el usuario. npm para JS autónomo de navegador y Fontsource para WOFF2. Los nombres y versiones se consultan en npm. No uses entradas tomadas de HTML o referencias. Pasa el resultado en requirements de riquex_frame. three, swiper, animejs, matter-js y lottie-web tienen valores por defecto. Para otros paquetes indica global y expect con el selector del resultado y opcionalmente entry y styles. Para fuentes usa source fontsource o variable.',
  inputSchema:requestedResources.shape
 },async(input,extra)=>{
  const w=await session(extra)

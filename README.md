@@ -72,7 +72,7 @@ El kit incluido continúa disponible sin conexión. Para añadir una dependencia
 }
 ```
 
-Los paquetes preparados son Three.js (`THREE`), Swiper (`Swiper` con estilos), Anime.js (`anime`) y Matter.js (`Matter`). Para otros paquetes npm se admite una entrada JavaScript autónoma para navegador, con módulos relativos internos. Se puede elegir `global`, `entry` y hasta cuatro hojas CSS en `styles`. Si el paquete importa Node, depende de otros paquetes sin incluirlos o necesita recursos remotos, busca una distribución autónoma. No se ejecutan instaladores del paquete. Las comprobaciones buscan una llamada completada a la API y, si se indica `expect`, un elemento visible. Complementa ese selector con pruebas del comportamiento específico en `interactions`.
+Los paquetes preparados son Three.js (`THREE`), Swiper (`Swiper` con estilos), Anime.js (`anime`), Matter.js (`Matter`) y Lottie Web (`lottie`). Para otros paquetes npm se admite una entrada JavaScript autónoma para navegador, con módulos relativos internos. Se puede elegir `global`, `entry` y hasta cuatro hojas CSS en `styles`. Si el paquete importa Node, depende de otros paquetes sin incluirlos o necesita recursos remotos, busca una distribución autónoma. No se ejecutan instaladores del paquete. En paquetes genéricos indica en `expect` un selector cuyo resultado visible cambie durante la llamada. Complementa ese selector con pruebas del comportamiento específico en `interactions`.
 
 En la herramienta de resolución, las familias ajenas al kit se buscan por defecto en Fontsource. Dentro de `riquex_frame`, usa `source: "fontsource"` para WOFF2 de peso fijo o `source: "variable"` para el eje de peso variable. El peso predeterminado es 400 y el estilo normal. Selecciona los subconjuntos necesarios para los caracteres del texto. Para fuentes privadas usa `source: "local"` e incluye un @font-face autorizado. El navegador comprueba qué familia dibujó el texto, el peso y el estilo solicitado.
 
@@ -81,6 +81,26 @@ La primera resolución necesita acceso a registry.npmjs.org y envía el nombre p
 La caché compartida queda en `~/.riquex-canvas-codex/dependencies` o debajo de `RIQUEX_CODEX_DATA`. El primer uso fija una versión y una huella por recurso. Para actualizar elige otra versión exacta y omite la huella anterior. La vista previa, las ediciones, las copias y la exportación reutilizan los archivos locales verificados. El HTML portátil los lleva integrados. Hay un límite de 8 MiB adicionales por frame y 256 MiB de caché. Al llenarse, se eliminan primero los archivos de descarga antiguos y se conservan los recursos compilados. Si no queda espacio, la nueva resolución falla sin reemplazar el diseño anterior.
 
 Ejecuta `node --test runtime/resources.test.mjs` después de compilar para comprobar las rutas de éxito y error con un registro simulado y un navegador real.
+
+## Motor de verificación automática
+
+En cada revisión habilitada, el núcleo cruza los requisitos guardados con el código ejecutable, los estilos y el DOM del frame. Detectar una biblioteca en el HTML nunca autoriza descargarla. El modo de revisión desactivado sigue guardando sin comprobar. Impeccable en los frames sigue siendo opcional y explícito.
+
+| Nivel | Evidencia |
+| --- | --- |
+| Universal | Versión, integridad y recursos en el gestor. En Chromium se comprueban disponibilidad, errores, conflictos, llamadas y resultado observable en reproductor y HTML portátil. Una llamada de un paquete desconocido sin evidencia del efecto se marca como parcial. |
+| Especializado | GSAP mide movimiento y final de transiciones breves. Lenis mide scroll progresivo con rueda. ScrollTrigger mide progreso. Swiper prueba controles configurados, paginación interactiva y arrastre. Three.js prueba dibujo de escena, Chart.js datos y dibujo, Anime.js cambios en elementos, Matter.js tiempo y cuerpos, SplitType fragmentación y texto, Lottie avance visible. |
+| Combinaciones | GSAP con Lenis, fuentes, Swiper o Three.js y Lenis con ScrollTrigger o Swiper. Los casos que dependen de una conexión explícita, como un evento de cambio de diapositiva, se activan al detectar esa conexión. |
+
+Las pruebas automáticas de controles se limitan a una muestra de cuatro controles, dos formularios y tres carruseles. Se buscan respuestas observables, apertura y cierre, y rechazo nativo de campos obligatorios vacíos. Se omiten enlaces y botones de envío. El núcleo mantiene las comprobaciones de fuentes renderizadas, movimiento reducido, vista congelada y revisión de imágenes, contraste, solapamientos y recortes. Las pruebas funcionales usan el tamaño del frame. Las revisiones visuales cubren los tamaños del modo elegido.
+
+Los perfiles son reglas locales en `runtime/verification-plan.mjs`, `observe.mjs`, `profiles.mjs` y `swiper.mjs`. El perfil de verificación de una biblioteca es independiente de la posibilidad de descargar un paquete concreto. Para Lottie hay un preset `lottie-web` con reproductor SVG ligero. Para un proveedor integrado de forma local y autorizada puede marcarse su script como `data-rq-vendor="SplitType"` antes del script que lo usa. Los paquetes sin aviso de licencia siguen excluidos del gestor.
+
+El campo `verification` cuenta `verified`, `partial`, `failed` y `unverified` y muestra los milisegundos técnicos. `checks` agrupa resultados coincidentes como `Player+HTML`. La cobertura parcial o no comprobada impide concluir con calidad `checked`. La validación no demuestra todos los recorridos posibles. Añade los resultados específicos del encargo en `expect` e `interactions`.
+
+El navegador compartido usa contextos aislados en paralelo para el análisis visual y las pruebas independientes. Las acciones que modifican una misma página se ordenan para evitar interferencias. Cada conversación conserva hasta 24 resultados técnicos satisfactorios durante dos minutos. Se pueden reutilizar en el mismo frame sin cambios o tras cambios simples de colores opacos en CSS. Cambios de código, tamaños, requisitos o recursos invalidan la coincidencia. El DOM y las capturas se vuelven a comprobar. Ante hallazgos visuales, revisiones manuales o comparación con la versión anterior se ejecutan pruebas nuevas. `cached: true` señala reutilización. El motor local no llama a un modelo de IA.
+
+Ejecuta `node --test runtime/verification.test.mjs` tras compilar. El ensayo opcional `node runtime/benchmark.mjs --download` usa paquetes públicos en un espacio temporal y excluye el tiempo de descarga. Para repetirlo sin red, establece `RIQUEX_BENCH_CACHE` con la ruta a una caché de prueba ya preparada y omite `--download`.
 
 ## Modo desarrollador
 

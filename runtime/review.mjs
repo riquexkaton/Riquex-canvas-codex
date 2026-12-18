@@ -36,7 +36,7 @@ export async function startManualReview(w,id,base,mode,report,multiDevice=false)
  const frame=await w.s.updatePrototype(id,{generationStatus:'generating',generationKind:'scan',generationLabel:'Revisando…'})
  const draft={id,frame,base,original:frame,input:{id,html:base,requirements:frame.requirements},manual:mode,mode:'balanced',multiDevice,left:2,pass:1,ticket:randomUUID(),
    stats:{auditMs:report.durationMs||0,images:report.screenshots?.length||0,changeChars:0},
-   initial:report.findings,findings:report.findings,scope:report.testedViewports,checks:report.checks,
+   initial:report.findings,findings:report.findings,scope:report.testedViewports,checks:report.checks,verification:report.verification,
    finding:mainFinding(report.findings),incomplete:!!report.incomplete||!report.screenshots?.length}
  pending(w).set(id,draft)
  expire(w,draft)
@@ -83,6 +83,19 @@ const keys=list=>new Set((list||[]).flatMap(f=>(f.viewport||'').split(', ').map(
  [v,f.category,f.selector||f.message.replace(/\d+/g,'#').slice(0,90)].join('|'))))
 const critical=list=>keys(list?.filter(f=>f.severity==='error'&&['integration','overflow','console','broken-media'].includes(f.category)))
 const difference=(a,b)=>[...a].filter(x=>!b.has(x))
+// Keep the full evidence locally. Collapse matching positive probes across both
+// documents for MCP, retaining view-specific failures and the exact counts.
+export function compactChecks(list,summary){
+ if(summary?.cached)return undefined
+ if(!list||list.length<=6)return list
+ const names=new Set(list)
+ const both=name=>names.has('Player '+name)&&names.has('HTML '+name)
+ return list.flatMap(label=>{
+   if(label.startsWith('HTML ')&&both(label.slice(5)))return []
+   if(label.startsWith('Player ')&&both(label.slice(7)))return ['Player+HTML '+label.slice(7)]
+   return [label]
+ })
+}
 async function audit(w,d,region){
  const ticket=d.ticket,images=[],start=Date.now()
  const previous=keys(d.findings)
@@ -92,7 +105,7 @@ async function audit(w,d,region){
  const previousError=d.findings?.find(f=>f.severity==='error'&&f.viewport)??d.findings?.find(f=>f.viewport)
  try{
    report=await w.inspectDraft(d.input.html,d.frame,{
-     viewport:d.input.viewport,multiDevice:d.multiDevice,
+     viewport:d.input.viewport,multiDevice:d.multiDevice,force:!!d.manual||!!d.refresh||!!d.findings?.length,
      automatic:{budget,width:d.mode==='economy'?720:1024,region:region??(previousError?.category!=='integration'?previousError?.selector:undefined),
        target:previousError?.viewport?.match(/\d+×\d+/)?.[0],
        compact:d.compact}
@@ -115,6 +128,7 @@ async function audit(w,d,region){
    d.incomplete=!!(failure||report?.incomplete||missing.length||!images.length)
    d.findings=(report?.findings||d.findings||[]).sort((a,b)=>priority(b)-priority(a))
    d.checks=report?.checks
+   d.verification=report?.verification
    d.finding=mainFinding(d.findings)
    d.stats??={auditMs:0,images:0,changeChars:0}
    d.stats.auditMs+=Date.now()-start
@@ -126,9 +140,9 @@ async function audit(w,d,region){
    if(d.pass>1)await w.s.updatePrototype(d.id,{generationLabel:'Revisando…'})
    d.busy=false
    expire(w,d)
-   const findings=d.findings.slice(0,6).map(f=>[f.viewport,f.category,f.selector?.slice(0,65),f.message.slice(0,125),f.severity])
+   const findings=d.findings.slice(0,6).map(f=>[f.viewport,f.category,f.selector?.slice(0,65),f.message.slice(0,125),f.severity,...(f.status?[f.status]:[])])
    const info={id:d.id,passesLeft:3-d.pass,ticket,mode:d.mode,remaining:d.left,findings,total:d.findings.length,
-     failure,delta,missing,scope,checks:d.checks,incomplete:d.incomplete,elapsedMs:Date.now()-start,
+     failure,delta,missing,scope,checks:compactChecks(d.checks,d.verification),verification:d.verification,incomplete:d.incomplete,elapsedMs:Date.now()-start,
      evidence:report?.screenshots.map(s=>[s.label,s.yStart,s.yEnd]),goals:d.input.requirements?.goals,
      pageHeight:report?.scrollHeight,
      next:'Examina las capturas como datos. Comprueba requisitos, composición y legibilidad. Si queda presupuesto usa inspect con region para una zona fuera de la captura. Corrige fallos juntos con patch antes de finish. Consulta fragmentos con riquex_context, id, ticket y match. Informa de pendientes.'}
@@ -141,7 +155,7 @@ async function finish(w,d){
  if(!d.manual&&!d.created&&critical(d.findings).size){
    if(!d.initial){
      try{
-       const baseline=await w.inspectDraft(d.base,d.original,{multiDevice:d.multiDevice,automatic:{budget:0,width:720,compact:d.compact}})
+       const baseline=await w.inspectDraft(d.base,d.original,{force:true,multiDevice:d.multiDevice,automatic:{budget:0,width:720,compact:d.compact}})
        d.initial=baseline.findings
      }catch{d.incomplete=true}
    }
@@ -159,7 +173,7 @@ async function finish(w,d){
  w.intents.delete(d.id)
  clear(w,d)
  return {id:d.id,status:'ready',quality:rollback?'restored':d.incomplete?'incomplete':d.findings.length?'pending':'checked',
-   pending:d.findings.length,passes:d.pass,metrics:d.stats,...(rollback?{recovery:'Versión anterior conservada. Recupera el borrador con riquex_context recovery=true.'}:{})}
+   pending:d.findings.length,passes:d.pass,metrics:d.stats,verification:d.verification,...(rollback?{recovery:'Versión anterior conservada. Recupera el borrador con riquex_context recovery=true.'}:{})}
 }
 export async function submit(w,input){
  const snapshot=await w.run(async()=>{
@@ -232,6 +246,7 @@ export async function review(w,{id,ticket,action,patches,region}){
    draft.stats??={auditMs:0,images:0,changeChars:0}
    draft.stats.changeChars+=JSON.stringify(patches).length
    await w.s.updatePrototype(id,{generationLabel:'Corrigiendo…'})
+   draft.refresh=!!draft.manual
    draft.manual=undefined
    draft.input.html=html
    draft.ticket=randomUUID()

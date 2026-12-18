@@ -148,6 +148,25 @@ test('El navegador detecta una API sin uso y una llamada sin su resultado solici
    await review(w,{id:r.id,ticket:r.ticket,action:'finish'})
  }
 })
+test('Una llamada genérica sin resultado o con un selector preexistente no basta',async()=>{
+ const w=await workspace('partial-usage')
+ w.resources=new ResourceStore(await folder(),await mock())
+ const html=markup.replace('<output></output>','<output class="done">Riquex offline</output>')
+ for(const expect of [undefined,'output.done']){
+   const r=result(await submit(w,{html,requirements:{packages:[{...spec,expect}]}}))
+   assert.equal(r.verification.partial,2)
+   assert.equal(r.incomplete,true)
+   assert.equal(result(await review(w,{id:r.id,ticket:r.ticket,action:'finish'})).quality,'incomplete')
+ }
+})
+test('El reemplazo de la API después de usar el paquete se registra como conflicto',async()=>{
+ const w=await workspace('overwritten')
+ w.resources=new ResourceStore(await folder(),await mock())
+ const r=result(await submit(w,{html:markup.replace('</script>',';window.Demo={}</script>'),requirements:req}))
+ assert.equal(r.verification.failed,2)
+ assert.ok(r.findings.every(f=>f[3].includes('sustituyó')))
+ await review(w,{id:r.id,ticket:r.ticket,action:'finish'})
+})
 test('Fontsource fija WOFF2, reutiliza el archivo por variante y valida estilo y peso',async()=>{
  const family='Manrope',source='variable',name='@fontsource-variable/manrope'
  const base=new URL('../packages/prototype-kit/node_modules/@fontsource-variable/manrope/',import.meta.url)
