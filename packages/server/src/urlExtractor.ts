@@ -2241,7 +2241,7 @@ export async function closeCaptureBrowser() {
 
 
 // A low-resolution viewport, rendered separately from the interactive canvas.
-export async function workspaceThumbnail(url: string, width: number, height: number) {
+export async function workspaceThumbnail(url: string, width: number, height: number, fullPage = false) {
   const browser = await acquireSharedBrowser();
   const context = await browser.newContext({
     viewport: { width: Math.min(3840, Math.round(width)), height: Math.min(2160, Math.round(height)) },
@@ -2252,12 +2252,27 @@ export async function workspaceThumbnail(url: string, width: number, height: num
     const viewport = page.viewportSize()!;
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 10000 });
     await page.waitForLoadState("networkidle", { timeout: 1200 }).catch(() => {});
+    if (fullPage) {
+      // Ask the same bridge that sizes static boards, including its vh overrides.
+      // An unavailable bridge must fall back to the real document, never a cropped image.
+      viewport.height = await page.evaluate(baseViewportHeight => new Promise<number>((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error("No se pudo medir el frame")), 1000);
+        window.addEventListener("message", event => {
+          const { type, height } = event.data ?? {};
+          if (event.source !== window || type !== "rq:content-height" || !Number.isFinite(height)) return;
+          clearTimeout(timer);
+          resolve(Math.max(320, Math.min(16000, Math.round(height))));
+        });
+        window.postMessage({ type: "rq:set-full-height", enabled: true, baseViewportHeight }, "*");
+      }), height);
+      await page.setViewportSize(viewport);
+    }
     const session = await context.newCDPSession(page);
     const shot = await session.send("Page.captureScreenshot", {
       format: "webp", quality: 76, captureBeyondViewport: true,
-      clip: { x: 0, y: 0, ...viewport, scale: Math.min(1, 768 / viewport.width, 640 / viewport.height) }
+      clip: { x: 0, y: 0, ...viewport, scale: Math.min(1, 768 / viewport.width, (fullPage ? 1600 : 640) / viewport.height) }
     });
-    return "data:image/webp;base64," + shot.data;
+    return { raw: "data:image/webp;base64," + shot.data, height: viewport.height };
   } finally {
     await context.close();
     resetSharedBrowserIdleTimer();

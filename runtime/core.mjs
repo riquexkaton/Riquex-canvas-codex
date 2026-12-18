@@ -178,19 +178,23 @@ class Workspace{
    return prepare(html,id,requirements,freeze,this.resources.head(requirements))
  }
  thumbnails=new Map()
- async thumbnail(id){
+ async thumbnail(id,fullPage=false){
    const p=await this.frame(id)
    if(p.generationStatus!=='ready')return {raw:null}
-   const html=await this.html(id)
-   const key=hash(JSON.stringify([id,p.width,p.height,p.requirements,html]))
+   fullPage=fullPage && p.interactive===false
+   const html=await readFile(this.s.prototypeHtmlPath(id),'utf8')
+   // Duplicates can share an image, never an interactive document or bridge.
+   // Preserve identity when the design explicitly renders its own frame ID.
+   const identity=html.includes('__RQ_PROTOTYPE_ID__')?id:null
+   const key=hash(JSON.stringify([identity,p.width,p.height,p.requirements,fullPage,html]))
    if(!this.thumbnails.has(key)){
-     const render=inline(this.render(html,id,p.requirements)).then(preview=>
-       withPreview(preview,url=>workspaceThumbnail(url,p.width,p.height)))
+     const render=inline(this.render(html,id,p.requirements,true)).then(preview=>
+       withPreview(preview,url=>workspaceThumbnail(url,p.width,p.height,fullPage)))
      this.thumbnails.set(key,render)
      if(this.thumbnails.size>64)this.thumbnails.delete(this.thumbnails.keys().next().value)
      render.catch(()=>this.thumbnails.delete(key))
    }
-   return {raw:await this.thumbnails.get(key)}
+   return this.thumbnails.get(key)
  }
  probes=new ProbeCache()
  async inspectDraft(html,p,options){
@@ -253,30 +257,36 @@ class Workspace{
    }
    return state
  }
- async changes(previous){
+ async changes(previous,initial=false){
    const state=await this.panelState()
    // Compare with the requesting panel's snapshot. Reading never consumes a change.
    const prior=this.revisions.get(previous)
    const stamps=Object.create(null),reload=[]
-   for(const p of state.prototypes){
-     const info=await stat(this.s.prototypeHtmlPath(p.id),{bigint:true})
-     const stamp=reviewPreview(this,p.id)?.version ?? String(info.mtimeNs)+'/'+info.size
-     stamps[p.id]=stamp
-     if(!prior || (p.id in prior.stamps && prior.stamps[p.id]!==stamp))reload.push(p.id)
+   for(let i=0;i<state.prototypes.length;i+=8){
+     const batch=state.prototypes.slice(i,i+8)
+     const info=await Promise.all(batch.map(p=>stat(this.s.prototypeHtmlPath(p.id),{bigint:true})))
+     // Keep insertion order deterministic for the revision hash.
+     for(const [index,p] of batch.entries()){
+       const stamp=reviewPreview(this,p.id)?.version ?? String(info[index].mtimeNs)+'/'+info[index].size
+       stamps[p.id]=stamp
+       if(!initial && (!prior || (p.id in prior.stamps && prior.stamps[p.id]!==stamp)))reload.push(p.id)
+     }
    }
    const revision=hash(JSON.stringify([state,stamps,this.focusVersion]))
-   if(revision===previous&&prior)return {revision,data:{}}
+   if(!initial&&revision===previous&&prior)return {revision,data:{}}
    this.revisions.set(revision,{stamps,focusVersion:this.focusVersion})
    if(this.revisions.size>32)this.revisions.delete(this.revisions.keys().next().value)
    const focus=prior?.focusVersion!==this.focusVersion && this.focus in stamps ? this.focus : null
-   return {revision,data:{state,reload,focus}}
+   return {revision,data:{state,reload,focus,...(initial?{selection:await json(this.contextFile)}:{})}}
  }
  async request(path,method='GET',b={}){
    const [,kind,id,op,filename]=path.split('/')
    const s=this.s
    if(path.startsWith('preview/')){
      const draft=b.artboard && reviewPreview(this,valid(kind))
-     return {raw:this.render(draft?.html ?? await this.html(kind),kind,draft?.requirements??(await this.frame(kind)).requirements,b.freeze)}
+     const frame=await this.frame(kind)
+     const html=draft?.html ?? await readFile(this.s.prototypeHtmlPath(kind),'utf8')
+     return {raw:this.render(html,kind,draft?.requirements??frame.requirements,b.freeze)}
    }
    if(!path.startsWith('api/'))throw Error('Ruta desconocida')
    if(path==='api/background'){
@@ -296,7 +306,7 @@ class Workspace{
    if(path==='api/state')return data({...await this.panelState(),selection:await json(this.contextFile)})
    if(path==='api/changes'){
      if(b.displayMode==='fullscreen')this.panelSeenAt=Date.now()
-     return this.changes(b.revision)
+     return this.changes(b.revision,b.initial===true)
    }
    if(path==='api/ui-context'){
      await writeFile(this.contextFile,JSON.stringify(schema.UiContextPayloadSchema.parse(b)))
@@ -309,8 +319,26 @@ class Workspace{
      const patch=Object.fromEntries(Object.entries(parsed).filter(([key])=>Object.hasOwn(b,key)))
      return data(await settingsFor(s,patch))
    }
+   if(path==='api/positions' && method==='PATCH'){
+     if(!Array.isArray(b.moves))throw Error('Posiciones inválidas')
+     const ids=new Set()
+     const moves=b.moves.map(({id,x,y})=>{
+       valid(id)
+       if(ids.has(id)||!Number.isFinite(x)||!Number.isFinite(y))throw Error('Posición inválida')
+       ids.add(id)
+       return {id,x,y}
+     })
+     const failed=[]
+     for(let i=0;i<moves.length;i+=8){
+       await Promise.all(moves.slice(i,i+8).map(async({id,x,y})=>{
+         try{if(!await s.updatePrototype(id,{x,y}))failed.push(id)}
+         catch{failed.push(id)}
+       }))
+     }
+     return data({failed})
+   }
    if(kind==='prototypes'){
-     if(op==='thumbnail' && method==='GET')return this.thumbnail(id)
+     if(op==='thumbnail' && method==='GET')return this.thumbnail(id,b.fullPage===true)
      if(!id)return data(method==='GET'?await s.listPrototypes():await s.createPrototype({...schema.CreatePrototypeInputSchema.parse(b),linkedConversationId:'codex',html:b.html||'<!doctype html><html><body></body></html>'}))
      const p=await this.frame(id)
      if(op==='html' && method==='POST'){

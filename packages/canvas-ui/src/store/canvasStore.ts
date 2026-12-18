@@ -136,6 +136,39 @@ function persistSettingsToServer(patch: Partial<CanvasSettings>, debounceMs = 0)
   }
 }
 
+// The server sends a complete JSON snapshot even for a single changed row.
+// Preserve identities so selectors and React Flow can skip the other rows.
+function reconcile<T extends { id: string }>(previous: T[], incoming: T[]) {
+  if (!previous.length) return incoming.length ? incoming : previous;
+  const byId = new Map(previous.map(row => [row.id, row]));
+  const next = incoming.map(row => {
+    const old = byId.get(row.id);
+    return old && JSON.stringify(old) === JSON.stringify(row) ? old : row;
+  });
+  return next.length === previous.length && next.every((row, i) => previous[i] === row) ? previous : next;
+}
+
+function retainFrames<T>(values: Record<string, T>, ids: Set<string>) {
+  const deleted = Object.keys(values).filter(id => !ids.has(id));
+  if (!deleted.length) return values;
+  const next = { ...values };
+  for (const id of deleted) delete next[id];
+  return next;
+}
+
+// Server acknowledgements can change the timestamp without changing the edit.
+function sameHistory(before: PrototypeMeta[], after: PrototypeMeta[]) {
+  if (before === after) return true;
+  return before.length === after.length && before.every((p, i) => {
+    const next = after[i];
+    if (p === next) return true;
+    if (p.id !== next.id) return false;
+    const { updatedAt: _, review: _review, ...a } = p;
+    const { updatedAt: __, review: __review, ...b } = next;
+    return JSON.stringify(a) === JSON.stringify(b);
+  });
+}
+
 export interface CanvasState {
   prototypes: PrototypeMeta[];
   comments: CanvasComment[];
@@ -193,6 +226,7 @@ export interface CanvasState {
 
   setFullState: (payload: {
     prototypes: PrototypeMeta[];
+    reload?: string[];
     comments: CanvasComment[];
     settings?: CanvasSettings;
     references?: DesignReferenceEntry[];
@@ -329,6 +363,7 @@ export const useCanvasStore = create<CanvasState>()(
 
       setFullState: ({
         prototypes,
+        reload,
         comments,
         settings,
         references,
@@ -358,19 +393,27 @@ export const useCanvasStore = create<CanvasState>()(
           const validRefIds = Array.isArray(references)
             ? new Set(references.map((r) => r.id))
             : null;
+          const ids = new Set(prototypes.map(p => p.id));
+          let reloadTokens = retainFrames(state.reloadTokens, ids);
+          if (reload?.length) {
+            reloadTokens = { ...reloadTokens };
+            for (const id of reload) if (ids.has(id)) reloadTokens[id] = (reloadTokens[id] ?? 0) + 1;
+          }
           return {
             hydrated: true,
-            prototypes,
-            comments,
+            prototypes: reconcile(state.prototypes, prototypes),
+            comments: reconcile(state.comments, comments),
+            reloadTokens,
+            contentHeights: retainFrames(state.contentHeights, ids),
+            livePinPositions: retainFrames(state.livePinPositions, ids),
             agentapiAvailable,
             workspaceDir,
             activeConversationId: resolvedConv,
             ...(Array.isArray(references)
               ? {
-                  references,
-                  pinnedReferenceIds: state.pinnedReferenceIds.filter((id) =>
-                    validRefIds!.has(id)
-                  )
+                  references: reconcile(state.references, references),
+                  pinnedReferenceIds: state.pinnedReferenceIds.every(id => validRefIds!.has(id))
+                    ? state.pinnedReferenceIds : state.pinnedReferenceIds.filter(id => validRefIds!.has(id))
                 }
               : {}),
             ...(typeof useCuratedReferences === "boolean" ? { useCuratedReferences } : {}),
@@ -506,12 +549,13 @@ export const useCanvasStore = create<CanvasState>()(
         })),
 
       setLivePinPositions: (prototypeId, positions) =>
-        set((state) => ({
-          livePinPositions: {
-            ...state.livePinPositions,
-            [prototypeId]: positions
-          }
-        })),
+        set((state) => {
+          const prev = state.livePinPositions[prototypeId];
+          if (prev && Object.keys(prev).length === Object.keys(positions).length &&
+            Object.entries(positions).every(([id, p]) => prev[id]?.x === p.x &&
+              prev[id].y === p.y && prev[id].visible === p.visible)) return state;
+          return { livePinPositions: { ...state.livePinPositions, [prototypeId]: positions } };
+        }),
 
       setDraftComment: (draftComment) => set({ draftComment }),
       setSelectedCommentId: (selectedCommentId) => set({ selectedCommentId }),
@@ -684,6 +728,7 @@ export const useCanvasStore = create<CanvasState>()(
     }),
     {
       partialize: (state) => ({ prototypes: state.prototypes }),
+      equality: (before, after) => sameHistory(before.prototypes, after.prototypes),
       limit: 30
     }
   )

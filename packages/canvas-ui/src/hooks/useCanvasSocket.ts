@@ -28,7 +28,7 @@ export function refreshReferencesFromServer(opts?: { updatedIds?: string[] }) {
     .catch(() => {});
 }
 
-function applyRealtimeEvent(event: WsEvent) {
+function applyRealtimeEvent(event: WsEvent, reload?: string[]) {
   const store = useCanvasStore.getState();
 
   switch (event.type) {
@@ -36,6 +36,7 @@ function applyRealtimeEvent(event: WsEvent) {
       store.setFullState({
         prototypes: event.prototypes,
         comments: event.comments,
+        reload,
         settings: event.settings,
         references: event.references,
         useCuratedReferences: event.useCuratedReferences,
@@ -112,54 +113,11 @@ export function useCanvasSocket() {
   useEffect(() => {
     let disposed = false;
 
-    let lastResyncAt = 0, restored = false;
-
-    const getCurrentConvQuery = () => {
-      const convId = readHostConversationId() || useCanvasStore.getState().activeConversationId;
-      return convId ? `?conversationId=${encodeURIComponent(convId)}` : "";
-    };
-
-    const hydrateHttp = () => {
-      lastResyncAt = Date.now();
-      void apiFetch(`api/state${getCurrentConvQuery()}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (!disposed && data && Array.isArray(data.prototypes)) {
-            void syncBackground(data.backgroundVersion);
-            useCanvasStore.getState().setFullState({
-              prototypes: data.prototypes,
-              comments: data.comments ?? [],
-              settings: data.settings,
-              references: Array.isArray(data.references) ? data.references : undefined,
-              useCuratedReferences:
-                typeof data.useCuratedReferences === "boolean"
-                  ? data.useCuratedReferences
-                  : undefined,
-              curatingReferenceIds: Array.isArray(data.curatingReferenceIds)
-                ? data.curatingReferenceIds
-                : undefined,
-              serverConversationId: data.serverConversationId ?? null,
-              agentapiAvailable: Boolean(data.agentapiAvailable),
-              workspaceDir: data.workspaceDir ?? ""
-            });
-            if (!restored) {
-              restored=true;
-              const ids=data.selection?.selectedPrototypeIds ?? [];
-              useCanvasStore.getState().setSelectedPrototypeIds(ids.filter((id:string)=>data.prototypes.some((p:any)=>p.id===id)));
-            }
-            if (!Array.isArray(data.references)) {
-              refreshReferencesFromServer();
-            }
-          }
-        })
-        .catch(() => {});
-    };
-
+    let restored = false;
     const syncHostConversation = () => {
       const hostConv = readHostConversationId();
       if (hostConv && useCanvasStore.getState().activeConversationId !== hostConv) {
         useCanvasStore.getState().setActiveConversationId(hostConv);
-        hydrateHttp();
       }
     };
 
@@ -167,7 +125,8 @@ export function useCanvasSocket() {
     let lastUiContextJson = "";
     const pushUiContext = () => {
       if (disposed) return;
-      if (!restored) return; const state = useCanvasStore.getState();
+      if (!restored) return;
+      const state = useCanvasStore.getState();
       const convId = readHostConversationId() || state.activeConversationId;
       if (!convId) return;
       const payload = JSON.stringify({
@@ -199,9 +158,6 @@ export function useCanvasSocket() {
       if (document.visibilityState === "hidden") return flushPendingSettings();
       syncHostConversation();
       void sync();
-      if (Date.now() - lastResyncAt > 3000) {
-        hydrateHttp();
-      }
     };
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     window.addEventListener("pagehide", flushPendingSettings);
@@ -210,35 +166,50 @@ export function useCanvasSocket() {
     syncHostConversation();
     const hostSyncTimer = window.setTimeout(syncHostConversation, 250);
     const hostPollTimer = window.setInterval(syncHostConversation, 1500);
-    let lastKnownConvId = useCanvasStore.getState().activeConversationId;
-    const unsubConv = useCanvasStore.subscribe((state) => {
-      if (state.activeConversationId && state.activeConversationId !== lastKnownConvId) {
-        lastKnownConvId = state.activeConversationId;
+    const unsubConv = useCanvasStore.subscribe((state, prev) => {
+      if (state.activeConversationId !== prev.activeConversationId) {
+        restored = false;
         lastUiContextJson = "";
-        hydrateHttp();
+        void sync();
       }
-      scheduleUiContextPush();
+      if (state.selectedPrototypeIds !== prev.selectedPrototypeIds ||
+          state.pinnedReferenceIds !== prev.pinnedReferenceIds ||
+          state.referenceMode !== prev.referenceMode || state.promptViewport !== prev.promptViewport ||
+          state.promptInteractive !== prev.promptInteractive) scheduleUiContextPush();
     });
-    hydrateHttp();
-    refreshReferencesFromServer();
-    scheduleUiContextPush();
 
-    let checking = false;
+    let checking = false, requested = false;
     async function sync() {
-      if (checking || disposed || document.hidden) return;
+      if (disposed || document.hidden) return;
+      if (checking) { requested = true; return; }
       checking = true;
+      const initial = !restored;
       try {
-        const response = await apiFetch("api/changes");
+        const response = await apiFetch("api/changes", { body: JSON.stringify({ initial }) });
         if (!response.ok) throw Error();
         const changes = await response.json();
         if (disposed) return;
-        useCanvasStore.getState().setConnected(true);
-        if(changes.state) void syncBackground(changes.state.backgroundVersion);
-        if(changes.state) applyRealtimeEvent({...changes.state,type:"state:sync"});
-        for(const id of changes.reload || []) useCanvasStore.getState().bumpReload(id);
-        if(changes.focus) useCanvasStore.getState().requestFocusPrototype(changes.focus);
-      } catch { useCanvasStore.getState().setConnected(false); }
-      finally { checking = false; }
+        const store = useCanvasStore.getState();
+        if (!store.connected) store.setConnected(true);
+        if (changes.state) {
+          void syncBackground(changes.state.backgroundVersion);
+          applyRealtimeEvent({ ...changes.state, type: "state:sync" }, initial ? [] : changes.reload);
+          if (initial) {
+            restored = true;
+            const valid = new Set(useCanvasStore.getState().prototypes.map(p => p.id));
+            const ids: string[] = changes.selection?.selectedPrototypeIds ?? [];
+            store.setSelectedPrototypeIds(ids.filter(id => valid.has(id)));
+            if (!Array.isArray(changes.state.references)) refreshReferencesFromServer();
+            scheduleUiContextPush();
+          }
+        }
+        if (changes.focus) store.requestFocusPrototype(changes.focus);
+      } catch {
+        if (!disposed && useCanvasStore.getState().connected) useCanvasStore.getState().setConnected(false);
+      } finally {
+        checking = false;
+        if (requested) { requested = false; void sync(); }
+      }
     }
     const pollTimer = window.setInterval(sync, 2200);
     window.addEventListener("rq:sync", sync);
@@ -248,9 +219,10 @@ export function useCanvasSocket() {
       const data = event.data;
       if (!data || typeof data !== "object" || typeof data.type !== "string") return;
 
-      if (!/^[a-z0-9-]+$/.test(data.prototypeId || "")) return;
-      if (!Array.from(document.querySelectorAll<HTMLIFrameElement>("iframe")).some(f =>
-        f.contentWindow === event.source && (f.dataset.prototypeId === data.prototypeId || f.dataset.playerPrototypeId === data.prototypeId))) return;
+      if (!event.source || !/^[a-z0-9-]+$/.test(data.prototypeId || "")) return;
+      const source = document.querySelector<HTMLIFrameElement>(`iframe[data-prototype-id="${data.prototypeId}"]`);
+      if (source?.contentWindow !== event.source &&
+          document.querySelector<HTMLIFrameElement>(`iframe[data-player-prototype-id="${data.prototypeId}"]`)?.contentWindow !== event.source) return;
       const store = useCanvasStore.getState();
 
       const resolveIframe = (prototypeId: string) =>

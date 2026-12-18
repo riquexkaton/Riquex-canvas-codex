@@ -2,6 +2,7 @@ import { learnedTip, suggestTip } from "../hooks/useNekoFeedback";
 import { DockSurface } from "./CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePreview } from "../lib/api";
+import { useThumbnail } from "../lib/previewQueue";
 import { useReactFlow } from "@xyflow/react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,18 +13,6 @@ import { useCanvasStore } from "../store/canvasStore";
 
 type Frame = PrototypeMeta;
 const number = (index: number) => String(index + 1).padStart(2, "0");
-const pending = new Set<() => void>();
-let running = 0;
-function pump() {
-  while (running < 2 && pending.size) {
-    const next = pending.values().next().value!;
-    pending.delete(next);
-    next();
-  }
-}
-
-const shots = new Map<string, string>();
-
 function PreviewFallback({ frame }: { frame: Frame }) {
   const token = useCanvasStore(s => s.reloadTokens[frame.id] ?? 0);
   const html = usePreview(frame.id, token, true, true);
@@ -46,39 +35,18 @@ function PreviewFallback({ frame }: { frame: Frame }) {
 
 function Thumbnail({ frame }: { frame: Frame }) {
   const token = useCanvasStore(s => s.reloadTokens[frame.id] ?? 0);
-  const key = JSON.stringify([frame.id, frame.updatedAt, token, frame.width, frame.height]);
-  const [src, setSrc] = useState(() => shots.get(key));
-  const [fallback, setFallback] = useState(false);
+  const { src, failed, onError } = useThumbnail(frame, token, 0);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const cached = shots.get(key);
-    setSrc(cached);
-    setFallback(false);
-    if (cached || frame.generationStatus !== "ready") return;
-    // Only the visible cards and the rail popover mount thumbnails.
-    let alive = true;
-    const timer = window.setTimeout(() => setFallback(true), 400);
-    const load = () => {
-      running++;
-      window.riquex.request("api/prototypes/" + frame.id + "/thumbnail", "GET", {})
-        .then(({ raw }) => {
-          if (typeof raw !== "string" || !raw.startsWith("data:image/")) {
-            if (alive) setFallback(true);
-            return;
-          }
-          shots.set(key, raw);
-          if (shots.size > 40) shots.delete(shots.keys().next().value!);
-          if (alive) setSrc(raw);
-        })
-        .catch(() => { if (alive) setFallback(true); })
-        .finally(() => { clearTimeout(timer); running--; pump(); });
-    };
-    pending.add(load);
-    pump();
-    return () => { alive = false; clearTimeout(timer); pending.delete(load); };
-  }, [key, frame.id, frame.generationStatus]);
+    setSlow(false);
+    if (src || frame.generationStatus !== "ready") return;
+    const timer = window.setTimeout(() => setSlow(true), 400);
+    return () => window.clearTimeout(timer);
+  }, [frame.id, frame.generationStatus, token, src]);
+  const fallback = failed || slow;
   return <div className="relative grid aspect-[16/10] w-full place-items-center overflow-hidden os-squircle rounded-xl bg-[var(--cs-canvas)] text-[var(--cs-ink-2)]">
     {src ? <img src={src} alt="" className="absolute inset-0 h-full w-full object-contain"
-      onError={() => { shots.delete(key); setSrc(undefined); setFallback(true); }} />
+      onError={onError} />
       : fallback ? <PreviewFallback frame={frame} /> : <AppWindow size={18} />}
   </div>;
 }

@@ -257,6 +257,7 @@ pre,
 }
 .rq-frame-header {
   left: 50%; bottom: calc(100% - 30px);
+  transform: translateX(-50%) scale(max(1, calc(1 / var(--rq-board-zoom, 1))));
   transform-origin: bottom center;
   display: flex; width: max-content; height: 36px;
   border-radius: 22px 22px 0 0;
@@ -746,7 +747,7 @@ pre,
   .rq-clock span { transition: opacity .24s .48s }
   .rq-clock[data-compact="true"] span { transition-delay: 0s }
 
-  [data-rq-in-view] .rq-board { animation: rq-board-enter .72s .14s cubic-bezier(.22,.8,.23,1) backwards }
+  [data-rq-in-view]:not([data-rq-entered]) .rq-board { animation: rq-board-enter .72s .14s cubic-bezier(.22,.8,.23,1) backwards }
   [data-rq-in-view] iframe[data-revealed="true"] { animation: rq-reveal .55s ease-out }
 }
 @keyframes rq-board-enter {

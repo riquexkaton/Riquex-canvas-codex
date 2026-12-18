@@ -11,6 +11,110 @@ const {chromium}=createRequire(new URL('../packages/server/package.json',import.
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-workspaces-'))
 const {workspace}=await import('./core.mjs')
 test.after(closeCaptureBrowser)
+test('Lienzo: virtualización, altura estática, arrastre en grupo y edición',async()=>{
+ const w=await workspace('viewport')
+ const frames=[]
+ for(let i=0;i<7;i++){
+   const html='<!doctype html><html><body style="margin:0;background:#ebe9ff;color:#291d4d;font:24px system-ui"><main style="padding:36px;height:'+(i===5?1328:400)+'px"><h1>Proyecto '+i+'</h1></main></body></html>'
+   const {id}=await w.save({title:'Proyecto '+i,html,interactive:i!==5})
+   frames.push(await w.s.updatePrototype(id,{x:i===6?8000:i===5?2400:i%3*940,y:i>=3?780:0,width:800,height:600,viewport:'custom'}))
+ }
+ w.focus=null
+ const selectedPrototypeIds=frames.slice(0,2).map(p=>p.id)
+ await w.request('api/ui-context','POST',{conversationId:'codex',selectedPrototypeIds})
+ const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
+ const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
+ try{
+   const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce',deviceScaleFactor:.5})
+   page.setDefaultTimeout(8000)
+   const writes=[]
+   page.on('request',request=>{
+     if(request.url().endsWith('/rpc')&&request.postDataJSON().method==='PATCH')writes.push(request.postDataJSON().path)
+   })
+   await page.addInitScript(()=>{window.rqView={x:80,y:118,zoom:.4}})
+   await page.goto(url)
+   const board=i=>page.locator('.react-flow__node[data-id="'+frames[i].id+'"]')
+   const documents=page.locator('iframe[data-prototype-id]')
+   await board(5).locator('img').waitFor()
+   await page.waitForFunction(()=>document.querySelectorAll('.rq-board img').length===2)
+   assert.equal(await documents.count(),4)
+   assert.equal(await board(6).locator('.rq-board').count(),0)
+   assert.ok((await board(5).boundingBox()).height>540)
+   const header=board(0).locator('.rq-frame-header')
+   assert.equal(await header.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).a),2.5)
+   await header.getByRole('button',{name:'Probar prototipo'}).focus()
+   assert.ok(await header.evaluate(el=>el.contains(document.activeElement)))
+   assert.ok(await header.evaluate(el=>getComputedStyle(document.activeElement).outlineStyle!=='none'))
+   const contrast=await header.evaluate(el=>{
+     const shell=el.closest('.rq-shell'),old=shell.dataset.translucent
+     const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+     function light(color){
+       ctx.fillStyle=color
+       ctx.fillRect(0,0,1,1)
+       const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data,v=>v/255)
+         .map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+       return .2126*r+.7152*g+.0722*b
+     }
+     const ratios=['true','false'].map(mode=>{
+       shell.dataset.translucent=mode
+       light(getComputedStyle(shell).backgroundColor)
+       const bg=light(getComputedStyle(el).backgroundColor)
+       return (light(getComputedStyle(el.querySelector('.rq-tab-title')).color)+.05)/(bg+.05)
+     })
+     shell.dataset.translucent=old
+     return Math.min(...ratios)
+   })
+   assert.ok(contrast>=4.5)
+   if(process.env.RQ_PERF_SHOT)await page.screenshot({path:process.env.RQ_PERF_SHOT+'-wide.png'})
+   const box=await board(0).boundingBox()
+   await page.mouse.move(box.x+120,box.y+120)
+   // A single visibility check after mouse.up misses frames hidden for one paint.
+   const watch=await page.evaluateHandle(ids=>{
+     const nodes=ids.map(id=>document.querySelector('.react-flow__node[data-id="'+id+'"]'))
+     const frames=nodes.map(node=>node.querySelector('iframe'))
+     const hidden=new Set()
+     const observer=new MutationObserver(()=>{
+       nodes.forEach((node,i)=>{
+         if(getComputedStyle(node).visibility!=='visible'||!frames[i]?.isConnected)hidden.add(ids[i])
+       })
+     })
+     for(const node of nodes)observer.observe(node,{attributes:true,attributeFilter:['style']})
+     return {observer,hidden}
+   },selectedPrototypeIds)
+   await page.mouse.down()
+   await page.mouse.move(box.x+140,box.y+130,{steps:6})
+   assert.deepEqual(await watch.evaluate(({observer,hidden})=>{
+     observer.disconnect()
+     return [...hidden]
+   }),[],'Los frames deben seguir visibles durante el arrastre')
+   await watch.dispose()
+   assert.deepEqual(writes,[])
+   const delta=await board(0).evaluate(el=>{
+     const {e,f}=new DOMMatrix(getComputedStyle(el).transform)
+     return {x:e,y:f}
+   })
+   assert.ok(delta.x>0&&delta.y>0)
+   const saved=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().method==='PATCH')
+   await page.mouse.up()
+   await saved
+   assert.deepEqual(writes,['api/positions'])
+   for(const p of frames.slice(0,2)){
+     const meta=await w.frame(p.id)
+     assert.equal(meta.x,p.x+delta.x)
+     assert.equal(meta.y,p.y+delta.y)
+   }
+   await page.keyboard.press('c')
+   await board(5).locator('iframe').contentFrame().getByRole('heading').waitFor()
+   await page.keyboard.press('v')
+   await page.getByRole('button',{name:'07 Proyecto 6'}).click()
+   await board(6).locator('iframe').contentFrame().getByRole('heading').waitFor()
+   await board(0).locator('.rq-board').waitFor({state:'detached'})
+   await page.setViewportSize({width:380,height:720})
+   await page.getByRole('button',{name:'07 Proyecto 6'}).click()
+   await board(6).locator('.rq-frame-header').waitFor()
+   if(process.env.RQ_PERF_SHOT)await page.screenshot({path:process.env.RQ_PERF_SHOT+'-narrow.png'})
+ }finally{await browser.close()}
+})
 test('Panel: foco modal, nombres accesibles y espacio para escribir en 320 px',async()=>{
  const w=await workspace('panel-accessibility')
  await w.save({title:'Prueba',html:'<!doctype html><html><body><h1>Prueba</h1></body></html>'})

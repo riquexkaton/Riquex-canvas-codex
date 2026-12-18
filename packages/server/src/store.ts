@@ -353,10 +353,10 @@ export class CanvasStore {
     const entries = await fs.readdir(this.prototypesDir, { withFileTypes: true });
     const list: PrototypeMeta[] = [];
 
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const meta = await this.getPrototype(entry.name);
-      if (meta) list.push(meta);
+    const dirs = entries.filter(entry => entry.isDirectory());
+    for (let i = 0; i < dirs.length; i += 8) {
+      const batch = await Promise.all(dirs.slice(i, i + 8).map(entry => this.getPrototype(entry.name)));
+      for (const meta of batch) if (meta) list.push(meta);
     }
     return list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }

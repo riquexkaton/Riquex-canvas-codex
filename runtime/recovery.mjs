@@ -61,7 +61,10 @@ export async function recovery(w,page){
    for await(const chunk of req){raw+=chunk;if(raw.length>16000000)return res.writeHead(413).end()}
    const {path,method,body}=JSON.parse(raw)
    if(!['GET','POST','PATCH','DELETE'].includes(method)||!path.startsWith('api/')&&!path.startsWith('preview/'))throw Error('Solicitud inválida')
-   res.end(JSON.stringify(await w.run(()=>w.request(path,method,body))))
+     // As in the MCP panel, a read-only thumbnail must not block edits or navigation.
+     const request=()=>w.request(path,method,body)
+     const thumbnail=method==='GET' && /^api\/prototypes\/[^/]+\/thumbnail$/.test(path)
+     res.end(JSON.stringify(await (thumbnail ? request() : w.run(request))))
   }catch(e){res.end(JSON.stringify({error:e.message}))}
  })
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))

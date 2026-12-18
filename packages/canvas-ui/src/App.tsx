@@ -1,14 +1,14 @@
 import { learnedTip, suggestTip } from "./hooks/useNekoFeedback";
 import { CanvasBackground } from "./components/CanvasBackground";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BoardViewport } from "./hooks/useBoardViewport";
+import { PositionedFlow, savePositions } from "./components/PositionedFlow";
 import { CanvasClock } from "./components/CanvasClock";
 import {
   Background,
   BackgroundVariant,
-  ReactFlow,
   useReactFlow,
-  type NodeTypes,
-  type OnNodesChange
+  type NodeTypes
 } from "@xyflow/react";
 import { useShallow } from "zustand/react/shallow";
 import { useCanvasSocket } from "./hooks/useCanvasSocket";
@@ -61,7 +61,6 @@ export default function App() {
     setLauncherOpen,
     setHelpOpen,
     setZoom,
-    upsertPrototype,
     removePrototype,
     requestFocusPrototype,
     showToast
@@ -84,7 +83,6 @@ export default function App() {
       setLauncherOpen: s.setLauncherOpen,
       setHelpOpen: s.setHelpOpen,
       setZoom: s.setZoom,
-      upsertPrototype: s.upsertPrototype,
       removePrototype: s.removePrototype,
       requestFocusPrototype: s.requestFocusPrototype,
       showToast: s.showToast
@@ -210,25 +208,37 @@ export default function App() {
     return prototypes.filter((p) => p.linkedConversationId === activeConversationId);
   }, [prototypes, activeConversationId]);
 
-  const nodes: ArtboardFlowNode[] = useMemo(
-    () =>
-      visiblePrototypes.map((proto) => {
-        const measured = contentHeights[proto.id];
-        const effectiveHeight =
-          proto.interactive === false && proto.generationStatus !== "generating" && measured
-            ? Math.max(320, measured)
-            : proto.height;
-        return {
-          id: proto.id,
-          type: "artboard",
-          position: { x: proto.x, y: proto.y },
-          selected: selectedPrototypeIds.includes(proto.id),
-          data: { prototype: proto },
-          style: { width: proto.width + 16, height: effectiveHeight + 46 }
-        };
-      }),
-    [visiblePrototypes, selectedPrototypeIds, contentHeights]
-  );
+  const lastActiveId = useCanvasStore(s => s.lastActiveId);
+  const previousNodes = useRef(new Map<string, ArtboardFlowNode>());
+  const nodes = useMemo(() => {
+    const selectedIds = new Set(selectedPrototypeIds);
+    const target = selectedPrototypeIds.length === 1 ? selectedPrototypeIds[0] : lastActiveId;
+    const activeId = (visiblePrototypes.find(p => p.id === target) ?? visiblePrototypes[0])?.id;
+    const isAnyGenerating = prototypes.some(p => p.generationStatus === "generating");
+    return visiblePrototypes.map((proto): ArtboardFlowNode => {
+      const measured = contentHeights[proto.id];
+      const height = proto.interactive === false && proto.generationStatus !== "generating" && measured
+        ? Math.max(320, measured) : proto.height;
+      const selected = selectedIds.has(proto.id);
+      const active = proto.id === activeId;
+      const prev = previousNodes.current.get(proto.id);
+      if (prev && prev.data.prototype === proto && prev.selected === selected &&
+          prev.style?.height === height + 46 && prev.data.active === active &&
+          prev.data.isAnyGenerating === isAnyGenerating) return prev;
+      // React Flow hides a replaced node until it has dimensions. Carry the
+      // known outer size through position updates, including every drag step.
+      const size = { width: proto.width + 16, height: height + 46 };
+      return {
+        id: proto.id, type: "artboard", position: { x: proto.x, y: proto.y }, selected,
+        data: { prototype: proto, active, isAnyGenerating },
+        style: size,
+        measured: size
+      };
+    });
+  }, [visiblePrototypes, prototypes, selectedPrototypeIds, lastActiveId, contentHeights]);
+  useLayoutEffect(() => {
+    previousNodes.current = new Map(nodes.map(n => [n.id, n]));
+  }, [nodes]);
 
   const arrangeFrames = async () => {
     learnedTip("arrange");
@@ -248,18 +258,7 @@ export default function App() {
       rowHeight = Math.max(rowHeight, Number(node.style!.height));
       return { node, position };
     });
-    const results = await Promise.allSettled(moves.map(async ({ node, position }) => {
-      if (node.position.x === position.x && node.position.y === position.y) return;
-      const response = await apiFetch(`api/prototypes/${encodeURIComponent(node.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(position)
-      });
-      if (!response.ok) throw Error("PATCH");
-      const current = useCanvasStore.getState().prototypes.find(p => p.id === node.id);
-      if (current) upsertPrototype({ ...current, ...position });
-    }));
-    if (results.some(r => r.status === "rejected")) showToast("No se pudieron ordenar todos los frames", "error");
+    await savePositions(new Map(moves.map(({ node, position }) => [node.id, position])));
     if (useCanvasStore.getState().activeConversationId === activeConversationId) {
       requestAnimationFrame(() => void fitView({
         padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" },
@@ -267,44 +266,6 @@ export default function App() {
       }));
     }
   };
-
-  const handleNodesChange: OnNodesChange<ArtboardFlowNode> = useCallback(
-    (changes) => {
-      const selectChanges = changes.getByType("select");
-      if (selectChanges.length > 0) {
-        const nextSet = new Set(useCanvasStore.getState().selectedPrototypeIds);
-        for (const sc of selectChanges) {
-          if (sc.selected) nextSet.add(sc.id);
-          else nextSet.delete(sc.id);
-        }
-        setSelectedPrototypeIds(Array.from(nextSet));
-      }
-
-      for (const change of changes.getByType("position")) {
-        if (change.position) {
-          const current = useCanvasStore
-            .getState()
-            .prototypes.find((p) => p.id === change.id);
-          if (!current) continue;
-          const next = {
-            ...current,
-            x: Math.round(change.position.x),
-            y: Math.round(change.position.y)
-          };
-          upsertPrototype(next);
-
-          if (!change.dragging) {
-            void apiFetch(`api/prototypes/${change.id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ x: next.x, y: next.y })
-            });
-          }
-        }
-      }
-    },
-    [upsertPrototype, setSelectedPrototypeIds]
-  );
 
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
@@ -398,44 +359,45 @@ export default function App() {
         <CanvasBackground />
         <TopShellDrawer />
 
-        <ReactFlow<ArtboardFlowNode>
-          nodes={nodes}
-          edges={[]}
-          nodeTypes={nodeTypes}
-          onNodesChange={handleNodesChange}
-          onNodeDragStart={() => {
-            setContextMenu(null);
-            setTopDrawerTab(null);
-            setDraggingNode(true);
-          }}
-          onNodeDragStop={() => {
-            setDraggingNode(false);
-            if (visiblePrototypes.length > 2) suggestTip("arrange");
-          }}
-          onMove={(_event, view) => { window.rqView = view; }}
-          onMoveEnd={(_evt, viewport) => { window.rqView = viewport; setZoom(viewport.zoom); }}
-          onPaneClick={handlePaneClick}
-          onPaneContextMenu={handlePaneContextMenu}
-          onNodeContextMenu={handleNodeContextMenu}
-          defaultViewport={window.rqView}
-          fitView={!window.rqView}
-          fitViewOptions={{ padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" } }}
-          minZoom={0.15}
-          maxZoom={2.5}
-          panOnScroll
-          zoomOnPinch
-          deleteKeyCode={null}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={22}
-            size={1.1}
-            color="var(--cs-outline)"
-          />
-          <CommentPinsLayer />
-          <CanvasClock />
-        </ReactFlow>
+        <BoardViewport nodes={nodes}>
+          <PositionedFlow
+            nodes={nodes}
+            edges={[]}
+            nodeTypes={nodeTypes}
+            onNodeDragStart={() => {
+              setContextMenu(null);
+              setTopDrawerTab(null);
+              setDraggingNode(true);
+            }}
+            onNodeDragStop={() => {
+              setDraggingNode(false);
+              if (visiblePrototypes.length > 2) suggestTip("arrange");
+            }}
+            onMove={(_event, view) => { window.rqView = view; }}
+            onMoveEnd={(_evt, viewport) => { window.rqView = viewport; setZoom(viewport.zoom); }}
+            onPaneClick={handlePaneClick}
+            onPaneContextMenu={handlePaneContextMenu}
+            onNodeContextMenu={handleNodeContextMenu}
+            defaultViewport={window.rqView}
+            fitView={!window.rqView}
+            fitViewOptions={{ padding: { top: "110px", bottom: "108px", left: "84px", right: "50px" } }}
+            minZoom={0.15}
+            maxZoom={2.5}
+            panOnScroll
+            zoomOnPinch
+            deleteKeyCode={null}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={22}
+              size={1.1}
+              color="var(--cs-outline)"
+            />
+            <CommentPinsLayer />
+            <CanvasClock />
+          </PositionedFlow>
+        </BoardViewport>
 
         <BottomPromptBar />
         <RightHelpDrawer />

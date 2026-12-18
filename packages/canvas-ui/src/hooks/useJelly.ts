@@ -14,6 +14,7 @@ export function useJelly(x: number, y: number) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let a = 0, b = 0, va = 0, vb = 0, frame = 0, time = 0;
     let pendingX = 0, pendingY = 0, targetX = 0, targetY = 0;
+    let height = 320;
     const gain = Math.pow(intensity / 100, .72);
     function animate(now: number) {
       const dt = Math.min(.05, Math.max(.001, (now - time) / 1000));
@@ -42,7 +43,6 @@ export function useJelly(x: number, y: number) {
       // The lower edge lags the title bar. Keep the deformation bounded on tall pages.
       const sx = Math.tanh(a) * gain;
       const sy = Math.tanh(b) * gain;
-      const height = Math.max(320, el!.offsetHeight);
       const lean = Math.min(.175, 160 / height) * sx;
       const stretch = Math.min(.15, 135 / height) * sy;
       el!.style.transform = "matrix(" + (1 + stretch * .26) + ",0," +
@@ -54,6 +54,7 @@ export function useJelly(x: number, y: number) {
       pendingX += dx;
       pendingY += dy;
       if (!frame) {
+        height = Math.max(320, el.offsetHeight);
         time = performance.now();
         frame = requestAnimationFrame(animate);
       }

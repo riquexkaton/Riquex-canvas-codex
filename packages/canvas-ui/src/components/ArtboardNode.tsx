@@ -1,5 +1,7 @@
 import { useJelly } from "../hooks/useJelly";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useBoardDetail } from "../hooks/useBoardViewport";
+import { useThumbnail } from "../lib/previewQueue";
 import { FormatEditor } from "./format/FormatEditor";
 import { formatPreview } from "./format/preview";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -16,9 +18,27 @@ import { Tooltip } from "./Tooltip";
 
 export type ArtboardNodeData = {
   prototype: PrototypeMeta;
+  active: boolean;
+  isAnyGenerating: boolean;
 };
 
 export type ArtboardFlowNode = Node<ArtboardNodeData, "artboard">;
+
+const commentsByFrame = new WeakMap<CanvasComment[], Map<string, CanvasComment[]>>();
+function commentsFor(all: CanvasComment[], id: string) {
+  let groups = commentsByFrame.get(all);
+  if (!groups) {
+    groups = new Map();
+    for (const comment of all) {
+      if (!comment.prototypeId) continue;
+      const list = groups.get(comment.prototypeId) ?? [];
+      list.push(comment);
+      groups.set(comment.prototypeId, list);
+    }
+    commentsByFrame.set(all, groups);
+  }
+  return groups.get(id) ?? [];
+}
 
 function pinToneClass(status: CanvasComment["status"], selected: boolean): string {
   if (selected) {
@@ -34,23 +54,46 @@ function pinToneClass(status: CanvasComment["status"], selected: boolean): strin
 }
 
 export const ArtboardNode = memo(function ArtboardNode({
-  data,
-  selected
+  data, selected, positionAbsoluteX, positionAbsoluteY, dragging
 }: NodeProps<ArtboardFlowNode>) {
-  const { prototype } = data;
+  const id = data.prototype.id;
+  const detail = useBoardDetail(id);
+  const [editing, setEditing] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const reviewing = useCanvasStore(s => s.reviewingIds.includes(id));
+  // An unsaved format selection, focused control or review must survive a pan.
+  const pinned = editing || focused || reviewing || dragging || data.prototype.generationStatus === "generating";
+  if (!detail && !pinned) return null;
+  return <MountedBoard x={positionAbsoluteX} y={positionAbsoluteY} data={data} selected={selected}
+    detail={pinned ? "live" : detail!} reviewing={reviewing} setEditing={setEditing} setFocused={setFocused} />;
+});
+
+type BoardProps = {
+  data: ArtboardNodeData;
+  selected: boolean;
+  detail: NonNullable<ReturnType<typeof useBoardDetail>>;
+  reviewing: boolean;
+  setEditing: (value: boolean) => void;
+  setFocused: (value: boolean) => void;
+};
+
+function MountedBoard({ x, y, ...props }: BoardProps & { x: number; y: number }) {
+  const board = useJelly(x, y);
+  return <Board {...props} board={board} />;
+}
+
+const Board = memo(function Board({
+  data, selected, board, detail, reviewing, setEditing, setFocused
+}: BoardProps & { board: RefObject<HTMLDivElement | null> }) {
+  const { prototype, active, isAnyGenerating } = data;
   const reduced = useReducedMotion();
   const playerOpen = useCanvasStore((s) => Boolean(s.playingPrototypeId));
-  const zoom = useViewportStore(s => s.transform[2]);
-  const active = useCanvasStore(s => {
-    const id = s.selectedPrototypeIds.length === 1 ? s.selectedPrototypeIds[0] : s.lastActiveId;
-    return (s.prototypes.find(p => p.id === id && p.linkedConversationId === s.activeConversationId)
-      ?? s.prototypes.find(p => p.linkedConversationId === s.activeConversationId))?.id === prototype.id;
-  });
+  const comments = useCanvasStore(useShallow(s => commentsFor(s.comments, prototype.id)));
+  const headerSize = useViewportStore(({ transform: [, , zoom] }) =>
+    (prototype.width + 16) * zoom < 180 ? "tiny" : prototype.width * zoom < 350 ? "compact" : "normal");
   const [retry, setRetry] = useState(false);
-  const board = useJelly(prototype.x, prototype.y);
   const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const reviewing = useCanvasStore(s => s.reviewingIds.includes(prototype.id));
   const setReviewing = (busy: boolean) => useCanvasStore.getState().setReviewing(prototype.id, busy);
   const [cancelling, setCancelling] = useState(false);
   const pinDragRef = useRef<{
@@ -70,12 +113,10 @@ export const ArtboardNode = memo(function ArtboardNode({
     draggingNode,
     showPins,
     activeConversationId,
-    allComments,
     reloadToken,
     contentHeight,
     livePositions,
     selectedCommentId,
-    isAnyGenerating,
     setMode,
     setSelectedCommentId,
     setContextMenu,
@@ -90,12 +131,11 @@ export const ArtboardNode = memo(function ArtboardNode({
       draggingNode: s.draggingNode,
       showPins: s.showPins,
       activeConversationId: s.activeConversationId,
-      allComments: s.comments,
       reloadToken: s.reloadTokens[prototype.id] ?? 0,
       contentHeight: s.contentHeights[prototype.id],
       livePositions: s.livePinPositions[prototype.id],
-      selectedCommentId: s.selectedCommentId,
-      isAnyGenerating: s.prototypes.some((p) => p.generationStatus === "generating"),
+      selectedCommentId: s.selectedCommentId && comments.some(c => c.id === s.selectedCommentId)
+        ? s.selectedCommentId : null,
       setMode: s.setMode,
       setSelectedCommentId: s.setSelectedCommentId,
       setContextMenu: s.setContextMenu,
@@ -107,12 +147,29 @@ export const ArtboardNode = memo(function ArtboardNode({
     }))
   );
 
-  const comments = useMemo(
-    () => allComments.filter((c) => c.prototypeId === prototype.id),
-    [allComments, prototype.id]
-  );
-
-  const preview = usePreviewDocument(prototype.id, reloadToken, { freeze: true, artboard: true });
+  const [hovered, setHovered] = useState(false);
+  const toolsActive = mode === "format" || mode === "pick" || mode === "free-pin";
+  const isStatic = prototype.interactive === false;
+  // Keep real DOM anchors and any viewport outside the capture limits accurate.
+  const needsDocument = detail === "live" || (detail === "image" && (
+    hovered || toolsActive || prototype.width > 3840 || (!isStatic && prototype.height > 2160) ||
+    prototype.generationStatus !== "ready" || comments.some(c => c.anchorType === "dom")
+  ));
+  const shot = useThumbnail(prototype, reloadToken,
+    needsDocument ? undefined : detail === "near" ? 3 : 1, isStatic);
+  const keepUntilShot = useRef(false);
+  const live = needsDocument || (detail === "image" && (shot.failed || (keepUntilShot.current && !shot.src)))
+    || (isStatic && !contentHeight && shot.failed);
+  const preview = usePreviewDocument(live ? prototype.id : undefined, reloadToken, {
+    freeze: true, artboard: true, priority: active || reviewing || toolsActive ? 0 : 1
+  });
+  useLayoutEffect(() => {
+    if (!live && shot.height) useCanvasStore.getState().setContentHeight(prototype.id, shot.height);
+  }, [live, prototype.id, shot.height]);
+  useLayoutEffect(() => {
+    keepUntilShot.current = preview?.kind === "design";
+  }, [preview]);
+  const srcDoc = useMemo(() => preview && preview.html + formatPreview, [preview]);
   const navigation = preview?.navigation;
   const [painted, setPainted] = useState<number>();
   const [stalled, setStalled] = useState<number>();
@@ -122,7 +179,11 @@ export const ArtboardNode = memo(function ArtboardNode({
   // A load event from about:blank, a placeholder or a previous navigation is not a paint.
   useLayoutEffect(() => {
     const frame = iframeRef.current;
-    if (!frame || navigation === undefined || preview?.kind !== "design") return;
+    if (!frame || navigation === undefined || preview?.kind !== "design") {
+      setPainted(undefined);
+      setStalled(undefined);
+      return;
+    }
     let settle: number, raf: number;
     // A blocked asset must not hide the page indefinitely. A timeout never starts a review.
     const safety = window.setTimeout(() => setStalled(navigation), 8000);
@@ -156,13 +217,16 @@ export const ArtboardNode = memo(function ArtboardNode({
   }, [mode, comments, prototype.id, navigation]);
 
   const patchPrototype = async (patch: Partial<PrototypeMeta>) => {
+    const resized = { ...prototype, ...patch };
+    upsertPrototype(resized);
     const res = await apiFetch(`api/prototypes/${prototype.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch)
     });
-    if (res.ok) {
-      upsertPrototype((await res.json()) as PrototypeMeta);
+    if (!res.ok) {
+      if (useCanvasStore.getState().prototypes.includes(resized)) upsertPrototype(prototype);
+      showToast("No se pudo guardar el tamaño del frame", "error");
     }
   };
 
@@ -258,7 +322,6 @@ export const ArtboardNode = memo(function ArtboardNode({
   const isScanningOp = isReviewing || isFidelityCheck || (isGenerating && prototype.generationKind === "scan");
   const previewReady = preview?.kind === "design" && preview.token === reloadToken && painted === navigation;
   const showReview = isScanningOp && previewReady;
-  const isStatic = prototype.interactive === false;
 
   const activeOperation = useMemo<null | {
     kind: "scan" | "edit" | "create";
@@ -427,6 +490,15 @@ export const ArtboardNode = memo(function ArtboardNode({
         openMenuAt(e.clientX, e.clientY);
       }}
       ref={board}
+      onAnimationEnd={event => {
+        if (event.animationName === "rq-board-enter") event.currentTarget.closest(".react-flow__node")?.setAttribute("data-rq-entered", "");
+      }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={event => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
       className="rq-board relative"
       data-emphasis={Boolean(selected || activeOperation)}
       data-narrow={prototype.width <= 460}
@@ -454,6 +526,7 @@ export const ArtboardNode = memo(function ArtboardNode({
         onResizeEnd={(_evt, params) => {
           useCanvasStore.getState().setDraggingNode(false);
           void patchPrototype({
+            x: Math.round(params.x), y: Math.round(params.y),
             viewport: "custom",
             width: Math.max(320, Math.round(params.width - 16)),
             height: isStatic ? prototype.height : Math.max(320, Math.round(params.height - 46))
@@ -465,10 +538,9 @@ export const ArtboardNode = memo(function ArtboardNode({
 
       <div className="rq-frame-header os-squircle absolute z-20 cursor-grab active:cursor-grabbing"
         data-active={active || !!activeOperation || retry} data-busy={!!activeOperation}
-        data-tiny={(prototype.width + 16) * zoom < 180}
-        data-compact={prototype.width * zoom < 350}
-        style={{ transform: "translateX(-50%) scale(" + Math.max(1, 1 / zoom) + ")",
-          maxWidth: Math.max(194, (prototype.width - 36) * Math.min(1, zoom)) }}>
+        data-tiny={headerSize === "tiny"}
+        data-compact={headerSize !== "normal"}
+        style={{ maxWidth: "max(194px, calc(" + (prototype.width - 36) + "px * min(1, var(--rq-board-zoom, 1))))" }}>
         <div className="flex min-w-0 items-center gap-2 px-3">
           {activeOperation && !isScanningOp ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 motion-safe:animate-spin text-[var(--cs-primary)]" />
@@ -617,7 +689,7 @@ export const ArtboardNode = memo(function ArtboardNode({
             data-revealed={!showMorphLoader}
             data-prototype-id={prototype.id}
             key={navigation}
-            srcDoc={preview.html + formatPreview}
+            srcDoc={srcDoc}
             onLoad={handleIframeLoad}
             title={prototype.title}
             scrolling="no"
@@ -627,8 +699,12 @@ export const ArtboardNode = memo(function ArtboardNode({
             sandbox="allow-scripts allow-forms allow-modals"
           />}
 
-          {!playerOpen && mode === "format" && !activeOperation && iframeRef.current && (
-            <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} />
+          {shot.src && !previewReady && preview?.kind !== "error" && stalled === undefined && (
+            <img src={shot.src} alt="" draggable={false} onError={shot.onError}
+              className="pointer-events-none absolute inset-0 h-full w-full select-none" />
+          )}
+          {!playerOpen && mode === "format" && !activeOperation && previewReady && iframeRef.current && (
+            <FormatEditor frame={iframeRef.current} id={prototype.id} close={closeFormat} onEditing={setEditing} />
           )}
           <AnimatePresence mode="wait">
             {showReview && (

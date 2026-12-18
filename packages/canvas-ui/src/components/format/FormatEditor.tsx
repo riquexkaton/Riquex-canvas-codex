@@ -8,10 +8,12 @@ export function FormatEditor({
   frame,
   id,
   close,
+  onEditing,
 }: {
   frame: HTMLIFrameElement;
   id: string;
   close: () => void;
+  onEditing?: (editing: boolean) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -60,6 +62,7 @@ export function FormatEditor({
       session = crypto.randomUUID();
       controls = undefined;
       selected = undefined;
+      onEditing?.(false);
       edit = undefined;
       outline.remove();
       host.remove();
@@ -186,6 +189,7 @@ export function FormatEditor({
         }
         originalHtml = html;
         selected = el;
+        onEditing?.(true);
         async function save() {
           if (busy || !edit || !controls?.validate()) return;
           const next = edit.render();
@@ -279,7 +283,7 @@ export function FormatEditor({
       document.removeEventListener("click", outside, true);
       overlay.removeEventListener("click", pick);
     };
-  }, [frame, id, close]);
+  }, [frame, id, close, onEditing]);
   return (
     <div
       ref={layer}
