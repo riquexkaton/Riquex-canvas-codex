@@ -124,7 +124,7 @@ export function resetCanvasStore(id: string) {
   useCanvasStore.setState({
     ...useCanvasStore.getInitialState(),
     accentHue: readInitialHue(), accentIntensity: readInitialIntensity(),
-    autoRun: true, showNeko: true, showPins: true, translucentUI: false, useCuratedReferences: false
+    autoRun: false, showNeko: true, showPins: true, translucentUI: false, useCuratedReferences: false
   }, true);
   useCanvasStore.temporal.getState().clear();
 }
@@ -308,7 +308,8 @@ export const useCanvasStore = create<CanvasState>()(
       prototypes: [],
       comments: [],
       mode: "move",
-      autoRun: readInitialBool("rq_auto_run", true),
+      // Only the current conversation can opt into immediate delivery.
+      autoRun: false,
       activeConversationId: readInitialConversationId(),
       connected: false,
       agentapiAvailable: false,
@@ -399,7 +400,6 @@ export const useCanvasStore = create<CanvasState>()(
             prefs.setItem("rq_accent_hue", String(settings.accentHue));
             if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
             prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
-            prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
             prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
             prefs.setItem("rq_show_pins", settings.showPins ? "true" : "false");
             applyAccentToRoot(settings.accentHue, settings.accentIntensity);
@@ -459,7 +459,6 @@ export const useCanvasStore = create<CanvasState>()(
           prefs.setItem("rq_accent_hue", String(settings.accentHue));
           if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
           prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
-          prefs.setItem("rq_auto_run", settings.autoRun ? "true" : "false");
           prefs.setItem("rq_show_neko", String(settings.showNeko ?? true));
           prefs.setItem("rq_show_pins", settings.showPins ? "true" : "false");
           applyAccentToRoot(settings.accentHue, settings.accentIntensity);
@@ -479,7 +478,6 @@ export const useCanvasStore = create<CanvasState>()(
       setConnected: (connected) => set({ connected }),
       setMode: (mode) => set({ mode, draftComment: null, contextMenu: null }),
       setAutoRun: (autoRun) => {
-        prefs.setItem("rq_auto_run", autoRun ? "true" : "false");
         persistSettingsToServer({ autoRun }, 0);
         set({ autoRun });
       },

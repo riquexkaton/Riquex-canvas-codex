@@ -34,7 +34,9 @@ export async function contextFor(w,id,{scope='frame',match,referenceIds=[],style
  const result={reviewMode:settings.reviewMode,panelRecentlyActive:Date.now()-w.panelSeenAt<12000,
    prototypes:prototypes.filter(f=>!id||all||related(f.id)).map(f=>all||related(f.id)||f.generationStatus==='generating'?f:
      {id:f.id,title:f.title,viewport:f.viewport}),
-   comments:comments.filter(c=>all||(related(c.prototypeId)&&c.status!=='resolved')),selection,
+   comments:comments.filter(c=>all?['in_progress','queued','resolved'].includes(c.status):
+     related(c.prototypeId)&&['in_progress','queued'].includes(c.status))
+     .map(({dispatchId,...comment})=>comment),selection,
    references:references.filter(r=>all||!id||wanted.has(r.id)).map(({id,title,desktopImagePath,sectionImagePaths})=>
      all||wanted.has(id)?{id,title,desktopImagePath,sectionImagePaths}:{id,title}),
    kit:{...catalog,onDemand:[...Object.keys(presets),'npm','fontsource'],libraryDocs},...(styleFrom?{styles:styleSummary(await w.html(styleFrom))}:{}),

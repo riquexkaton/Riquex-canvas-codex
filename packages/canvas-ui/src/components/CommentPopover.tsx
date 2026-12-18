@@ -166,6 +166,9 @@ export function CommentPopover() {
     : Boolean(activeConversationId);
 
   const willTriggerImmediately = !isCanvasNote && autoRun && hasLinkedTarget;
+  const saveToBatch = !selectedCommand && !isCanvasNote && hasLinkedTarget && !autoRun;
+  const actionLabel = selectedCommand ? "Aplicar comando" : isCanvasNote ? "Guardar nota"
+    : saveToBatch ? "Guardar en el lote" : willTriggerImmediately ? "Enviar a Codex" : "Guardar comentario";
 
   const selectedOption = selectedCommand
     ? ELEMENT_COMMAND_OPTIONS.find((opt) => opt.id === selectedCommand) ?? null
@@ -191,25 +194,29 @@ export function CommentPopover() {
           y: draftComment.y,
           body: body.trim(),
           dom: draftComment.dom,
-          autoDispatch: isCanvasNote ? false : autoRun,
+          autoDispatch: willTriggerImmediately,
           activeConversationId
         })
       });
-      if (res.ok) {
-        const data = await res.json();
-        upsertComment(data.comment);
+      const data = await res.json();
+      if (res.ok || data.saved) {
+        if (data.comment) upsertComment(data.comment);
         setSelectedCommentId(null);
         setDraftComment(null);
-        if (isCanvasNote) {
+        if (!res.ok) {
+          showToast(data.reason, "warn");
+        } else if (isCanvasNote) {
           showToast("Nota fijada en el canvas", "info");
         } else if (willTriggerImmediately) {
-          showToast("Enviado a Codex — editando…", "success");
+          showToast("Enviado a Codex", "success");
         } else if (!hasLinkedTarget) {
           showToast("Guardado sin envío: vincula el frame al chat.", "warn");
           setDrawerOpen(true);
         } else {
-          showToast("Comentario guardado.", "info");
+          showToast("Guardado en el lote", "info");
         }
+      } else {
+        showToast(data.reason || "No se pudo guardar el comentario.", "warn");
       }
     } finally {
       setSubmitting(false);
@@ -441,10 +448,12 @@ export function CommentPopover() {
               <motion.button
                 whileTap={{ scale: 0.9 }}
                 type="submit"
+                title={actionLabel}
+                aria-label={actionLabel}
                 disabled={(!body.trim() && !selectedCommand) || submitting}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--cs-primary)] text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-30"
+                className={`flex h-7 ${saveToBatch ? "px-3 text-[11.5px] font-medium" : "w-7"} shrink-0 items-center justify-center rounded-full bg-[var(--cs-primary)] text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-30`}
               >
-                <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" />
+                {saveToBatch ? "Guardar" : <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" />}
               </motion.button>
             </div>
           </form>

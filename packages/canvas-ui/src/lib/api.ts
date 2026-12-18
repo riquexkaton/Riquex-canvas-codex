@@ -45,6 +45,11 @@ export async function apiFetch(path:string, init:RequestInit={}){
       try { await window.riquex.send(r.message) }
       catch(error) {
         if(r.rollback) await request(r.rollback,'POST')
+        if(r.rollback?.startsWith('api/comments/rollback/')){
+          const saved=Boolean(r.data?.comment || r.data?.id)
+          const reason=saved?'Guardado en el lote. No se pudo enviar a Codex.':'No se pudo enviar. Vuelve a intentarlo.'
+          return new Response(JSON.stringify({reason,saved}),{status:400})
+        }
         throw error
       }
     }

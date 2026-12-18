@@ -11,9 +11,10 @@ import {
 } from "@floating-ui/react";
 import { ArrowUp, Check, Loader2, RotateCcw, Send, Trash2, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import type { CanvasComment } from "@riquex/shared";
+import { canDispatchComment, type CanvasComment } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
+import { dispatchComments } from "../lib/comments";
 import { M3_SPRING_FAST } from "../lib/motion";
 
 function statusMeta(status: CanvasComment["status"]): { label: string; className: string } {
@@ -25,7 +26,7 @@ function statusMeta(status: CanvasComment["status"]): { label: string; className
       };
     case "in_progress":
       return {
-        label: "Editando…",
+        label: "En proceso",
         className: "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
       };
     case "queued":
@@ -153,6 +154,7 @@ export function CommentThreadPopover() {
 
   const statusInfo = statusMeta(comment.status);
   const isResolved = comment.status === "resolved";
+  const sendReply = autoRun && comment.anchorType !== "canvas" && Boolean(comment.linkedConversationId);
 
   const handleReplySubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -165,16 +167,20 @@ export function CommentThreadPopover() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reply: { author: "user", body: text },
-          autoDispatch: autoRun
+          autoDispatch: sendReply
         })
       });
+      const data = await res.json();
+      if (res.ok || data.saved) setReplyText("");
       if (res.ok) {
-        const updated = (await res.json()) as CanvasComment;
-        upsertComment(updated);
-        setReplyText("");
-        if (autoRun && updated.linkedConversationId) {
+        upsertComment(data);
+        if (sendReply) {
           showToast("Respuesta enviada a Codex…", "success");
+        } else if (canDispatchComment(data)) {
+          showToast("Respuesta guardada en el lote", "info");
         }
+      } else {
+        showToast(data.reason || "No se pudo guardar la respuesta.", "warn");
       }
     } finally {
       setBusy(false);
@@ -203,15 +209,8 @@ export function CommentThreadPopover() {
     if (busy) return;
     setBusy(true);
     try {
-      const res = await apiFetch(`api/comments/${comment.id}/dispatch`, {
-        method: "POST"
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.dispatched) {
-        showToast("Enviado a Codex", "success");
-      } else {
-        showToast(data.reason || "Vincula este frame al chat primero.", "warn");
-      }
+      const error = await dispatchComments(comment.id);
+      showToast(error || "Enviado a Codex", error ? "warn" : "success");
     } finally {
       setBusy(false);
     }
@@ -268,7 +267,7 @@ export function CommentThreadPopover() {
               </span>
 
               <div className="flex items-center gap-1">
-                {(comment.status === "pending" || comment.status === "unlinked") && (
+                {canDispatchComment(comment) && (
                   <button
                     type="button"
                     disabled={busy}
@@ -314,7 +313,7 @@ export function CommentThreadPopover() {
 
             {/* Comment Body & Thread Replies */}
             <div className="mt-2.5 max-h-[220px] space-y-2 overflow-y-auto pr-0.5">
-              <p className="text-[12.5px] leading-relaxed text-[var(--cs-ink)]">
+              <p className="whitespace-pre-wrap wrap-anywhere text-[12.5px] leading-relaxed text-[var(--cs-ink)]">
                 {comment.body}
               </p>
 
@@ -338,7 +337,7 @@ export function CommentThreadPopover() {
                     <div className="mb-0.5 text-[10px] font-semibold text-[var(--cs-ink-3)]">
                       {isAgent ? "Codex" : "Tú"}
                     </div>
-                    <div>{rep.body}</div>
+                    <div className="whitespace-pre-wrap wrap-anywhere">{rep.body}</div>
                   </div>
                 );
               })}
@@ -368,10 +367,11 @@ export function CommentThreadPopover() {
               <motion.button
                 whileTap={{ scale: 0.9 }}
                 type="submit"
+                title={sendReply ? "Enviar respuesta a Codex" : "Guardar respuesta"}
                 disabled={!replyText.trim() || busy}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--cs-primary)] text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-30"
               >
-                <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" />
+                {sendReply ? <ArrowUp className="h-3.5 w-3.5 stroke-[2.4]" /> : <Check className="h-3.5 w-3.5" />}
               </motion.button>
             </form>
           </div>

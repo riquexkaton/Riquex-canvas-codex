@@ -464,7 +464,9 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                         <div>
                           <div className="text-[13px] font-medium text-[var(--cs-ink)]">Enviar comentarios al instante</div>
                           <div className="text-[11px] text-[var(--cs-ink-2)]">
-                            Desactívalo para agrupar varios comentarios en 1 solo envío (ahorra tokens)
+                            {autoRun
+                              ? "Codex recibe cada comentario y respuesta al guardarlos. Los pendientes siguen en el lote."
+                              : "Los comentarios y respuestas se guardan en este chat. Puedes enviarlos juntos o por separado."}
                           </div>
                         </div>
                         <ToggleSwitch

@@ -130,6 +130,7 @@ export const CanvasCommentSchema = z.object({
   y: z.number(),
   body: z.string().min(1),
   status: CommentStatusSchema,
+  dispatchId: z.string().optional(),
   dom: DomSnapshotSchema.optional(),
   replies: z.array(CommentReplySchema).default([]),
   lastError: z.string().optional(),
@@ -138,6 +139,11 @@ export const CanvasCommentSchema = z.object({
 });
 export type CanvasComment = z.infer<typeof CanvasCommentSchema>;
 
+export function canDispatchComment(comment: CanvasComment): boolean {
+  return comment.status === "pending" && comment.anchorType !== "canvas" &&
+    Boolean(comment.prototypeId && comment.linkedConversationId);
+}
+
 export const CreateCommentInputSchema = z.object({
   anchorType: CommentAnchorTypeSchema,
   prototypeId: z.string().nullable().default(null),
@@ -145,7 +151,7 @@ export const CreateCommentInputSchema = z.object({
   y: z.number(),
   body: z.string().min(1),
   dom: DomSnapshotSchema.optional(),
-  autoDispatch: z.boolean().default(true),
+  autoDispatch: z.boolean().default(false),
   activeConversationId: z.string().nullable().optional()
 });
 export type CreateCommentInput = z.infer<typeof CreateCommentInputSchema>;
@@ -177,7 +183,7 @@ export const CanvasSettingsSchema = z.object({
   accentHue: z.number().min(0).max(360).default(290),
   accentIntensity: z.number().min(0).max(100).default(72),
   translucentUI: z.boolean().optional(),
-  autoRun: z.boolean().default(true),
+  autoRun: z.boolean().default(false),
   jelly: z.number().min(0).max(100).default(0),
   developerMode: z.boolean().default(false),
   reviewMode: z.enum(["economy", "balanced", "full", "off"]).default("balanced"),

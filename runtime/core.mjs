@@ -285,7 +285,9 @@ class Workspace{
    }
    this.intents.delete(p.id)
    if(commentIds?.length){
-     const ids=(await this.s.listComments()).filter(c=>c.prototypeId===p.id&&commentIds.includes(c.id)).map(c=>c.id)
+     const requested=new Set(commentIds)
+     const ids=(await this.s.listComments()).filter(c=>c.prototypeId===p.id&&requested.has(c.id)&&
+       (c.status==='in_progress'||c.status==='queued')).map(c=>c.id)
      if(ids.length)await this.s.resolveCommentsByFilter({commentIds:ids})
    }
    this.focus=p.id;this.focusVersion++
@@ -320,6 +322,19 @@ class Workspace{
    if(this.revisions.size>32)this.revisions.delete(this.revisions.keys().next().value)
    const focus=prior?.focusVersion!==this.focusVersion && this.focus in stamps ? this.focus : null
    return {revision,data:{state,reload,focus,...(initial?{selection:await json(this.contextFile)}:{})}}
+ }
+ async dispatchComments(ids,source){
+   const comments=await this.s.dispatchComments(ids)
+   if(!comments.length)return data({dispatched:false,reason:'No quedan comentarios pendientes para enviar.'})
+   const items=comments.map(({id,prototypeId,anchorType,x,y,body,dom,replies})=>({
+     id,prototypeId,anchorType,x,y,body,
+     selector:dom?.selector,text:dom?.textSnippet,
+     replies:replies.length?replies.map(({author,body})=>({author,body})):undefined
+   }))
+   const response=send('Aplica solo los comentarios enviados. Agrúpalos por frame y al guardar incluye en commentIds solo los que hayas resuelto.',items,{commentIds:comments.map(c=>c.id)})
+   response.rollback='api/comments/rollback/'+comments[0].dispatchId
+   if(source)response.data=source==='reply'?comments[0]:{comment:comments[0]}
+   return response
  }
  async request(path,method='GET',b={}){
    const [,kind,id,op,filename]=path.split('/')
@@ -466,15 +481,24 @@ class Workspace{
      }
    }
    if(kind==='comments'){
-     if(id==='dispatch-batch')return send('Aplica los comentarios seleccionados',b)
-     if(op==='dispatch')return send('Aplica el comentario',{commentId:id})
+     if(method==='POST'&&id==='rollback'){
+       await s.rollbackCommentDispatch(valid(op))
+       return data({ok:true})
+     }
+     if(method==='POST'&&id==='dispatch-batch'){
+       if(!Array.isArray(b.commentIds))throw Error('Indica los comentarios que quieres enviar.')
+       return this.dispatchComments(b.commentIds)
+     }
+     if(method==='POST'&&op==='dispatch')return this.dispatchComments([id])
      if(method==='DELETE')return data({ok:await s.deleteComment(id)})
      if(method==='GET')return data(await s.listComments())
      if(b.prototypeId)await this.frame(b.prototypeId)
-     const c=id?await s.updateComment(id,b):await s.createComment({...schema.CreateCommentInputSchema.parse(b),activeConversationId:'codex',autoDispatch:false})
-     const response=data(id?c:{comment:c})
-     if(b.autoDispatch&&c.anchorType!=='canvas')response.message=send('Aplica el comentario y resuélvelo al guardar',c).message
-     return response
+     const comment=id?await s.updateComment(id,b):await s.createComment({...schema.CreateCommentInputSchema.parse(b),activeConversationId:'codex',autoDispatch:false})
+     if(!comment)throw Error('El comentario ya no existe.')
+     if((!id||b.reply)&&schema.canDispatchComment(comment)&&(b.autoDispatch??(await s.readSettings()).autoRun)===true){
+       return this.dispatchComments([comment.id],id?'reply':'create')
+     }
+     return data(id?comment:{comment})
    }
    if(kind==='prompt'||kind==='impeccable'){
      const images=[]

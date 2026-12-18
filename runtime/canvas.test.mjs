@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,readFile} from 'node:fs/promises'
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {documentationRequests} from './context7.mjs'
@@ -83,6 +83,48 @@ test('Reserva, edición, actualización, selección y aislamiento',async()=>{
  assert.equal(await w.html(duplicate.id),html)
  await w.request('api/prototypes/'+duplicate.id,'DELETE')
  assert.equal((await w.state()).prototypes.length,1)
+})
+test('Comentarios por lote, migración del envío inmediato y reintentos sin duplicados',async()=>{
+ const t=await workspace('comment-batch')
+ assert.equal((await t.state()).settings.autoRun,false)
+ await writeFile(t.s.settingsFile,JSON.stringify({autoRun:true,showPins:false}))
+ assert.equal((await t.state()).settings.autoRun,false)
+ await t.request('api/settings','PATCH',{autoRun:true})
+ assert.equal((await t.state()).settings.autoRun,true)
+ assert.equal((await t.state()).settings.showPins,false)
+ const {id}=await t.save({html})
+ const add=(body,extra={})=>t.request('api/comments','POST',{body,prototypeId:id,x:8,y:20,anchorType:'artboard',...extra})
+ const a=await add('Primero')
+ const first=a.data.comment.id
+ assert.equal(a.data.comment.status,'in_progress')
+ await t.request('api/settings','PATCH',{autoRun:false})
+ const b=await add('Segundo')
+ const second=b.data.comment.id
+ assert.equal(b.message,undefined)
+ assert.equal(b.data.comment.status,'pending')
+ const note=await add('Nota privada',{anchorType:'canvas',prototypeId:null,autoDispatch:true})
+ assert.equal(note.message,undefined)
+ assert.deepEqual((await t.context(id)).comments.map(c=>c.id),[first])
+ const path='api/comments/'+second
+ await t.request(path,'PATCH',{body:'Corregido'})
+ const batch=()=>t.run(()=>t.request('api/comments/dispatch-batch','POST',{commentIds:[first,second,second,note.data.comment.id]}))
+ const [sent,repeat]=await Promise.all([batch(),batch()])
+ assert.deepEqual(sent.data.commentIds,[second])
+ assert.match(sent.message,/Corregido/)
+ assert.doesNotMatch(sent.message,/Primero|Segundo|Nota privada/)
+ assert.equal(repeat.message,undefined)
+ await assert.rejects(t.request(path,'PATCH',{body:'Tarde'}))
+ await t.request(sent.rollback,'POST')
+ assert.equal((await t.s.getComment(second)).status,'pending')
+ await t.request(path+'/dispatch','POST')
+ await t.request(sent.rollback,'POST')
+ assert.equal((await t.s.getComment(second)).status,'in_progress')
+ await t.request(path,'PATCH',{reply:{author:'user',body:'Nueva respuesta'}})
+ await t.save({id,html,commentIds:[first,second]})
+ await t.request(a.rollback,'POST')
+ assert.equal((await t.s.getComment(first)).status,'resolved')
+ assert.equal((await t.s.getComment(second)).status,'pending')
+ assert.match((await batch()).message,/Nueva respuesta/)
 })
 test('Comentarios, resolución y exportación',async()=>{
  const p=await w.save({title:'Editorial',html})

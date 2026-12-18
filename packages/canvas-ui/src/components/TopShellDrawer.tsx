@@ -8,15 +8,18 @@ import {
   Loader2,
   MessageSquare,
   MousePointerClick,
+  Pencil,
   Pin,
+  RotateCcw,
   Send,
   Trash2,
   X
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import type { CanvasComment } from "@riquex/shared";
+import { canDispatchComment, type CanvasComment } from "@riquex/shared";
 import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
+import { dispatchComments } from "../lib/comments";
 
 const COLLAPSED_HEIGHT = 36;
 const EXPANDED_WIDTH = 440;
@@ -25,7 +28,7 @@ function StatusChip({ status }: { status: CanvasComment["status"] }) {
   const map: Record<CanvasComment["status"], { cls: string; label: string }> = {
     in_progress: {
       cls: "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]",
-      label: "Editando"
+      label: "En proceso"
     },
     queued: {
       cls: "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]",
@@ -38,7 +41,7 @@ function StatusChip({ status }: { status: CanvasComment["status"] }) {
   };
   const item = map[status] || map.pending;
   return (
-    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${item.cls}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium ${item.cls}`}>
       {item.label}
     </span>
   );
@@ -50,7 +53,10 @@ export function TopShellDrawer() {
   const [collapsedWidth, setCollapsedWidth] = useState(176);
   const [expandedHeight, setExpandedHeight] = useState(220);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
-  const [dispatchingBatch, setDispatchingBatch] = useState(false);
+  const [dispatching, setDispatching] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{id: string; body: string} | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [cleaning, setCleaning] = useState(false);
 
   useEffect(() => {
@@ -62,14 +68,12 @@ export function TopShellDrawer() {
   const {
     topDrawerTab,
     mode,
-    autoRun,
     prototypes,
     comments,
     curatingReferenceIds,
     activeConversationId,
     toast,
     setTopDrawerTab,
-    setAutoRun,
     setSelectedCommentId,
     upsertComment,
     removeComment,
@@ -79,14 +83,12 @@ export function TopShellDrawer() {
     useShallow((s) => ({
       topDrawerTab: s.topDrawerTab,
       mode: s.mode,
-      autoRun: s.autoRun,
       prototypes: s.prototypes,
       comments: s.comments,
       curatingReferenceIds: s.curatingReferenceIds,
       activeConversationId: s.activeConversationId,
       toast: s.toast,
       setTopDrawerTab: s.setTopDrawerTab,
-      setAutoRun: s.setAutoRun,
       setSelectedCommentId: s.setSelectedCommentId,
       upsertComment: s.upsertComment,
       removeComment: s.removeComment,
@@ -113,12 +115,14 @@ export function TopShellDrawer() {
   ).length;
   const openCommentsCount = visibleComments.filter((c) => c.status !== "resolved").length;
   const resolvedComments = visibleComments.filter((c) => c.status === "resolved");
-  const pendingLinked = visibleComments.filter(
-    (c) =>
-      c.status === "pending" &&
-      c.anchorType !== "canvas" &&
-      Boolean(c.linkedConversationId)
-  );
+  const pendingLinked = visibleComments.filter(canDispatchComment);
+  const busy = Boolean(dispatching || editing || cleaning);
+  useEffect(() => {
+    if (!isOpen) setError("");
+    if (editing && (!isOpen || !comments.some(c => c.id === editing.id && c.status === "pending"))) {
+      setEditing(null);
+    }
+  }, [isOpen, comments, editing]);
   const activeOpProto = scopedProtos.find((p) => p.generationStatus === "generating") ?? null;
   const generatingAny = Boolean(activeOpProto);
   const curatingAny = curatingReferenceIds.length > 0;
@@ -177,20 +181,33 @@ export function TopShellDrawer() {
     return () => ro.disconnect();
   }, [isOpen, visibleComments.length, pendingLinked.length]);
 
-  const handleDispatchBatch = async () => {
-    if (pendingLinked.length === 0 || dispatchingBatch) return;
-    setDispatchingBatch(true);
+  const handleDispatch = async (id?: string) => {
+    if (busy || !pendingLinked.length) return;
+    setError("");
+    setDispatching(id ?? "batch");
     try {
-      const res = await apiFetch("api/comments/dispatch-batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ commentIds: pendingLinked.map((c) => c.id) })
-      });
-      if (res.ok) {
-        showToast(`Lote de ${pendingLinked.length} comentarios enviado`, "success");
-      }
+      const reason = await dispatchComments(id ?? pendingLinked.map(c => c.id));
+      if (reason) setError(reason);
     } finally {
-      setDispatchingBatch(false);
+      setDispatching(null);
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!editing?.body.trim() || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await apiFetch(`api/comments/${editing.id}`, {
+        method: "PATCH", body: JSON.stringify({ body: editing.body.trim() })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        upsertComment(data);
+        setEditing(null);
+      } else setError(data.reason || "No se pudo guardar el cambio.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -257,6 +274,7 @@ export function TopShellDrawer() {
 
   const availableWidth = Math.max(0, viewportWidth - 108);
   const targetWidth = Math.min(EXPANDED_WIDTH, availableWidth);
+  const compact = targetWidth < 310;
 
   return (
     <div className="pointer-events-none absolute left-0 right-0 top-0 z-30 flex justify-center">
@@ -322,50 +340,33 @@ export function TopShellDrawer() {
                 style={{ width: targetWidth, x: "-50%" }}
                 className="absolute left-1/2 top-0 flex max-h-[440px] flex-col p-3.5"
               >
-                <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[12.5px] font-semibold text-[var(--cs-ink)]">
-                      Comentarios
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setAutoRun(!autoRun)}
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium transition ${
-                        autoRun
-                          ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
-                          : "bg-[var(--cs-surface)] text-[var(--cs-ink-2)]"
-                      }`}
-                    >
-                      {autoRun ? "Envío inmediato" : "Modo lote (ahorra tokens)"}
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
+                <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="mr-auto text-[12.5px] font-semibold text-[var(--cs-ink)]">Comentarios</span>
                     {pendingLinked.length > 0 && (
                       <button
                         type="button"
-                        disabled={dispatchingBatch}
-                        onClick={() => void handleDispatchBatch()}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[var(--cs-primary)] px-3 text-[11px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-40"
+                        disabled={busy}
+                        onClick={() => void handleDispatch()}
+                        className={`inline-flex h-7 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--cs-primary)] px-3 text-[11.5px] font-medium text-[var(--cs-on-primary)] hover:brightness-105 focus-visible:!outline-[var(--cs-on-primary)] disabled:opacity-50 ${compact ? "order-last w-full" : ""}`}
                       >
-                        <Send className="h-3 w-3" />
+                        {dispatching === "batch" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
                         <span>Enviar lote ({pendingLinked.length})</span>
                       </button>
                     )}
                     {visibleComments.length > 0 && (
                       <button
                         type="button"
-                        disabled={cleaning}
+                        disabled={busy}
                         onClick={handleCleanComments}
                         title={
                           resolvedComments.length > 0
                             ? `Eliminar ${resolvedComments.length} comentario(s) resuelto(s)`
                             : `Eliminar los ${visibleComments.length} comentarios de este chat`
                         }
-                        className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--cs-surface)] px-2.5 text-[10.5px] font-medium text-[var(--cs-ink-2)] transition hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-coral)] disabled:opacity-40"
+                        className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--cs-surface)] px-2 text-[11px] font-medium text-[var(--cs-ink-2)] transition hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-coral)] disabled:opacity-40"
                       >
                         <Trash2 className="h-3 w-3" />
-                        <span>
+                        <span className={targetWidth < 390 ? "sr-only" : ""}>
                           {resolvedComments.length > 0
                             ? `Limpiar (${resolvedComments.length})`
                             : "Limpiar"}
@@ -374,14 +375,14 @@ export function TopShellDrawer() {
                     )}
                     <button
                       type="button"
+                      title="Cerrar comentarios"
                       onClick={() => setTopDrawerTab(null)}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  </div>
                 </div>
-
+                {error && <p role="alert" className="mb-2 text-[11.5px] text-[var(--cs-coral)]">{error}</p>}
                 <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
                   {visibleComments.length === 0 && (
                     <div className="os-squircle rounded-[18px] bg-[var(--cs-surface)] p-5 text-center text-[11.5px] text-[var(--cs-ink-3)]">
@@ -393,36 +394,79 @@ export function TopShellDrawer() {
                     const proto = c.prototypeId
                       ? prototypes.find((p) => p.id === c.prototypeId)
                       : null;
+                    if (editing?.id === c.id) return (
+                      <form key={c.id} className="os-squircle rounded-[18px] bg-[var(--cs-surface)] p-2.5"
+                        onSubmit={e => { e.preventDefault(); void saveEdit(); }}>
+                        <textarea
+                          autoFocus
+                          aria-label="Editar comentario"
+                          rows={3}
+                          disabled={saving}
+                          value={editing.body}
+                          onChange={e => setEditing({id: c.id, body: e.target.value})}
+                          onKeyDown={e => {
+                            if (e.key === "Escape") { e.stopPropagation(); setEditing(null); }
+                            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                              e.preventDefault(); void saveEdit();
+                            }
+                          }}
+                          className="os-squircle block w-full resize-none rounded-[12px] bg-[var(--cs-shell)] p-2 text-[12px] text-[var(--cs-ink)]"
+                        />
+                        <div className="mt-2 flex justify-end gap-1.5 text-[11.5px] font-medium">
+                          <button type="button" disabled={saving} onClick={() => setEditing(null)}
+                            className="h-7 rounded-full px-2.5 text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)]">Cancelar</button>
+                          <button type="submit" disabled={!editing.body.trim() || saving}
+                            className="h-7 rounded-full bg-[var(--cs-primary)] px-3 text-[var(--cs-on-primary)] hover:brightness-105 focus-visible:!outline-[var(--cs-on-primary)] disabled:opacity-50">Guardar</button>
+                        </div>
+                      </form>
+                    );
                     return (
                       <div
                         key={c.id}
                         onClick={() => {
+                          if (busy) return;
                           setSelectedCommentId(c.id);
                           setTopDrawerTab(null);
                           if (proto) requestFocusPrototype(proto.id);
                         }}
-                        className="os-squircle cursor-pointer rounded-[18px] bg-[var(--cs-surface)] p-3 transition hover:bg-[var(--cs-surface-high)]"
+                        className={`os-squircle cursor-pointer rounded-[18px] bg-[var(--cs-surface)] transition hover:bg-[var(--cs-surface-high)] ${compact ? "p-2" : "p-3"}`}
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="mb-1.5 flex items-center justify-between gap-1">
                           <div className="flex min-w-0 items-center gap-1.5">
                             <StatusChip status={c.status} />
-                            {proto && (
-                              <span className="truncate text-[10.5px] text-[var(--cs-ink-3)]">
+                            {proto && !compact && (
+                              <span className="truncate text-[10.5px] text-[var(--cs-ink-2)]">
                                 {proto.title}
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                            {canDispatchComment(c) && (
+                              <button type="button" disabled={busy} title="Enviar a Codex"
+                                onClick={() => void handleDispatch(c.id)}
+                                className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--cs-primary)] hover:bg-[var(--cs-shell)] disabled:opacity-50">
+                                {dispatching === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
+                            {c.status === "pending" && (
+                              <button type="button" disabled={busy} title="Editar comentario"
+                                onClick={() => { setError(""); setEditing({ id: c.id, body: c.body }); }}
+                                className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--cs-ink-2)] hover:bg-[var(--cs-shell)] hover:text-[var(--cs-primary)] disabled:opacity-50">
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            )}
                             <button
                               type="button"
-                              title="Marcar resuelto"
+                              disabled={busy}
+                              title={c.status === "resolved" ? "Reabrir comentario" : "Marcar resuelto"}
                               onClick={() => void handleResolve(c)}
                               className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--cs-ink-3)] hover:bg-[var(--cs-shell)] hover:text-[var(--cs-primary)]"
                             >
-                              <Check className="h-3 w-3" />
+                              {c.status === "resolved" ? <RotateCcw className="h-3 w-3" /> : <Check className="h-3 w-3" />}
                             </button>
                             <button
                               type="button"
+                              disabled={busy}
                               title="Eliminar"
                               onClick={() => void handleDelete(c.id)}
                               className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--cs-ink-3)] hover:bg-[var(--cs-shell)] hover:text-[var(--cs-coral)]"
@@ -431,9 +475,15 @@ export function TopShellDrawer() {
                             </button>
                           </div>
                         </div>
-                        <p className="text-[12px] leading-snug text-[var(--cs-ink)]">{c.body}</p>
+                        {proto && compact && <p className="mb-1 truncate text-[10.5px] text-[var(--cs-ink-2)]">{proto.title}</p>}
+                        <p className="whitespace-pre-wrap wrap-anywhere text-[12px] leading-snug text-[var(--cs-ink)]">{c.body}</p>
+                        {c.replies.length > 0 && (
+                          <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-[11.5px] text-[var(--cs-ink-2)]">
+                            {c.replies.at(-1)?.body}
+                          </p>
+                        )}
                         {c.dom && (
-                          <code className="mt-1.5 block truncate font-mono text-[10px] text-[var(--cs-ink-3)]">
+                          <code className="mt-1.5 block truncate font-mono text-[10px] text-[var(--cs-ink-2)]">
                             &lt;{c.dom.tagName}&gt; {c.dom.selector}
                           </code>
                         )}

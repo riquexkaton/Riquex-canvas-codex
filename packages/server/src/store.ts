@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import {
   CanvasComment,
   CanvasCommentSchema,
+  canDispatchComment,
   CanvasSettings,
   CanvasSettingsSchema,
   CommentStatus,
@@ -291,18 +292,21 @@ export class CanvasStore {
     try {
       await fs.access(this.settingsFile);
     } catch {
-      await fs.writeFile(
-        this.settingsFile,
-        JSON.stringify(DEFAULT_CANVAS_SETTINGS, null, 2) + "\n",
-        "utf-8"
-      );
+      await this.saveSettings(DEFAULT_CANVAS_SETTINGS);
     }
+  }
+
+  private async saveSettings(settings: CanvasSettings) {
+    await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
+    await fs.writeFile(this.settingsFile, JSON.stringify({ version: 2, ...settings }, null, 2) + "\n", "utf-8");
   }
 
   async readSettings(): Promise<CanvasSettings> {
     try {
-      const raw = await fs.readFile(this.settingsFile, "utf-8");
-      const parsed = CanvasSettingsSchema.safeParse(JSON.parse(raw));
+      const raw = JSON.parse(await fs.readFile(this.settingsFile, "utf-8"));
+      // Older files always saved true, even when the user never opted in.
+      if (!raw.version) raw.autoRun = false;
+      const parsed = CanvasSettingsSchema.safeParse(raw);
       return parsed.success ? parsed.data : { ...DEFAULT_CANVAS_SETTINGS };
     } catch {
       return { ...DEFAULT_CANVAS_SETTINGS };
@@ -331,8 +335,7 @@ export class CanvasStore {
       merged.showPins = patch.showPins;
     }
     const next = CanvasSettingsSchema.parse(merged);
-    await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
-    await fs.writeFile(this.settingsFile, JSON.stringify(next, null, 2) + "\n", "utf-8");
+    await this.saveSettings(next);
     return next;
   }
 
@@ -709,6 +712,7 @@ export class CanvasStore {
   async updateComment(
     id: string,
     patch: {
+      body?: string;
       status?: CommentStatus;
       reply?: { author: "user" | "antigravity"; body: string };
       lastError?: string;
@@ -724,6 +728,11 @@ export class CanvasStore {
     if (idx === -1) return null;
 
     const current = comments[idx];
+    if (patch.body !== undefined && (current.status !== "pending" || !patch.body.trim())) {
+      throw new Error("Solo puedes editar comentarios pendientes con texto.");
+    }
+    const status = patch.reply?.author === "user" && current.linkedConversationId
+      ? "pending" : patch.status ?? current.status;
     const replies = [...current.replies];
     if (patch.reply) {
       replies.push({
@@ -736,7 +745,9 @@ export class CanvasStore {
 
     const updated: CanvasComment = {
       ...current,
-      status: patch.status ?? current.status,
+      body: patch.body?.trim() ?? current.body,
+      status,
+      dispatchId: status === "in_progress" ? current.dispatchId : undefined,
       x: typeof patch.x === "number" && Number.isFinite(patch.x) ? Math.round(patch.x) : current.x,
       y: typeof patch.y === "number" && Number.isFinite(patch.y) ? Math.round(patch.y) : current.y,
       anchorType: patch.anchorType ?? current.anchorType,
@@ -755,6 +766,36 @@ export class CanvasStore {
     return updated;
   }
 
+  async dispatchComments(ids: string[]): Promise<CanvasComment[]> {
+    const requested = new Set(ids);
+    const comments = await this.listComments();
+    const selected = comments.filter(c => requested.has(c.id) && canDispatchComment(c));
+    if (!selected.length) return [];
+    const dispatchId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    for (const comment of selected) {
+      comment.status = "in_progress";
+      comment.dispatchId = dispatchId;
+      comment.updatedAt = now;
+    }
+    await this.saveComments(comments);
+    return selected;
+  }
+
+  async rollbackCommentDispatch(dispatchId: string) {
+    const comments = await this.listComments();
+    // A delayed failure must not reopen a resolved thread or a later attempt.
+    const sent = comments.filter(c => c.status === "in_progress" && c.dispatchId === dispatchId);
+    if (!sent.length) return;
+    const now = new Date().toISOString();
+    for (const comment of sent) {
+      comment.status = "pending";
+      delete comment.dispatchId;
+      comment.updatedAt = now;
+    }
+    await this.saveComments(comments);
+  }
+
   async resolveActiveCommentsForPrototype(prototypeId: string): Promise<CanvasComment[]> {
     const comments = await this.listComments();
     const changed: CanvasComment[] = [];
@@ -767,6 +808,7 @@ export class CanvasStore {
         const updated: CanvasComment = {
           ...c,
           status: "resolved",
+          dispatchId: undefined,
           updatedAt: now
         };
         changed.push(updated);
@@ -800,6 +842,7 @@ export class CanvasStore {
         const updated: CanvasComment = {
           ...c,
           status: "resolved",
+          dispatchId: undefined,
           updatedAt: now
         };
         changed.push(updated);
