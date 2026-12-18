@@ -4,7 +4,7 @@ Abre el complemento con «Abre Riquex Canvas». Los controles y el inspector se 
 
 ## Desarrollo local
 
-Con Node 24 y pnpm 10, ejecutar en la raíz
+Con Node 24 y pnpm 10, ejecutar en la raíz. El proyecto instala Bun 1.5.0 localmente. No hace falta cambiar el Bun global.
 
     pnpm install --frozen-lockfile
     npm ci --prefix runtime --ignore-scripts
@@ -14,7 +14,24 @@ Con Node 24 y pnpm 10, ejecutar en la raíz
     codex plugin marketplace add ./market
     codex plugin add riquex-canvas@riquex-local
 
-El paquete se registra mediante el catálogo local market. Su .mcp.json apunta a runtime/main.mjs de este equipo. Si se mueve la carpeta hay que volver a ejecutar `node runtime/configure.mjs` y reinstalar el complemento. El servidor se inicia por stdio y solo abre una vista HTTP temporal en loopback para capturar un frame o revisar el DOM.
+El paquete se registra mediante el catálogo local market. El archivo `.mcp.json` generado contiene rutas absolutas de este equipo. Si mueves la carpeta, cambia la ruta de Node o quieres cambiar de motor, vuelve a configurar y registrar el complemento. El servidor se inicia por stdio y solo abre una vista HTTP temporal en loopback para capturar un frame o revisar el DOM.
+
+### Servidor híbrido y comprobación de tipos
+
+`pnpm build` genera la versión Node, comprueba los cuatro proyectos TypeScript con Bun Check y compila el servidor con Bun AOT. El ejecutable queda en `runtime/dist/riquex-canvas` (con extensión `.exe` en Windows). Incluye el panel HTML, el logotipo, el puente, las fuentes y el kit de prototipos. Se verifica el panel antes de sustituir el binario anterior. La compilación AOT es experimental y se realiza en el sistema y arquitectura de destino.
+
+- `pnpm check` repite la comprobación rápida sin emitir archivos. Después de cambiar la API de `shared`, actualiza sus declaraciones con `pnpm --filter @riquex/shared build`. La compilación completa ya lo hace.
+- `pnpm start` elige AOT si el ejecutable arranca y el panel integrado está actualizado. Si falla la comprobación, usa Node. `pnpm start:node` fuerza Node. Estos comandos son para pruebas locales.
+- `node runtime/configure.mjs` hace la misma selección al configurar Codex. Acepta `--aot` para exigir un ejecutable válido y `--node` para usar Node directamente. Codex inicia el motor elegido sin un proceso intermediario. La selección queda fija hasta reconfigurar el complemento.
+- `pnpm test:runtime` prueba la integración con Codex, la recuperación y el modo desarrollador. Si existe el binario se prueban ambos motores. `pnpm test` incluye además la suite completa. Las pruebas usan directorios de datos temporales.
+
+Para recuperar el funcionamiento con Node aunque Bun o el ejecutable fallen, ejecuta en la raíz y reinicia el complemento en Codex.
+
+    pnpm run build:node
+    node runtime/configure.mjs --node
+    codex plugin add riquex-canvas@riquex-local
+
+Para volver a AOT usa `pnpm build`, `node runtime/configure.mjs --aot` y el mismo comando de instalación. Ambos motores conservan las mismas conversaciones y recursos. El campo `runtime` de `riquex_recovery` indica el motor en ejecución. Si `buildChanged` es verdadero, vuelve a compilar y reinicia el complemento para cargar el panel nuevo.
 
 ## Uso
 
@@ -114,6 +131,6 @@ Ejecuta `node --test runtime/verification.test.mjs` tras compilar. El ensayo opc
 
 ## Modo desarrollador
 
-En Ajustes → Desarrollo, activa Modo desarrollador en el panel que quieras actualizar. Necesitas las dependencias de desarrollo instaladas. Guarda cambios en `packages/canvas-ui/src`. Vite compila en memoria y el panel consulta las novedades por MCP cada segundo mientras está visible. No requiere abrir puertos.
+En Ajustes → Desarrollo, activa Modo desarrollador en el panel que quieras actualizar. Necesitas las dependencias de desarrollo instaladas. Con ambos motores, Vite se ejecuta en un proceso de Node independiente. La configuración AOT guarda la ruta de Node en `RIQUEX_NODE`. Guarda cambios en `packages/canvas-ui/src`. Vite compila en memoria y el panel consulta las novedades por MCP cada segundo mientras está visible. No requiere abrir puertos.
 
 Los cambios CSS se aplican en la vista actual. Los cambios JavaScript vuelven a montar React y pueden cerrar menús o descartar borradores. Los frames guardados se conservan. Al desactivar el modo se mantiene la última vista hasta volver a abrir el panel. El proceso de compilación se apaga tras 15 segundos sin consultas. Para publicar la versión estable ejecuta `pnpm build` y reinicia el complemento. Los cambios del servidor MCP y del empaquetador quedan fuera de la recarga en vivo.

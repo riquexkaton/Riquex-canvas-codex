@@ -5,11 +5,23 @@ import {mkdtempSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createInterface} from 'node:readline'
-test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
+import {modes} from './test-client.mjs'
+import {serverCommand} from './server-command.mjs'
+for(const mode of modes)test(mode+' · Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
  const env={...process.env,CODEX_HOME:mkdtempSync(resolve(tmpdir(),'riquex-codex-'))}
- execFileSync('codex',['mcp','add','riquex_probe','--env','RIQUEX_CODEX_DATA='+env.CODEX_HOME,'--',process.execPath,resolve('runtime/main.mjs')],{env})
- const child=spawn('codex',['app-server'],{env,stdio:['pipe','pipe','inherit']})
- t.after(()=>child.kill())
+ const serverSpec=serverCommand(mode)
+ const vars=Object.entries({...serverSpec.env,RIQUEX_CODEX_DATA:env.CODEX_HOME}).flatMap(([k,v])=>['--env',k+'='+v])
+ execFileSync('codex',['mcp','add','riquex_probe',...vars,'--',serverSpec.command,...serverSpec.args],{env})
+ const child=spawn('codex',['app-server'],{env,stdio:['pipe','pipe','pipe']})
+ child.stderr.on('data',chunk=>process.stderr.write(chunk))
+ // Close our pipe handles even when a descendant inherits them on Windows.
+ t.after(()=>{
+   lines.close()
+   child.stdin.end()
+   child.stdout.destroy()
+   child.stderr.destroy()
+   child.kill()
+ })
  const requests=new Map()
  let seq=0
  const write=o=>child.stdin.write(JSON.stringify(o)+'\n')
@@ -18,8 +30,11 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
    requests.set(id,r=>r.error?fail(Error(JSON.stringify(r.error))):ok(r.result))
    write({id,method,params})
  })
- createInterface({input:child.stdout}).on('line',l=>{
-   const r=JSON.parse(l); requests.get(r.id)?.(r)
+ const lines=createInterface({input:child.stdout})
+ lines.on('line',l=>{
+   const r=JSON.parse(l)
+   requests.get(r.id)?.(r)
+   requests.delete(r.id)
  })
  await call('initialize',{clientInfo:{name:'riquex_probe',version:'0.1.0'},capabilities:{experimentalApi:true}})
  write({method:'initialized'})
@@ -56,6 +71,7 @@ test('Codex descubre Riquex y lee la interfaz MCP', {timeout:45000}, async t=>{
    return r.structuredContent??JSON.parse(r.content[0].text)
  }
  const a=await start(), b=await start()
+ assert.equal((await invoke(a,'riquex_recovery')).runtime,mode==='aot'?'bun-aot':'node')
  const assets=await invoke(a,'riquex_dependencies',{fonts:[{family:'Inter',weight:400}]})
  assert.equal(assets.fonts[0].family,'Inter')
  const {id,generationStatus}=await invoke(a,'riquex_begin',{action:'create',title:'Prueba'})

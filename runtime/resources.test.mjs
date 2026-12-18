@@ -11,6 +11,7 @@ import {dependencyDocs} from './context7.mjs'
 import {submit,review} from './review.mjs'
 import {requirementsFromPrompt} from './kit.mjs'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
+import {connectTestServer,modes} from './test-client.mjs'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-resource-tests-'))
 const {workspace}=await import('./core.mjs')
@@ -77,6 +78,23 @@ const mock=async({name='demo',license='MIT',entries={},modify=()=>{}}={})=>{
  }}
 }
 const offline=async()=>{throw Error('Descarga inesperada')}
+
+test('MCP empaqueta el mismo archivo local con Node y AOT',async t=>{
+ const digests=new Set()
+ for(const mode of modes){
+   const root=await folder()
+   const store=new ResourceStore(join(root,'dependencies'),await mock())
+   await store.resolve(req)
+   // Reuse only the archive. A different global forces esbuild to run in the server.
+   const {call}=await connectTestServer(t,mode,root)
+   const input={packages:[{...spec,version:'1.2.3',global:'DemoTest'}]}
+   const saved=await call('riquex_dependencies',input)
+   assert.match(saved.packages[0].digest,/^[a-f0-9]{64}$/)
+   assert.match(store.head(saved),/Riquex offline/)
+   digests.add(saved.packages[0].digest)
+ }
+ assert.equal(digests.size,1)
+})
 
 test('Nombres, versiones, globales y rutas inválidas se rechazan antes de consultar el registro',async()=>{
  const store=new ResourceStore(await folder(),{request:offline})

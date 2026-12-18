@@ -1,5 +1,7 @@
 import {submit,review} from './review.mjs'
 import {devUpdate} from './dev.mjs'
+import {aot,runtimeDir} from './paths.mjs'
+import {join} from 'node:path'
 import {recovery} from './recovery.mjs'
 import {McpServer,ResourceTemplate} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
@@ -16,6 +18,13 @@ const logo=await readFile(new URL('../market/plugins/riquex-canvas/assets/logo.s
 const icons=[{src:'data:image/svg+xml;base64,'+logo.toString('base64'),mimeType:'image/svg+xml',sizes:['128x128']}]
 const mcp=new McpServer({name:'riquex-canvas',title:'Riquex Canvas',version:'0.6.0',icons},{instructions:libraryDocs})
 const page=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
+async function currentPanel(){
+ try{return await readFile(join(runtimeDir,'canvas.html'),'utf8')}
+ catch(error){
+   if(aot && error.code==='ENOENT')return page
+   throw error
+ }
+}
 const uri='ui://riquex/canvas-'+createHash('sha256').update(page).digest('hex').slice(0,16)+'.html'
 const result=structuredContent=>({structuredContent,content:[{type:'text',text:JSON.stringify(structuredContent)}]})
 const session=extra=>workspace(extra._meta?.threadId)
@@ -25,14 +34,14 @@ registerAppResource(mcp,'Riquex Canvas',uri,{icons},async()=>({contents:[{uri,mi
 mcp.registerResource('Riquex compatibility',new ResourceTemplate('ui://riquex/{file}',{list:undefined}),
  {mimeType:RESOURCE_MIME_TYPE},async(requested,{file})=>{
  if(!/^canvas-[a-f0-9]{16}\.html$/.test(file))throw Error('Recurso desconocido')
- const latest=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
+ const latest=await currentPanel()
  const current=createHash('sha256').update(latest).digest('hex').slice(0,16)
  return {contents:[{uri:requested.href,mimeType:RESOURCE_MIME_TYPE,text:file==='canvas-'+current+'.html'?latest:page}]}
 })
 mcp.registerTool('riquex_recovery',{description:'Diagnóstico local. Solo con autorización para abrir el modo local usa local=true. Enlace privado temporal para esta conversación.',inputSchema:{local:z.boolean().default(false)}},async({local},extra)=>{
  const w=await session(extra)
- const disk=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
- return result({uri,buildChanged:disk!==page,lastPanelActivity:w.panelSeenAt||null,frames:(await w.s.listPrototypes()).length,...(local?{url:await recovery(w,disk)}:{})})
+ const disk=await currentPanel()
+ return result({uri,runtime:aot?'bun-aot':'node',buildChanged:disk!==page,lastPanelActivity:w.panelSeenAt||null,frames:(await w.s.listPrototypes()).length,...(local?{url:await recovery(w,disk)}:{})})
 })
 registerAppTool(mcp,'riquex_open',{title:'Riquex Canvas',description:'Crea una pestaña nueva. Solo si confirmaste que Riquex está cerrado en esta conversación. Si ya hay panel, reutilízalo sin llamar a esta herramienta.',inputSchema:{},
  _meta:{ui:{resourceUri:uri},'openai/ui':{entrypoints:[{type:'thread'}],preferredModelDisplayMode:'fullscreen'}}},async(_,extra)=>{
@@ -91,7 +100,10 @@ mcp.registerTool('riquex_reference',{description:'Actualiza metadatos de una ref
  const w=await session(extra)
  return result(await w.run(()=>w.request('api/references/'+id,'PATCH',patch)))
 })
-await mcp.connect(new StdioServerTransport())
+if(aot && process.argv[2]==='--check-panel'){
+ if(page!==await currentPanel())throw Error('El panel integrado está desactualizado. Ejecuta pnpm build.')
+ console.log(uri)
+}else await mcp.connect(new StdioServerTransport())
 
 
 
