@@ -48,7 +48,7 @@ Todos los colores derivan dinámicamente de `--cs-hue` (0–360°) y `--cs-chrom
   - Contenedores internos / grupos: `rounded-[16px]`–`rounded-[20px]`.
   - Ítems de lista y tabs segmentados: `rounded-[11px]`–`rounded-[14px]`. Pestañas con icono + texto, activo en `bg-[var(--cs-primary)] text-[var(--cs-on-primary)]`.
   - Pills, botones de acción e iconos circulares: `rounded-full`.
-- **Pestañas soldadas:** los artboards y barras flotantes usan `ConcaveCorner` con el mismo `shellFill` tonal.
+- En las **pestañas soldadas**, conserva la unión tonal de `.rq-frame-header` con el marco. Las barras y los paneles usan las máscaras cóncavas de `.rq-dock-surface` para mantener una superficie continua.
 - **Micro-interacciones:** respetar la preferencia de movimiento reducido y usar exclusivamente los springs de `packages/canvas-ui/src/lib/motion.ts` (`M3_SPRING_FAST`, `M3_SPRING_SPATIAL`).
 - **Loader de generación:** morph SVG minimalista de 5 formas en `--cs-primary` **sin círculo de fondo ni texto debajo**.
 

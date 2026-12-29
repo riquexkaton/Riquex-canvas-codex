@@ -1,10 +1,15 @@
+# Salidas de compilación y dependencias locales
 node_modules/
 dist/
 runtime/canvas.html
 *.tsbuildinfo
 *.log
 
+# Capturas de revisión y sesiones locales de Impeccable
+**/.impeccable/review/
+**/.impeccable/live/
 
+# Configuración local
 /.codex/config.toml
 /market/plugins/riquex-canvas/.mcp.json
 .env

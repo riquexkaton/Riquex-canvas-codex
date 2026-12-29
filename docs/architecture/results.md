@@ -1,6 +1,6 @@
 # Resultados de la migración
 
-Comparamos la extensión con [3bbd6a9](https://github.com/riquexkaton/Riquex-canvas-codex/tree/3bbd6a9e232b57671476c781fd099c2f08f787df) en Windows con Node 24.12.0, el ejecutable Bun AOT y Chromium sin ventana. El [protocolo](benchmarks.md) explica qué se puede repetir desde una copia limpia. El [mapa de lectura](overview.md) permite entrar por síntoma.
+Las mediciones corresponden a la migración de `80833fe`. Comparamos la extensión con [3bbd6a9](https://github.com/riquexkaton/Riquex-canvas-codex/tree/3bbd6a9e232b57671476c781fd099c2f08f787df) en Windows con Node 24.12.0, el ejecutable Bun AOT y Chromium sin ventana. El [protocolo](benchmarks.md) explica qué se puede repetir desde una copia limpia. El [mapa de lectura](overview.md) permite entrar por síntoma.
 
 ## Cambios de arquitectura
 

@@ -47,6 +47,10 @@ for(const mode of modes)test(mode+' · El panel empaquetado coincide y Vite entr
   const {contents}=await c.readResource({uri})
   const page=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
   assert.ok(contents[0].text===page,'El servidor devolvió otra compilación del panel')
+  const plugin=new URL('../market/plugins/riquex-canvas/',import.meta.url)
+  const manifest=JSON.parse(await readFile(new URL('.codex-plugin/plugin.json',plugin),'utf8'))
+  const logo=await readFile(new URL(manifest.interface.logo,plugin),'base64')
+  assert.ok(page.includes('<link rel="icon" href="data:image/svg+xml;base64,'+logo+'">'),'El panel debe usar el logotipo del complemento')
   const update=async body=>{
     const r=await call('riquex_ui',{path:'api/dev-update',method:'GET',body})
     assert.ifError(r.error)

@@ -9,7 +9,7 @@ for(const file of ['tailwind-browser.js','lucide.min.js','chart.umd.min.js','ins
 }
 const client=await build({entryPoints:['runtime/client.js'],nodePaths:['runtime/node_modules'],bundle:true,minify:true,write:false})
 const script=js=>'<script>'+js.replace(/<\/script/gi,'<\\/script')+'</script>'
-const logo='data:image/svg+xml;base64,'+readFileSync(ui+'favicon.svg').toString('base64')
+const logo='data:image/svg+xml;base64,'+readFileSync('market/plugins/riquex-canvas/assets/logo.svg').toString('base64')
 // Register bundled WOFF2 bytes before React measures the toolbar.
 function installFonts(faces) {
   const root = document.documentElement
