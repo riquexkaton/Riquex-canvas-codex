@@ -50,14 +50,14 @@ test('Comentarios: un servidor antiguo no activa el envío inmediato al restaura
    await page.addInitScript(()=>localStorage.setItem('rq_auto_run','true'))
    const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
    const toggle=page.getByRole('switch',{name:'Enviar comentarios al instante'})
-   const openSettings=async()=>{
+   const openSettings=async navigate=>{
      const synced=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().path==='api/changes')
-     await page.goto(url)
-     await synced
+     const [response]=await Promise.all([navigate(),synced])
+     assert.ok(response?.ok(),'La restauración debe cargar un documento nuevo')
      await page.getByRole('button',{name:'Ajustes y color'}).click()
      await page.getByRole('button',{name:/^Automatización/}).click()
    }
-   await openSettings()
+   await openSettings(()=>page.goto(url))
    assert.equal(await toggle.getAttribute('aria-checked'),'false')
    await toggle.hover()
    await page.keyboard.press('Tab')
@@ -72,7 +72,9 @@ test('Comentarios: un servidor antiguo no activa el envío inmediato al restaura
    const saved=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().path==='api/settings')
    await toggle.press('Space')
    await saved
-   await openSettings()
+   // Recovery removes the token from the URL. Navigating to the hash again
+   // keeps the old document and its open drawer, masking a failed restore.
+   await openSettings(()=>page.reload())
    assert.equal(await toggle.getAttribute('aria-checked'),'true')
  }finally{await browser.close()}
 })

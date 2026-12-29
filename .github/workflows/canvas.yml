@@ -53,7 +53,9 @@ jobs:
           if ($exe.Count -ne 1) { throw 'Falta el ejecutable de Codex para Windows' }
           $exe[0].DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Panel, integración MCP y regresiones en Chromium
-        run: pnpm test
+        # Cada archivo ya abre varias páginas en paralelo. Evita que otras
+        # suites saturen el navegador durante las mediciones de interacción.
+        run: node --test --test-concurrency=1 runtime/*.test.mjs
       - name: Comparar las dos matrices de Node
         run: pnpm run audit:node
       - name: Comparar las dos matrices de AOT
