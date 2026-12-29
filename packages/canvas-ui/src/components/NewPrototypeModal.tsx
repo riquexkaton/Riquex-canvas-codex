@@ -93,77 +93,68 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
   const [viewport, setViewport] = useState<Exclude<ViewportPreset, "custom">>("desktop");
   const [interactive, setInteractive] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState("");
+  const submitting = useRef(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     // Resolve the default before the dialog mounts, including after closing in blank mode.
     if (!open) setModalMode(canUseAi ? "ai" : "blank");
   }, [open, canUseAi]);
 
+  useEffect(() => {
+    setError("");
+  }, [open, modalMode]);
+
+  useLayoutEffect(() => {
+    if (open && error && !creating) {
+      submitButton.current?.focus({ preventScroll: true });
+      submitButton.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, error, creating]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (creating) return;
+    const ai = modalMode === "ai";
+    if (submitting.current || (ai ? !canUseAi || !brief.trim() : !title.trim())) return;
 
-    if (modalMode === "ai") {
-      if (!brief.trim()) return;
-      setCreating(true);
-      try {
-        const res = await apiFetch("api/prompt", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: title.trim() || undefined,
-            prompt: brief.trim(),
-            viewport,
-            interactive,
-            intentMode: "create",
-            x: initialPos?.x,
-            y: initialPos?.y,
-            conversationId: activeConversationId
-          })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.dispatched) {
-          if (data.prototype) {
-            upsertPrototype(data.prototype as PrototypeMeta);
-            requestFocusPrototype(data.prototype.id);
-          }
-          setTitle("");
-          setBrief("");
-          showToast("Generando diseño…", "success");
-          onClose();
-        } else {
-          showToast(data.reason || "No se pudo iniciar el diseño.", "warn");
-        }
-      } finally {
-        setCreating(false);
-      }
-      return;
-    }
-
-    if (!title.trim()) return;
+    submitting.current = true;
     setCreating(true);
+    setError("");
+    const failure = ai ? "No se pudo iniciar el diseño." : "No se pudo crear el frame.";
     try {
-      const res = await apiFetch("api/prototypes", {
+      const res = await apiFetch(ai ? "api/prompt" : "api/prototypes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: title.trim(),
+          title: title.trim() || undefined,
           viewport,
           interactive,
           x: initialPos?.x,
           y: initialPos?.y,
-          linkedConversationId: activeConversationId
+          ...(ai
+            ? { prompt: brief.trim(), intentMode: "create", conversationId: activeConversationId }
+            : { linkedConversationId: activeConversationId })
         })
       });
-      if (res.ok) {
-        const created = (await res.json()) as PrototypeMeta;
-        upsertPrototype(created);
-        requestFocusPrototype(created.id);
-        setTitle("");
-        showToast(`Frame "${created.title}" creado`, "success");
-        onClose();
+      const data = await res.json();
+      if (!res.ok || (ai ? !data?.dispatched : !data?.id)) {
+        setError(res.ok && data?.reason ? data.reason : failure);
+        return;
       }
+      const created = ai ? data.prototype : data;
+      if (created?.id) {
+        upsertPrototype(created as PrototypeMeta);
+        requestFocusPrototype(created.id);
+      }
+      setTitle("");
+      if (ai) setBrief("");
+      showToast(ai ? "Generando diseño…" : `Frame "${created.title}" creado`, "success");
+      onClose();
+    } catch {
+      setError(failure);
     } finally {
+      submitting.current = false;
       setCreating(false);
     }
   };
@@ -322,6 +313,11 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                   />
                 </div>
 
+                {error && (
+                  <p id="new-frame-error" role="alert" className="px-1 text-[12px] leading-relaxed text-[var(--cs-coral)] [overflow-wrap:anywhere]">
+                    {error} El formulario conserva tus datos.
+                  </p>
+                )}
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -331,12 +327,14 @@ export function NewPrototypeModal({ open, initialPos, onClose }: NewPrototypeMod
                     Cancelar
                   </button>
                   <motion.button
+                    ref={submitButton}
                     whileTap={{ scale: 0.94 }}
                     type="submit"
+                    aria-describedby={error ? "new-frame-error" : undefined}
                     disabled={creating || (modalMode === "ai" ? !brief.trim() || !canUseAi : !title.trim())}
-                    className="rounded-full bg-[var(--cs-primary)] px-5 py-2 text-[12px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-35"
+                    className="scroll-my-2 rounded-full bg-[var(--cs-primary)] px-5 py-2 text-[12px] font-medium text-[var(--cs-on-primary)] transition hover:brightness-105 focus-visible:outline-[var(--cs-on-primary)]! disabled:opacity-35"
                   >
-                    {creating ? "Creando…" : modalMode === "ai" ? "Crear y diseñar" : "Crear frame"}
+                    {creating ? "Creando…" : error ? "Reintentar" : modalMode === "ai" ? "Crear y diseñar" : "Crear frame"}
                   </motion.button>
                 </div>
               </form>

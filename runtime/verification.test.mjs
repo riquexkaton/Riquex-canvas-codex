@@ -7,6 +7,7 @@ import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {dependencies,requirementsFromPrompt} from './kit.mjs'
 import {planFor,ProbeCache,verificationKey} from './verification-plan.mjs'
 import {review,submit} from './review.mjs'
+import {verifyFrame} from './verify.mjs'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-automatic-'))
 const {workspace}=await import('./core.mjs')
@@ -102,6 +103,95 @@ test('El análisis descubre varios pesos y estilos por familia sin selectores ex
  const r=await inspect('weights',html)
  assert.deepEqual(r.findings,[])
  for(const variant of ['400','750','400 italic'])assert.ok(r.checks.includes('HTML Inter '+variant))
+})
+test('Una fuente remota sustituida no pasa la revisión sin conexión aunque falten requisitos',async()=>{
+ const html=doc('<p>Ñandú</p>','','@import url("https://example.invalid/missing.css");:root{--title:"Ficticia817"}p{font:24px var(--title),serif}')
+ const req=dependencies(html)
+ assert.deepEqual(req.fonts,[])
+ const r=await verifyFrame({preview:html,html,req,p:frame,exported:async()=>html})
+ assert.equal(r.summary.partial,2)
+ assert.equal(r.incomplete,true)
+ assert.ok(r.findings.every(f=>/Ficticia817 400.*sustituido por/.test(f.message)))
+})
+test('Detecta un script externo inaccesible aunque no declare global ni requisitos',async()=>{
+ const html='<html><body><script src="https://example.invalid/library.js"></script></body></html>'
+ const r=await verifyFrame({preview:html,html,req:dependencies(html),p:frame,exported:()=>html})
+ for(const mode of ['Player','HTML'])assert.ok(r.findings.some(f=>f.mode===mode&&f.check==='Script externo'))
+})
+test('Una familia del kit en segunda posición no se exige cuando se usa la primera',async()=>{
+ const html=doc('<p>Ejemplo <b>Texto</b> ☀</p>','','p{font-family:"Google Sans Flex",Inter,sans-serif}b{font-family:Manrope}')
+ const r=await inspect('flex',html)
+ assert.deepEqual(r.findings,[])
+ assert.ok(r.checks.includes('HTML Google Sans Flex 400'))
+ assert.ok(!r.checks.some(check=>check.includes('Inter')))
+})
+test('Un título dividido en spans conserva su requisito de fuente y detecta una sustitución en sus hijos',async()=>{
+ const w=await workspace('split-title')
+ const html=doc('<h1><span>Diseño</span></h1><p>Otro</p>','','body{font-family:Manrope}h1{font-weight:700}')
+ const requirements={fonts:[{family:'Manrope',weight:700,selector:'h1'}]}
+ const good=await w.inspectDraft(html,{...frame,requirements},auto)
+ assert.deepEqual(good.findings,[])
+ const bad=await w.inspectDraft(html.replace('<span>','<span style="font-family:Arial">'),{...frame,requirements},auto)
+ for(const mode of ['Player','HTML'])
+   assert.ok(bad.findings.some(f=>f.mode===mode&&f.selector==='h1'&&f.status==='failed'))
+})
+test('El requisito de título se comprueba en cada coincidencia visible y en sus palabras',async()=>{
+ const w=await workspace('each-title')
+ const requirements={fonts:[{family:'Inter',selector:'h2',weight:700,style:'normal'}]}
+ const check=body=>w.inspectDraft(doc(body,'','h2{font:700 30px Inter,sans-serif}'),{...frame,requirements},auto)
+ for(const [body,actual] of [
+   ['<h2>Bien</h2><h2 style="font-family:Arial,Inter">Mal</h2>','Arial 700'],
+   ['<h2>Bien</h2><h2 style="font-weight:400">Mal</h2>','Inter 400'],
+   ['<h2>Bien</h2><h2 style="font-style:italic"><span>Mal</span></h2>','Inter 700 italic'],
+   ['<h2>Bien <span style="font-family:Arial">Mal</span></h2>','Arial 700'],
+   ['<h2>Bien</h2><h2 style="display:contents;font-family:Arial">Mal</h2>','Arial 700']
+ ]){
+   const r=await check(body)
+   for(const mode of ['Player','HTML']){
+     assert.ok(r.findings.some(f=>f.mode===mode&&f.status==='failed'&&f.check==='Inter 700'&&f.message.includes(actual)&&
+       f.selector==='h2'&&f.fontTarget?.includes('h2')&&f.fontTarget!=='h2'),body)
+     assert.ok(!r.checks.includes(mode+' Inter 700'),body)
+   }
+ }
+ const good=await check('<h2>Bien <strong>marcado</strong> <em>también</em></h2><h2><span>Dos</span></h2><h2 hidden style="font-family:Arial">Oculto</h2>')
+ assert.deepEqual(good.findings,[])
+ const ambiguous=await check('<h2 style="font-family:Arial">Uno</h2><h2 style="font-weight:400">Dos</h2>')
+ assert.equal(ambiguous.verification.failed,2)
+ assert.ok(ambiguous.findings.every(f=>!f.fontTarget))
+})
+test('La fuente de sistema pedida admite el nombre nativo y una familia secundaria no satisface el requisito',async()=>{
+ const w=await workspace('os-font')
+ const requirements={fonts:[{family:'system-ui',selector:'h2'}]}
+ const check=stack=>w.inspectDraft(doc('<h2>Diseño</h2>','','h2{font-family:'+stack+'}'),{...frame,requirements},auto)
+ const good=await check('system-ui,sans-serif')
+ assert.deepEqual(good.findings,[])
+ assert.equal(good.verification.verified,2)
+ const bad=await check('Inter,system-ui')
+ assert.equal(bad.verification.failed,2)
+})
+test('Una familia aplicada por CSSOM activa el análisis aunque no haya estilos iniciales',async()=>{
+ const html=doc('<p>Prueba</p>',"document.querySelector('p').style.setProperty('font-family','Ficticia817,serif')")
+ const r=await inspect('style-property',html)
+ assert.equal(r.verification.partial,2)
+ assert.ok(r.findings.every(f=>f.message.includes('Ficticia817')))
+ assert.equal(plan(doc('<p>Prueba</p>',"document.body.style.font='24px Ficticia817'")).scanFonts,true)
+ assert.equal(plan(doc('<p>Prueba</p>',"document.body.style.setProperty('color','red')")).scanFonts,false)
+})
+test('La primera muestra no oculta otras escrituras ni una cursiva simulada',async()=>{
+ const html=doc('<p>Uno</p><p>Dos Ωμεγα</p><em>Tres</em>','','body{font-family:Manrope,serif}')
+ const req=dependencies(html,{fonts:[{family:'Manrope',style:'normal'}]})
+ const r=await (await workspace('mixed')).inspectDraft(html,{...frame,requirements:req},auto)
+ for(const mode of ['Player','HTML']){
+   assert.ok(r.findings.some(f=>f.message.startsWith(mode)&&f.message.includes('Parte del texto')))
+   assert.ok(r.findings.some(f=>f.message.startsWith(mode)&&f.message.includes('italic')&&f.status==='failed'))
+ }
+})
+test('Una escritura distinta por debajo del sexto párrafo recibe prioridad dentro de la muestra',async()=>{
+ const html=doc('<p>A</p><p>B</p><p>C</p><p>D</p><p>E</p><p>F</p><p>Ωμεγα</p>','','p{font:400 18px Manrope,sans-serif}')
+ const requirements={fonts:[{family:'Manrope',selector:'p'}]}
+ const r=await (await workspace('late-script')).inspectDraft(html,{...frame,requirements},auto)
+ assert.equal(r.verification.failed,2)
+ assert.ok(r.findings.every(f=>f.message.includes('Tipo sustituido')))
 })
 test('El desplazamiento sin rango vertical queda identificado y sin caché',async()=>{
  const r=await inspect('range',doc('<p>Sin recorrido</p>','rqLenis()'))

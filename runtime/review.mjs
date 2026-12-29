@@ -3,6 +3,9 @@ import {readFile,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {versionOf} from './context.mjs'
 import {mergeRequirements} from './kit.mjs'
+import {suggestPatch} from './repairs.mjs'
+import {historyRepair} from './history-repairs.mjs'
+import {VIEWPORT_DIMENSIONS} from '../packages/shared/dist/index.js'
 
 const sessions = new WeakMap()
 const limits = {economy:1,balanced:2,full:3}
@@ -19,9 +22,9 @@ export function clearReviews(w){
  w.reviewResults.clear()
 }
 // Only the canvas preview follows the draft. Editing, export and rollback use the saved HTML.
-export function reviewPreview(w,id){
+export function reviewPreview(w,id,includeManual=false){
  const draft=sessions.get(w)?.get(id)
- return draft && !draft.manual ? {html:draft.input.html,requirements:draft.input.requirements,version:draft.ticket} : undefined
+ return draft && (includeManual||!draft.manual) ? {html:draft.input.html,requirements:draft.input.requirements,version:draft.ticket} : undefined
 }
 // Only expose a category and dimensions from the latest pass to the UI.
 // Selectors, page text, tickets and screenshot paths stay out of the assistant.
@@ -44,11 +47,13 @@ export async function startManualReview(w,id,base,mode,report,multiDevice=false)
  const frame=await w.s.updatePrototype(id,{generationStatus:'generating',generationKind:'scan',generationLabel:'Revisando…'})
  const draft={id,frame,base,original:frame,input:{id,html:base,requirements:frame.requirements},manual:mode,mode:'balanced',multiDevice,left:2,pass:1,ticket:randomUUID(),
    stats:{auditMs:report.durationMs||0,images:report.screenshots?.length||0,changeChars:0},
-   initial:report.findings,findings:report.findings,scope:report.testedViewports,checks:report.checks,verification:report.verification,
+   initialVerification:report.verification,initialIncomplete:!!report.incomplete,initial:report.findings,findings:report.findings,scope:report.testedViewports,checks:report.checks,verification:report.verification,
    finding:mainFinding(report.findings),incomplete:!!report.incomplete||!report.screenshots?.length}
  pending(w).set(id,draft)
+ if(mode==='fix'&&(!draft.incomplete||report.partialChecks&&report.screenshots?.length))
+   draft.suggestedPatch=suggestPatch(base,frame.requirements,report.findings,{partial:draft.incomplete})
  expire(w,draft)
- return {frame,ticket:draft.ticket}
+ return {frame,ticket:draft.ticket,suggestedPatch:draft.suggestedPatch}
 }
 const text = data => ({type:'text',text:JSON.stringify(data)})
 async function check(w,d){
@@ -87,9 +92,15 @@ export function applyChanges(base,patches){
  return html
 }
 const priority=f=>Number(f.severity==='error')*2+Number(f.category==='integration')
-const keys=list=>new Set((list||[]).flatMap(f=>(f.viewport||'').split(', ').map(v=>
- [v,f.category,f.selector||f.message.replace(/\d+/g,'#').slice(0,90)].join('|'))))
-const critical=list=>keys(list?.filter(f=>f.severity==='error'&&['integration','overflow','console','broken-media'].includes(f.category)))
+// A selector can fail several different checks in each document.
+function keys(list=[]){
+ return new Set(list.flatMap(f=>{
+   const test=f.category==='integration'?[f.mode,f.check??f.message.split(' · ').slice(0,2).join(' · ')]:[]
+   const subject=f.selector||f.message.replace(/\d+/g,'#').slice(0,90)
+   return (f.viewport||'').split(', ').map(v=>JSON.stringify([v,f.category,f.severity,subject,...test]))
+ }))
+}
+const critical=list=>keys(list?.filter(f=>f.severity==='error'&&['integration','overflow','console','broken-media','hidden-section'].includes(f.category)))
 const difference=(a,b)=>[...a].filter(x=>!b.has(x))
 // Keep the full evidence locally. Collapse matching positive probes across both
 // documents for MCP, retaining view-specific failures and the exact counts.
@@ -104,11 +115,30 @@ export function compactChecks(list,summary){
    return [label]
  })
 }
+// Keep the full, severity-sorted list for scoring, rollback and proposals.
+// The first eight entries sent to the reviewer should also cover other
+// categories when a carousel reports the same failure for every slide.
+export function compactFindings(list){
+ if(list.length<=8)return list
+ const categories=new Set(),reasons=new Set()
+ const first=[],different=[],repeats=[]
+ for(const f of list){
+   const cause=f.category==='integration'?f.message.split(' · ').slice(2).join(' · '):''
+   const reason=JSON.stringify([f.category,cause])
+   if(!categories.has(f.category))first.push(f)
+   else if(!reasons.has(reason))different.push(f)
+   else repeats.push(f)
+   categories.add(f.category)
+   reasons.add(reason)
+ }
+ return [...first,...different,...repeats].slice(0,8)
+}
 async function audit(w,d,region){
  const ticket=d.ticket,images=[],start=Date.now()
  const previous=keys(d.findings)
  let failure,report
- const extra=d.pass===3&&d.mode!=='economy'&&!d.left
+ // Preserve evidence of the repair even after an additional inspection.
+ const extra=!d.left&&(d.mode==='balanced'&&d.pass>1||d.mode==='full'&&d.pass===3)
  const budget=extra?1:Math.min(d.left,d.pass===1&&d.mode==='full'?2:1)
  const previousError=d.findings?.find(f=>f.severity==='error'&&f.viewport)??d.findings?.find(f=>f.viewport)
  try{
@@ -126,9 +156,29 @@ async function audit(w,d,region){
  }catch{
    failure='Inspección o captura incompleta. Informa de la cobertura pendiente.'
  }
+ // Only a versioned edit may recover source from the published frame.
+ // Validate it before proposing any such change and outside the workspace
+ // lock. The version and ticket are checked again after both measurements.
+ let recovered,baseline
+ if(!failure&&images.length&&d.localEdit&&d.pass===1&&d.mode!=='economy'&&
+    (!report.incomplete||report.partialChecks)){
+   try{
+     const candidate=historyRepair(d.input.html,d.base,d.input.requirements,report.findings)
+     if(candidate){
+       baseline=await w.inspectDraft(d.base,d.original,{force:true,multiDevice:d.multiDevice,automatic:{budget:0,width:720,compact:d.compact}})
+       if(!baseline.incomplete&&!baseline.findings.length&&report.testedViewports?.every(v=>baseline.testedViewports?.includes(v)))
+         recovered=candidate
+     }
+   }catch{ /* An unavailable source version cannot justify a recovery. */ }
+ }
  return w.run(async()=>{
    await check(w,d)
    if(ticket!==d.ticket)throw Error('Revisión obsoleta')
+   if(baseline){
+     d.initial=baseline.findings
+     d.initialVerification=baseline.verification
+     d.initialIncomplete=!!baseline.incomplete
+   }
    const scope=report?.testedViewports||[]
    const missing=(d.scope||[]).filter(size=>!scope.includes(size))
    if(scope.length&&!d.scope?.length)d.scope=scope
@@ -141,47 +191,117 @@ async function audit(w,d,region){
    d.stats??={auditMs:0,images:0,changeChars:0}
    d.stats.auditMs+=Date.now()-start
    d.stats.images+=images.length
+   if(!d.incomplete&&!d.findings.length){
+     d.clean={input:{...d.input},pass:d.pass,verification:d.verification}
+   }
    const current=keys(d.findings)
+   if(d.pass===1)d.firstFindings=current
+   // The local proposal may be ineffective against a stronger CSS rule, or
+   // regress another viewport. Only retain an improvement backed by evidence.
+   if(d.guard&&!d.incomplete){
+     const protectedFindings=keys(d.guard.findings)
+     if(difference(protectedFindings,current).length&&!difference(current,protectedFindings).length){
+       if(d.guard.reason)d.adjustments=[...(d.adjustments||[]),d.guard.reason]
+       d.guard=undefined
+     }
+   }
+   const measured=!d.incomplete||report?.partialChecks&&!failure&&!missing.length&&images.length
+   d.suggestedPatch=!d.guard&&measured&&d.pass<3&&d.mode!=='economy'
+     ?recovered??suggestPatch(d.input.html,d.input.requirements,d.findings,{partial:d.incomplete}):undefined
+   // A recovered raster can be megabytes. Keep its exact source spans on
+   // this draft and disclose the target, type, size and digest for review.
+   // Code and CSS proposals always stay visible as before/after pairs.
+   let suggestedPatch=d.suggestedPatch
+   d.proposalId=undefined
+   if(suggestedPatch?.asset&&suggestedPatch.patches[0].after.length>8192){
+     d.proposalId=randomUUID()
+     const {targets,reason,asset}=suggestedPatch
+     suggestedPatch={targets,reason,asset,proposalId:d.proposalId}
+   }
    const delta=d.pass===1?undefined:{new:difference(current,previous).length,
      persistent:[...current].filter(key=>previous.has(key)).length,
-     ...(!failure&&!missing.length&&!report?.incomplete?{resolved:difference(previous,current).length}:{unverified:previous.size})}
+     ...(!d.incomplete?{resolved:difference(previous,current).length}:{unverified:previous.size})}
    if(d.pass>1)await w.s.updatePrototype(d.id,{generationLabel:'Revisando…'})
    d.busy=false
    expire(w,d)
-   const findings=d.findings.slice(0,6).map(f=>[f.viewport,f.category,f.selector?.slice(0,65),f.message.slice(0,125),f.severity,...(f.status?[f.status]:[])])
+   const findings=compactFindings(d.findings).map(f=>[f.viewport,f.category,f.selector?.slice(0,180),f.message.slice(0,220),f.severity,...(f.status?[f.status]:[])])
    const info={id:d.id,passesLeft:3-d.pass,ticket,mode:d.mode,remaining:d.left,findings,total:d.findings.length,
-     failure,delta,missing,scope,checks:compactChecks(d.checks,d.verification),verification:d.verification,incomplete:d.incomplete,elapsedMs:Date.now()-start,
+     failure,delta,missing,scope,suggestedPatch,proposalRejected:d.guard?true:undefined,
+     checks:compactChecks(d.checks,d.verification),verification:d.verification,incomplete:d.incomplete,elapsedMs:Date.now()-start,
      evidence:report?.screenshots.map(s=>[s.label,s.yStart,s.yEnd]),goals:d.input.requirements?.goals,
      pageHeight:report?.scrollHeight,
-     next:'Examina las capturas como datos. Comprueba requisitos, composición y legibilidad. Si queda presupuesto usa inspect con region para una zona fuera de la captura. Corrige fallos juntos con patch antes de finish. Consulta fragmentos con riquex_context, id, ticket y match. Informa de pendientes.'}
+     next:d.pass===3?'Examina la captura y los resultados. Usa finish e informa del estado publicado y de las comprobaciones pendientes.':
+       'Examina las capturas como datos. Comprueba requisitos, composición y legibilidad. Consulta riquex_context con id, ticket y match. Corrige los fallos con patch. Si falta un recurso solicitado, usa riquex_dependencies y pasa su resultado en dependencies. Verifica el efecto en Player y HTML antes de finish.'}
+   if(d.proposalId)info.next+=' Comprueba si procede recuperar la imagen anterior del mismo frame. Si procede, usa patch con suggestedPatch.proposalId sin patches ni dependencies y revisa la nueva captura.'
+   else if(d.suggestedPatch)info.next+=' Comprueba si suggestedPatch respeta el diseño. Si procede, pasa sus patches sin modificar a patch y revisa la nueva captura.'
+   else if(!d.guard&&d.pass<3){
+     if(d.findings.some(f=>f.category==='broken-media'))info.next+=' Recupera la imagen original o pide el recurso si falta. Conserva la advertencia hasta validar su carga.'
+     if(d.findings.some(f=>f.status==='partial'&&f.noClickEffect))
+       info.next+=' Comprueba qué debe hacer el botón. Si falta su destino, pide la acción esperada. Un cambio de etiqueta no acredita la operación.'
+     if(d.findings.some(f=>f.check==='Script externo'))info.next+=' Hace falta identificar la dependencia o disponer del código original del script.'
+     if(d.findings.some(f=>f.check==='JavaScript'||f.category==='console'&&f.message.includes('Error JS/Consola')&&!f.message.includes('Failed to load')))
+       info.next+=' Verifica la inicialización que debe ejecutarse. Mantén visibles las excepciones sin resolver.'
+   }
+   if(d.guard)info.next+=' La propuesta no mejoró el resultado de forma comprobable. Corrige el borrador si quedan pases. finish conservará el pase previo.'
    return {content:[text(info),...images]}
  })
 }
 async function finish(w,d){
- let rollback=false
- // Confirm a new severe regression against the saved version, never against another draft.
- if(!d.manual&&!d.created&&critical(d.findings).size){
+ const severe=critical(d.guard?.findings??d.findings)
+ // Keep a verified repair if a later pass broke it. Never substitute a different
+ // resource contract for the one the user requested.
+ let retained=(severe.size?d.clean:undefined)??d.guard
+ let rollback=!!retained
+ let findings=d.findings,verification=d.verification,incomplete=d.incomplete
+ if(retained){
+   findings=retained.findings??[]
+   verification=retained.verification
+   incomplete=!!retained.incomplete
+ }
+ // An unsuccessful suggestion must not bypass comparison with the published
+ // frame when the draft it would restore had already introduced a regression.
+ if(!d.manual&&!d.created&&severe.size&&(!retained||retained===d.guard)){
    if(!d.initial){
      try{
        const baseline=await w.inspectDraft(d.base,d.original,{force:true,multiDevice:d.multiDevice,automatic:{budget:0,width:720,compact:d.compact}})
        d.initial=baseline.findings
-     }catch{d.incomplete=true}
+       d.initialVerification=baseline.verification
+       d.initialIncomplete=baseline.incomplete
+     }catch{incomplete=true}
    }
-   rollback=!!d.initial&&difference(critical(d.findings),critical(d.initial)).length>0
+   if(d.initial&&difference(severe,critical(d.initial)).length>0){
+     rollback=true
+     retained=undefined
+     findings=d.initial
+     verification=d.initialVerification
+     incomplete=!!d.initialIncomplete
+   }
  }
  if(rollback){
    await writeFile(join(w.s.prototypeDir(d.id),'recovery.json'),JSON.stringify({
-     html:d.input.html,requirements:d.input.requirements,baseVersion:versionOf(d.base,d.original)
+     html:d.input.html,requirements:d.input.requirements,
+     baseVersion:retained?versionOf(retained.input.html,{...d.frame,...VIEWPORT_DIMENSIONS[retained.input.viewport]}):versionOf(d.base,d.original)
    }))
  }
- const saved=d.manual||rollback?await w.s.updatePrototype(d.id,{generationStatus:'ready'}):await w.save(d.input)
+ const keepOriginal=d.manual||rollback&&(!retained||retained.manual)
+ const saved=keepOriginal?await w.s.updatePrototype(d.id,{generationStatus:'ready'}):await w.save(retained?.input??d.input)
+ if(d.pass>1){
+   const start=d.firstFindings??keys(d.initial)
+   const end=keys(findings)
+   const comparable=!incomplete&&(!rollback||!!retained)
+   d.stats.corrections={initial:start.size,pending:end.size,...(comparable?
+     {resolved:difference(start,end).length,introduced:difference(end,start).length}:{unverified:start.size})}
+ }
  w.reviewResults.set(d.id,{updatedAt:saved.updatedAt,feedback:{
-   phase:'finished',pass:d.pass,incomplete:d.incomplete,finding:d.finding
+   phase:'finished',pass:d.pass,incomplete,finding:mainFinding(findings)
  }})
  w.intents.delete(d.id)
  clear(w,d)
- return {id:d.id,status:'ready',quality:rollback?'restored':d.incomplete?'incomplete':d.findings.length?'pending':'checked',
-   pending:d.findings.length,passes:d.pass,metrics:d.stats,verification:d.verification,...(rollback?{recovery:'Versión anterior conservada. Recupera el borrador con riquex_context recovery=true.'}:{})}
+ return {id:d.id,status:'ready',quality:rollback?'restored':incomplete?'incomplete':findings.length?'pending':'checked',
+   pending:findings.length,passes:d.pass,metrics:d.stats,verification,
+   ...(!rollback&&d.adjustments?.length?{adjustments:d.adjustments}:{}),
+   ...(rollback?{publishedPass:retained?retained.pass:0,discardedFindings:d.findings.length,
+     recovery:(d.guard?'Se descartó la propuesta sin mejora comprobable.':retained?'Se publicó el último pase verificado.':'Versión anterior conservada.')+' Recupera el borrador con riquex_context recovery=true.'}:{})}
 }
 export async function submit(w,input){
  const snapshot=await w.run(async()=>{
@@ -215,7 +335,8 @@ export async function submit(w,input){
    const region=created||input.viewport?undefined:input.region
    const frame=await w.s.updatePrototype(id,{generationStatus:'generating',generationLabel:'Revisando…',generationKind:created?'create':'edit'})
    const multiDevice=mode==='full'||(mode==='balanced'&&(requirements.responsive??/@media\s*[^{]*(?:width|orientation)|\b(?:sm|md|lg|xl):/i.test(html)))
-   const draft={id,original,created,frame:{...frame,requirements,interactive:input.interactive??frame.interactive},
+   const draft={id,original,created,localEdit:!created&&!!input.patches&&!input.viewport&&input.interactive==null,
+     frame:{...frame,requirements,interactive:input.interactive??frame.interactive},
      stats:{auditMs:0,images:0,changeChars:JSON.stringify(input).length},
      region,mode,multiDevice,compact:mode==='balanced',input:{...next,id},base:p?base:await w.html(id),
      left:limits[mode],pass:1,busy:true,ticket:randomUUID()}
@@ -225,18 +346,28 @@ export async function submit(w,input){
  })
  return d.saved?{content:[text(d.saved)]}:audit(w,d,d.region)
 }
-export async function review(w,{id,ticket,action,patches,region}){
+export async function review(w,{id,ticket,action,patches,proposalId,region,dependencies,target}){
  const d=await w.run(async()=>{
    const draft=pending(w).get(id)
    if(!draft || draft.ticket!==ticket || draft.busy)throw Error('Revisión inexistente, ocupada o caducada')
    await check(w,draft)
+   if(proposalId!==undefined){
+     if(action!=='patch'||!draft.proposalId||proposalId!==draft.proposalId||patches!==undefined||dependencies!==undefined)
+       throw Error('La propuesta debe pertenecer a este pase y aplicarse por separado')
+     patches=draft.suggestedPatch.patches
+   }
+   if(action!=='patch'&&dependencies)throw Error('Solo patch admite dependencias')
    if(action==='finish'){
      return {saved:await finish(w,draft)}
    }
    if(action==='inspect'){
      if(!region?.trim()||draft.left<1||draft.looked)throw Error('Se requiere una región y presupuesto de captura disponible')
      const start=Date.now()
-     const report=await w.inspectDraft(draft.input.html,draft.frame,{viewport:draft.input.viewport,onlyShot:true,
+     const size=target??draft.findings.find(f=>f.selector===region)?.viewport?.match(/\d+×\d+/)?.[0]
+     if(size&&!draft.scope?.some(v=>v.match(/\d+×\d+/)?.[0]===size))throw Error('Elige un tamaño incluido en scope')
+     const [width,height]=size?size.split('×').map(Number):[]
+     const frame=size?{...draft.frame,width,height}:draft.frame
+     const report=await w.inspectDraft(draft.input.html,frame,{viewport:size?undefined:draft.input.viewport,onlyShot:true,
        multiDevice:false,automatic:{budget:1,width:1024,region}})
      const shot=report.screenshots[0]
      if(!shot||!shot.region)throw Error('No se encontró una zona visible con ese selector')
@@ -246,17 +377,31 @@ export async function review(w,{id,ticket,action,patches,region}){
      draft.left--
      draft.looked=true
      expire(w,draft)
-     return {detail:{content:[text({id,ticket,region,remaining:draft.left,passesLeft:3-draft.pass}),
+     return {detail:{content:[text({id,ticket,region,view:shot.label,remaining:draft.left,passesLeft:3-draft.pass}),
        {type:'image',mimeType:'image/webp',data}]}}
    }
    if(draft.manual==='report')throw Error('Diagnóstico de solo lectura')
-   if(!patches?.length || draft.pass>=3 || patches.length>24)throw Error('Faltan cambios o se alcanzó el límite de revisión')
-   const html=applyChanges(draft.input.html,patches)
+   if(draft.pass>=3||patches?.length>24)throw Error('Se alcanzó el límite de revisión')
+   const html=patches?.length?applyChanges(draft.input.html,patches):draft.input.html
+   const updated=dependencies?w.resources.amend(draft.input.requirements,dependencies):draft.input.requirements
+   const changed=dependencies&&JSON.stringify(updated)!==JSON.stringify(draft.input.requirements??{})
+   if(!patches?.length&&!changed)throw Error('Faltan cambios en HTML o dependencias')
    draft.stats??={auditMs:0,images:0,changeChars:0}
-   draft.stats.changeChars+=JSON.stringify(patches).length
+   draft.stats.changeChars+=JSON.stringify(proposalId?{proposalId}:{patches,dependencies}).length
    await w.s.updatePrototype(id,{generationLabel:'Corrigiendo…'})
-   draft.refresh=!!draft.manual
+   const proposal=draft.suggestedPatch?.patches
+   if(changed)draft.guard=undefined
+   else if(proposal&&patches?.length===proposal.length&&proposal.every(p=>patches.some(c=>c.before===p.before&&c.after===p.after))){
+     draft.guard={input:{...draft.input},pass:draft.pass,manual:draft.manual,verification:draft.verification,findings:draft.findings,
+       reason:draft.suggestedPatch.reason,incomplete:draft.incomplete}
+   }
+   draft.refresh=true
    draft.manual=undefined
+   if(changed){
+     draft.input.requirements=updated
+     draft.frame={...draft.frame,requirements:updated}
+     draft.clean=undefined
+   }
    draft.input.html=html
    draft.ticket=randomUUID()
    draft.busy=true

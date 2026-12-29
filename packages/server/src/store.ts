@@ -298,14 +298,17 @@ export class CanvasStore {
 
   private async saveSettings(settings: CanvasSettings) {
     await fs.mkdir(path.dirname(this.settingsFile), { recursive: true });
-    await fs.writeFile(this.settingsFile, JSON.stringify({ version: 2, ...settings }, null, 2) + "\n", "utf-8");
+    await fs.writeFile(this.settingsFile, JSON.stringify(settings, null, 2) + "\n", "utf-8");
   }
 
   async readSettings(): Promise<CanvasSettings> {
     try {
       const raw = JSON.parse(await fs.readFile(this.settingsFile, "utf-8"));
       // Older files always saved true, even when the user never opted in.
-      if (!raw.version) raw.autoRun = false;
+      if (raw.version !== DEFAULT_CANVAS_SETTINGS.version) {
+        raw.autoRun = false;
+        raw.version = DEFAULT_CANVAS_SETTINGS.version;
+      }
       const parsed = CanvasSettingsSchema.safeParse(raw);
       return parsed.success ? parsed.data : { ...DEFAULT_CANVAS_SETTINGS };
     } catch {

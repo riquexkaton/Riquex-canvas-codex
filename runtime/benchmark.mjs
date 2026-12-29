@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {mkdtemp} from 'node:fs/promises'
 import {ResourceStore} from './resources.mjs'
+import {submit,review} from './review.mjs'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-benchmark-'))
@@ -24,11 +25,39 @@ async function bench(label,html,req={},options={}){
  return result
 }
 
+// Omit both faces and overflow the viewport on purpose. A resource-only patch
+// should repair the typography while leaving the layout defect visible.
+async function repairTypography(fonts){
+ const {packages}=await w.resources.resolve({packages:[{name:'animejs',expect:'h1'}]})
+ const html='<html><head><style>h1{font:650 36px "Inter Tight",sans-serif}p{font:400 16px "Roboto Mono",monospace}</style></head><body><h1>Diseño</h1><p>Ñandú 42</p><script>anime.animate("h1",{x:40,duration:700})</script></body></html>'
+ const result=r=>JSON.parse(r.content[0].text)
+ const first=result(await submit(w,{html,requirements:{packages}}))
+ const advance=async(r,action,args)=>result(await review(w,{id:first.id,ticket:r.ticket,action,...args}))
+ const dependencies=await w.resources.resolve({fonts})
+ const second=await advance(first,'patch',{dependencies:{fonts:dependencies.fonts}})
+ const third=await advance(second,'patch',{patches:[{before:'h1{font:',after:'h1{width:fit-content;font:'}],region:'h1'})
+ const end=await advance(third,'finish')
+ assert.deepEqual([first.total,second.total,third.total],[5,1,0])
+ assert.equal(second.findings[0][1],'overflow')
+ assert.equal(second.verification.verified,8)
+ assert.equal(end.quality,'checked')
+ assert.deepEqual(end.metrics.corrections,{initial:5,resolved:5,introduced:0,pending:0})
+ console.log('Revisión de fuentes y Anime.js',end.metrics.corrections)
+}
+
 try{
  const landing=`<!doctype html><html><head><style>body{min-height:2200px;margin:0;font-family:Manrope}h1{color:#131313}.swiper{width:340px;height:120px}.swiper-slide{background:#ff9}@media(max-width:600px){h1{font-size:24px}}</style></head><body><h1>Una colección</h1><div class=swiper><div class=swiper-wrapper><div class=swiper-slide>Uno</div><div class=swiper-slide>Dos</div><div class=swiper-slide>Tres</div></div><button class=swiper-button-next aria-label="next"></button><div class=swiper-pagination></div></div><script>rqLenis();gsap.from('h1',{opacity:0,y:22,duration:.65});new Swiper('.swiper',{speed:220,navigation:{nextEl:'.swiper-button-next'},pagination:{el:'.swiper-pagination',clickable:true}})</script></body></html>`
  const req={packages:[{name:'swiper'}]}
 
  await bench('Cold','<h1>Arte</h1>')
+ if(process.argv.includes('--fonts')){
+   const fonts=[{family:'Roboto Mono',version:'6.0.1',source:'fontsource',weight:400,selector:'p'},
+     {family:'Inter Tight',version:'6.0.1',source:'variable',weight:650,selector:'h1'}]
+   const typography=await bench('WOFF2','<style>h1{font:650 36px "Inter Tight",sans-serif}p{font:400 16px "Roboto Mono",monospace}</style><h1>Diseño</h1><p>Ñandú 42</p>',{fonts})
+   for(const {family,weight} of fonts)for(const mode of ['HTML','Player'])
+     assert.ok(typography.checks.includes(mode+' '+family+' '+weight))
+   await repairTypography(fonts)
+ }
  const full=await bench('Landing',landing,req)
  for(const check of ['GSAP','Lenis','Manrope','Swiper drag','Swiper next','Swiper pagination','Lenis+Swiper','GSAP+Lenis','GSAP+fonts']){
    for(const mode of ['Player','HTML'])assert.ok(full.checks.some(x=>x.startsWith(mode+' '+check)),mode+' '+check)

@@ -1,11 +1,13 @@
-export const formatPreview = `<script>
+export const formatPreview = String.raw`<script>
 // Runs in the sandboxed preview. Never send the frame source to the preview.
 (()=>{
  let current
  const requested=new Set()
+ const clean=name=>name.trim().replace(/^["']|["']$/g,'')
+ const facesFor=name=>Array.from(document.fonts).filter(face=>clean(face.family).toLowerCase()===name.toLowerCase())
  function requestFonts(value){
    for(const family of ['Google Sans Flex','Google Sans Code']){
-     if(!document.querySelector('style[data-rq-font="'+family+'"]')&&!requested.has(family)&&value.toLowerCase().includes(family.toLowerCase())){
+     if(!requested.has(family)&&value.toLowerCase().includes(family.toLowerCase())&&!facesFor(family).length){
        requested.add(family)
        parent.postMessage({type:'rq:request-font',family},'*')
      }
@@ -18,28 +20,52 @@ export const formatPreview = `<script>
  window.addEventListener('message',async event=>{
    const msg=event.data
    if(event.source!==parent||msg?.type!=='rq:font'||!requested.has(msg.family))return
-   await Promise.all(msg.faces.map(async face=>{
+   if(facesFor(msg.family).length)return
+   await Promise.allSettled(msg.faces.map(async face=>{
      const bytes=Uint8Array.from(atob(face.source),c=>c.charCodeAt(0))
      const loaded=await new FontFace(face.family,bytes,face.descriptors).load()
      document.fonts.add(loaded)
    }))
    bounds()
+   reportFont()
  })
- // Computed fontFamily returns a stack, even if its first face is unavailable.
- function resolvedFamily(stack){
-   const probe=document.createElement('canvas').getContext('2d')
-   for(const family of stack.split(',').map(x=>x.trim())){
-     const name=family.replace(/["']/g,'')
-     if(['Google Sans Flex','Google Sans Code'].includes(name))return name
-     if(/^(serif|sans-serif|monospace|system-ui|cursive|fantasy|ui-serif|ui-sans-serif|ui-monospace|ui-rounded)$/i.test(family))return family
-     const width=base=>{
-       probe.font='48px '+family+', '+base
-       return probe.measureText('Riquex MWim 12345').width
+ // Keep the declared family editable. Metrics are a warning in the sandbox,
+ // never a replacement for Chromium's per-glyph check during review.
+ let probe
+ function reportFont(){
+   if(!current)return
+   const {el,session}=current
+   const css=getComputedStyle(el)
+   const stack=css.fontFamily.match(/"[^"]*"|'[^']*'|[^,]+/g)?.map(x=>x.trim())||[]
+   if(!stack.length||document.fonts.status==='loading')return
+   const family=clean(stack[0])
+   const sample=el.textContent.slice(0,120).match(/[\p{L}\p{N}]/gu)?.join('')
+   let warning=''
+   if(sample){
+     probe??=document.createElement('canvas').getContext('2d')
+     const width=(name,base)=>{
+       probe.font=css.fontStyle+' '+css.fontWeight+' 48px '+name+', '+base
+       return probe.measureText(sample).width
      }
-     if(width('serif')===width('monospace'))return name
+     const available=name=>/^(?:serif|sans-serif|monospace|system-ui|cursive|fantasy|ui-\w+|math|emoji)$/i.test(name)||
+       width(name,'serif')===width(name,'monospace')
+     const faces=facesFor(family)
+     const weight=Number(css.fontWeight)
+     if(!available(stack[0])||faces.length&&faces.every(f=>f.status==='error')){
+       const next=stack.slice(1).find(available)
+       warning=next?'No se pudo usar '+family+'. Se muestra '+clean(next)+'.':'No se pudo usar '+family+'. Se muestra una fuente de reserva.'
+     }else if(faces.length&&!faces.some(face=>{
+       const [min,max=min]=face.weight.replace('normal','400').replace('bold','700').split(' ').map(Number)
+       const style=face.style===css.fontStyle||css.fontStyle==='normal'&&face.style.startsWith('oblique 0deg')||
+         css.fontStyle.startsWith('oblique')&&face.style.startsWith('oblique')
+       return face.status==='loaded'&&style&&weight>=min&&weight<=max
+     })){
+       warning=family+' no tiene cargada la variante '+weight+(css.fontStyle==='italic'?' cursiva':'')+'.'
+     }
    }
-   return 'serif'
+   parent.postMessage({type:'rq:format-result',session,action:'font',warning},'*')
  }
+ document.fonts.addEventListener('loadingdone',reportFont)
  const resize=new ResizeObserver(bounds)
 
  function restore(){
@@ -64,10 +90,12 @@ export const formatPreview = `<script>
    current={session,el,text,initial:text?.data,style:el.getAttribute('style')}
    resize.observe(el);const computed=getComputedStyle(el);requestFonts(computed.fontFamily)
    const keys=['color','backgroundColor','borderTopColor','borderTopWidth','borderTopStyle','borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius','cornerTopLeftShape','cornerTopRightShape','cornerBottomRightShape','cornerBottomLeftShape','borderRightStyle','borderBottomStyle','borderLeftStyle','borderRightWidth','borderBottomWidth','borderLeftWidth','fontFamily','fontStyle','fontSize','fontWeight','textAlign','textDecorationLine']
-   reply({path,tag:el.localName,id:el.id,content:el.textContent,rect:el.getBoundingClientRect().toJSON(),style:{...Object.fromEntries(keys.map(k=>[k,computed[k]])),fontFamily:resolvedFamily(computed.fontFamily)}})
+   const families=Array.from(new Set(Array.from(document.fonts).filter(f=>f.status==='loaded').map(f=>clean(f.family)))).slice(0,32)
+   reply({path,tag:el.localName,id:el.id,content:el.textContent,families,rect:el.getBoundingClientRect().toJSON(),style:Object.fromEntries(keys.map(k=>[k,computed[k]]))})
    return
   }
   if(current?.session!==session)return
+  if(action==='font')return reportFont()
   if(action==='cancel')return restore()
   if(action==='commit'){resize.disconnect();current=null;return}
   if(action==='preview'){
@@ -76,6 +104,7 @@ export const formatPreview = `<script>
    requestFonts(el.style.fontFamily)
    if(text&&typeof msg.text==='string')text.data=msg.text
    reply({action:'bounds',rect:el.getBoundingClientRect().toJSON()})
+   reportFont()
   }
  })
 })()

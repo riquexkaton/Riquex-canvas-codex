@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   autoUpdate,
@@ -42,6 +42,8 @@ export function CaelestiaSelect<T extends string = string>({
 }: CaelestiaSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  const listId = useId();
+  const activeId = open && options[activeIdx] ? `${listId}-${activeIdx}` : undefined;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -51,7 +53,7 @@ export function CaelestiaSelect<T extends string = string>({
   );
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
 
-  const { refs, floatingStyles, context } = useFloating({
+  const { refs, floatingStyles, context, isPositioned } = useFloating({
     open,
     onOpenChange: setOpen,
     placement,
@@ -65,18 +67,34 @@ export function CaelestiaSelect<T extends string = string>({
         apply({ rects, availableHeight, elements }) {
           Object.assign(elements.floating.style, {
             minWidth: `${Math.max(148, Math.round(rects.reference.width))}px`,
-            maxHeight: `${Math.max(120, Math.min(280, Math.round(availableHeight - 8)))}px`
+            maxHeight: `${Math.max(52, Math.min(280, Math.floor(availableHeight - 8)))}px`
           });
         }
       })
     ]
   });
 
+  const showOptions = (index = Math.max(selectedIndex, 0)) => {
+    if (!options.length) return;
+    setActiveIdx(index);
+    setOpen(true);
+  };
+
+  const choose = (index: number) => {
+    if (options[index]) onChange(options[index].value);
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  useLayoutEffect(() => {
+    if (isPositioned && activeId) {
+      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeId, isPositioned]);
+
   useEffect(() => {
     if (!open) return;
-    setActiveIdx(selectedIndex >= 0 ? selectedIndex : 0);
-
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node;
       if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) {
         return;
@@ -84,35 +102,9 @@ export function CaelestiaSelect<T extends string = string>({
       setOpen(false);
     };
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIdx((i) => (i + 1) % options.length);
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIdx((i) => (i - 1 + options.length) % options.length);
-      } else if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        const opt = options[activeIdx];
-        if (opt) {
-          onChange(opt.value);
-          setOpen(false);
-          triggerRef.current?.focus();
-        }
-      }
-    };
-
-    window.addEventListener("mousedown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [open, options, activeIdx, selectedIndex, onChange]);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [open]);
 
   const resolvedPlacement = context.placement;
   const slideY = resolvedPlacement.startsWith("top") ? 6 : -6;
@@ -128,10 +120,35 @@ export function CaelestiaSelect<T extends string = string>({
         transition={M3_SPRING_FAST}
         type="button"
         role="combobox"
-        aria-label={ariaLabel}
+        aria-label={ariaLabel ?? placeholder}
         aria-expanded={open}
         aria-haspopup="listbox"
-        onClick={() => setOpen((v) => !v)}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={activeId}
+        disabled={!options.length}
+        onClick={() => open ? setOpen(false) : showOptions()}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Tab") {
+            setOpen(false);
+            return;
+          }
+          if (e.key === "Escape" && open) {
+            setOpen(false);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            if (!open) showOptions();
+            else setActiveIdx((i) => (i + step + options.length) % options.length);
+          } else if (e.key === "Home" || e.key === "End") {
+            showOptions(e.key === "Home" ? 0 : options.length - 1);
+          } else if (e.key === "Enter" || e.key === " ") {
+            if (!e.repeat) open ? choose(activeIdx) : showOptions();
+          } else {
+            return;
+          }
+          e.preventDefault();
+          e.stopPropagation();
+        }}
         className={`flex w-full items-center justify-between gap-2 rounded-full text-left font-medium transition-colors outline-none ${
           compact ? "h-7 px-2.5 text-[10.5px]" : "h-9 px-3.5 text-[11.5px]"
         } ${
@@ -160,12 +177,16 @@ export function CaelestiaSelect<T extends string = string>({
               className="z-[140] flex flex-col"
             >
               <motion.div
+                id={listId}
                 role="listbox"
+                aria-label={ariaLabel ?? placeholder}
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
                 initial={{ opacity: 0, scale: 0.95, y: slideY }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96, y: slideY }}
                 transition={M3_SPRING_FAST}
-                className="os-squircle flex max-h-full flex-col gap-0.5 overflow-y-auto rounded-[22px] rq-floating-menu p-1.5"
+                className="os-squircle flex min-h-0 max-h-full flex-col gap-0.5 overflow-y-auto rounded-[22px] rq-floating-menu p-1.5"
               >
                 {options.map((opt, idx) => {
                   const isSelected = opt.value === value;
@@ -173,14 +194,13 @@ export function CaelestiaSelect<T extends string = string>({
                   return (
                     <button
                       key={opt.value}
+                      id={`${listId}-${idx}`}
                       type="button"
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isSelected}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
+                      onMouseMove={() => setActiveIdx(idx)}
+                      onClick={() => choose(idx)}
                       className={`os-squircle flex w-full items-center justify-between gap-2.5 rounded-[12px] px-3 py-1.5 text-left transition-colors ${
                         compact ? "text-[11px]" : "text-[11.5px]"
                       } ${

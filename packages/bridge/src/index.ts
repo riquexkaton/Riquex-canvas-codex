@@ -376,6 +376,46 @@ document.addEventListener(
   true
 );
 
+function pickElement(target: Element | null) {
+  if (!target || isBridgeNode(target)) return;
+
+  const rect = target.getBoundingClientRect();
+  const radius = resolveElementRadius(target, rect);
+  const selector = buildSelector(target);
+  const rawHtml = (target.outerHTML || "").replace(/\s+/g, " ").trim();
+  const textSnippet = (target.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120);
+
+  const dom = {
+    selector,
+    tagName: target.tagName.toLowerCase(),
+    id: target.id || undefined,
+    classes: Array.from(target.classList).slice(0, 10),
+    textSnippet,
+    outerHTML: rawHtml.length > 420 ? `${rawHtml.slice(0, 420)}…` : rawHtml,
+    boundingBox: {
+      x: Math.round(rect.left),
+      y: Math.round(rect.top),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    },
+    scrollOffset: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) }
+  };
+
+  hideOverlay();
+  playSelectionRipple(rect, radius);
+
+  window.parent.postMessage(
+    {
+      type: "rq:element-picked",
+      prototypeId,
+      relX: Math.round(rect.left + rect.width * 0.5),
+      relY: Math.round(rect.top),
+      dom
+    },
+    "*"
+  );
+}
+
 document.addEventListener(
   "click",
   (event) => {
@@ -398,47 +438,7 @@ document.addEventListener(
     }
 
     if (currentMode === "pick") {
-      const target =
-        hoveredEl ||
-        document.elementFromPoint(event.clientX, event.clientY) ||
-        (event.target as Element | null);
-      if (!target || isBridgeNode(target)) return;
-
-      const rect = target.getBoundingClientRect();
-      const radius = resolveElementRadius(target, rect);
-      const selector = buildSelector(target);
-      const rawHtml = (target.outerHTML || "").replace(/\s+/g, " ").trim();
-      const textSnippet = (target.textContent || "").replace(/\s+/g, " ").trim().slice(0, 120);
-
-      const dom = {
-        selector,
-        tagName: target.tagName.toLowerCase(),
-        id: target.id || undefined,
-        classes: Array.from(target.classList).slice(0, 10),
-        textSnippet,
-        outerHTML: rawHtml.length > 420 ? `${rawHtml.slice(0, 420)}…` : rawHtml,
-        boundingBox: {
-          x: Math.round(rect.left),
-          y: Math.round(rect.top),
-          width: Math.round(rect.width),
-          height: Math.round(rect.height)
-        },
-        scrollOffset: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) }
-      };
-
-      hideOverlay();
-      playSelectionRipple(rect, radius);
-
-      window.parent.postMessage(
-        {
-          type: "rq:element-picked",
-          prototypeId,
-          relX: Math.round(rect.left + rect.width * 0.5),
-          relY: Math.round(rect.top),
-          dom
-        },
-        "*"
-      );
+      pickElement(hoveredEl || document.elementFromPoint(event.clientX, event.clientY) || event.target as Element | null);
     }
   },
   true
@@ -448,7 +448,12 @@ window.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || typeof data !== "object") return;
 
-  if (data.type === "rq:set-mode") {
+  if (data.type === "rq:pick-at") {
+    // Resolve an initial tap made on a thumbnail without clicking the prototype.
+    if (event.source !== window.parent || window.parent === window || data.prototypeId !== prototypeId ||
+        currentMode !== "pick" || !Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
+    pickElement(document.elementFromPoint(data.x, data.y));
+  } else if (data.type === "rq:set-mode") {
     currentMode = data.mode || "interact";
     if (typeof data.prototypeId === "string" && data.prototypeId) {
       prototypeId = data.prototypeId;

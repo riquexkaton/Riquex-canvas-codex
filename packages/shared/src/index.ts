@@ -44,6 +44,7 @@ export const FrameRequirementsSchema = z.object({
   libraries: z.array(z.enum(["gsap","ScrollTrigger","lenis"])).max(3).optional(),
   packages: z.array(PackageRequirementSchema).max(8).optional(),
   fonts: z.array(FontRequirementSchema).max(12).optional(),
+  preserveFontFamily: z.boolean().optional(),
   responsive: z.boolean().optional(),
   motionTarget: z.string().max(160).optional(),
   interactions: z.array(z.object({
@@ -180,6 +181,7 @@ export type CanvasMode = "format" | "move" | "interact" | "pick" | "free-pin";
 // ── Persisted Canvas User Settings ──
 
 export const CanvasSettingsSchema = z.object({
+  version: z.literal(2).default(2),
   accentHue: z.number().min(0).max(360).default(290),
   accentIntensity: z.number().min(0).max(100).default(72),
   translucentUI: z.boolean().optional(),
@@ -214,6 +216,13 @@ export interface VisualReviewFinding {
     | "network";
   viewport?: string;
   selector?: string;
+  suggestedColor?: "#000" | "#fff";
+  opacityTarget?: string;
+  revealTarget?: string;
+  wrapTarget?: string;
+  fitTarget?: string;
+  verticalSpace?: { top: number; bottom: number; height: number; excess: number };
+  growTarget?: string;
   message: string;
 }
 

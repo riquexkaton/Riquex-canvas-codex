@@ -21,10 +21,9 @@ const numerals = [
   "M3 142L29 137Q29 154 37 154Q45 154 45 135V107Q39 116 28 116Q2 116 2 69V47Q2 1 37 1Q72 1 72 50V129Q72 181 36 181Q5 181 3 142ZM37 89Q45 89 45 72V45Q45 28 37 28Q29 28 29 45V72Q29 89 37 89Z"
 ];
 
-export function CanvasClock() {
+export function CanvasClock({ compact }: { compact: boolean }) {
   const clock = useRef<HTMLDivElement>(null);
   const [now, setNow] = useState(() => new Date());
-  const [compact, setCompact] = useState(false);
 
   // Keep the time out of the dock's path, including long status messages.
   useEffect(() => {
@@ -69,35 +68,33 @@ export function CanvasClock() {
     const root = clock.current?.closest(".react-flow");
     const layer = root?.querySelector(".react-flow__nodes");
     if (!root || !layer) return;
-    const visible = new Set<Element>();
     const tracked = new Set<Element>();
-    // Observe the stationary wrapper so the entrance effect cannot retrigger itself.
+    // Visibility only starts the entrance animation. Panning never empties the canvas.
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const node = entry.target;
         if (!tracked.has(node)) continue;
         const inside = entry.isIntersecting && entry.intersectionRect.width > 0 &&
           entry.intersectionRect.height > 0;
-        if (inside) visible.add(node);
-        else visible.delete(node);
-        if (inside && !node.hasAttribute("data-rq-in-view")) node.setAttribute("data-rq-in-view", "");
+        if (inside) {
+          node.setAttribute("data-rq-in-view", "");
+          observer.unobserve(node);
+          tracked.delete(node);
+        }
       }
-      setCompact(visible.size > 0);
     }, { root, threshold: [0, 0.000001] });
     function sync() {
       for (const node of tracked) {
         if (!layer?.contains(node)) {
           observer.unobserve(node);
           tracked.delete(node);
-          visible.delete(node);
         }
       }
-      layer?.querySelectorAll(".react-flow__node").forEach(node => {
+      layer?.querySelectorAll(".react-flow__node:not([data-rq-in-view])").forEach(node => {
         if (tracked.has(node)) return;
         tracked.add(node);
         observer.observe(node);
       });
-      setCompact(visible.size > 0);
     }
     const changes = new MutationObserver(sync);
     changes.observe(layer, { childList: true });

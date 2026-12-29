@@ -121,21 +121,60 @@ export async function browserBundle({manifest,files,notice},spec){
  return {js:notice+js,css:styles}
 }
 
+// Fontsource 6 ships face descriptions in the variant stylesheet instead of
+// metadata.json and unicode.json. Only extract descriptors. Never embed its CSS
+// or resolve a URL outside the verified in-memory archive.
+function fontMetadata(files,spec,style,weight,variable){
+ if(files.has('metadata.json'))return {
+   ...JSON.parse(files.get('metadata.json').toString()),
+   ranges:JSON.parse(files.get('unicode.json')?.toString()||'{}')
+ }
+ const variant=variable?'wght':String(weight)
+ const sheet=variant+(style==='italic'?'-italic':'')+'.css'
+ const css=files.get(sheet)?.toString()
+ if(!css)throw Error('Variante no disponible: '+sheet)
+ const id=spec.family.toLowerCase().replace(/ +/g,'-')
+ const ranges=Object.create(null)
+ let axis
+ for(const [,body] of css.matchAll(/@font-face\s*\{([^{}]+)\}/gi)){
+   const attrs=Object.fromEntries([...body.matchAll(/(?:^|;)\s*([\w-]+)\s*:\s*([^;]+)/g)].map(([,k,v])=>[k,v.trim()]))
+   const family=attrs['font-family']?.replace(/^(['"])(.*)\1$/,'$2').toLowerCase()
+   if(family!==spec.family.toLowerCase()&&!(variable&&family===spec.family.toLowerCase()+' variable'))
+     throw Error('La familia tipográfica no coincide')
+   if(attrs['font-style']!==style)continue
+   if(variable){
+     const parts=attrs['font-weight']?.match(/^(\d+)\s+(\d+)$/)
+     if(!parts||+parts[1]<1||+parts[2]>1000||+parts[1]>+parts[2]||
+       axis&&(axis.min!==+parts[1]||axis.max!==+parts[2]))throw Error('Intervalo variable no válido')
+     axis={min:+parts[1],max:+parts[2]}
+   }else if(attrs['font-weight']!==variant)continue
+   const file=attrs.src?.match(/^url\(\s*['"]?\.\/files\/([a-z0-9-]+)\.woff2['"]?\s*\)/i)?.[1]
+   const suffix='-'+variant+'-'+style
+   if(!file?.startsWith(id+'-')||!file.endsWith(suffix))continue
+   const subset=file.slice(id.length+1,-suffix.length)
+   const range=attrs['unicode-range']
+   if(!/^[a-z][a-z0-9-]*$/.test(subset)||range&&!/^[-\w+?, ]+$/.test(range))throw Error('Subconjunto de fuente inválido')
+   ranges[subset]=range
+ }
+ return {family:spec.family,id,styles:[style],weights:[weight],variable:{wght:axis},subsets:Object.keys(ranges),ranges}
+}
+
 export function fontBundle({files,notice},spec){
- const meta=JSON.parse(files.get('metadata.json')?.toString()||'{}')
- if(meta.family?.toLowerCase()!==spec.family.toLowerCase())throw Error('La familia tipográfica no coincide')
  const style=spec.style||'normal',weight=spec.weight||400
  const variable=spec.source==='variable'
+ const meta=fontMetadata(files,spec,style,weight,variable)
+ if(meta.family?.toLowerCase()!==spec.family.toLowerCase())throw Error('La familia tipográfica no coincide')
  const axis=meta.variable?.wght
  if(!meta.styles?.includes(style)||(variable?(!axis||weight<Number(axis.min)||weight>Number(axis.max)):!meta.weights?.includes(weight)))
    throw Error('Variante no disponible. Pesos '+(meta.weights||[]).join(', ')+' · '+(meta.styles||[]).join(', '))
  const subsets=spec.subsets||['latin','latin-ext'].filter(v=>meta.subsets?.includes(v))
- if(!subsets.length)throw Error('Especifica subconjuntos de la fuente, por ejemplo '+meta.defSubset)
+ if(!subsets.length)throw Error('Especifica subconjuntos de la fuente, por ejemplo '+(meta.defSubset||meta.subsets?.[0]||'latin'))
  const rules=subsets.map(subset=>{
+   if(!meta.subsets?.includes(subset))throw Error('Subconjunto no disponible: '+subset)
    const file='files/'+meta.id+'-'+subset+'-'+(variable?'wght':weight)+'-'+style+'.woff2'
    const bytes=files.get(file)
    if(!bytes||bytes.toString('ascii',0,4)!=='wOF2'||bytes.length>2*MiB)throw Error('WOFF2 no disponible para '+subset)
-   const range=JSON.parse(files.get('unicode.json')?.toString()||'{}')[subset]
+   const range=meta.ranges[subset]
    const unicode=typeof range==='string'&&/^[-\w+?, ]+$/.test(range)?'unicode-range:'+range+';':''
    return '@font-face{font-family:"'+spec.family+'";font-weight:'+(variable?Number(axis.min)+' '+Number(axis.max):weight)+
      ';font-style:'+style+';font-display:swap;'+unicode+'src:url(data:font/woff2;base64,'+bytes.toString('base64')+') format("woff2")}'

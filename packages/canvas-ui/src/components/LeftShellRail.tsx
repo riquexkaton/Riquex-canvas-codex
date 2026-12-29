@@ -128,7 +128,7 @@ export function LeftShellRail() {
   };
 
   return (
-    <aside className="relative isolate z-40 flex h-full w-[56px] shrink-0 flex-col items-center justify-between py-2.5 select-none">
+    <aside className="rq-tool-rail relative isolate z-40 flex h-full w-[56px] shrink-0 flex-col items-center justify-between py-2.5 select-none">
       <div className="flex flex-col items-center gap-3">
         <svg
           role="img"
@@ -187,6 +187,7 @@ export function LeftShellRail() {
       >
         <button
           type="button"
+          aria-label={activeProto?.title || "Canvas"}
           onClick={() => {
             if (activeProto) requestFocusPrototype(activeProto.id);
             else setSettingsOpen(true, "frames");
@@ -217,6 +218,7 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
+            id="rq-comments-toggle"
             aria-label="Comentarios" aria-expanded={topDrawerTab === "comments"}
             disabled={isExtendedView}
             onClick={() => {

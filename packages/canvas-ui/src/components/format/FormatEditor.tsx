@@ -158,6 +158,10 @@ export function FormatEditor({
         rect = msg.rect;
         return;
       }
+      if (msg.action === "font") {
+        if (typeof msg.warning === "string") controls?.fontWarning(msg.warning.slice(0, 220));
+        return;
+      }
       if (!busy || selected || msg.action !== "pick") return;
       clearTimeout(timer);
       try {
@@ -237,7 +241,11 @@ export function FormatEditor({
           save,
           cancel,
           msg.style,
+          Array.isArray(msg.families) ? msg.families.slice(0, 32).filter(
+            (name: unknown) => typeof name === "string" && name.length <= 90,
+          ) : [],
         );
+        send("font");
         observer = new MutationObserver(() =>
           send("preview", {
             style: el.getAttribute("style"),

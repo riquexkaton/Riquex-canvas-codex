@@ -8,7 +8,10 @@
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "acorn": "8.15.0",
     "esbuild": "^0.25.12",
+    "parse5": "7.3.0",
+    "postcss": "8.5.33",
     "tar-stream": "3.3.0",
     "zod": "^4.6.7"
   }

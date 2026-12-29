@@ -1,6 +1,6 @@
 import { syncBackground } from "../components/CanvasBackground";
 import { useEffect } from "react";
-import type { DesignReferenceEntry, DomSnapshot, WsEvent } from "@riquex/shared";
+import { UiContextPayloadSchema, type DesignReferenceEntry, type DomSnapshot, type WsEvent } from "@riquex/shared";
 import { flushPendingSettings, readHostConversationId, useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 
@@ -109,6 +109,25 @@ function applyRealtimeEvent(event: WsEvent, reload?: string[]) {
   }
 }
 
+function restoreUiContext(selection: unknown, hasReferences: boolean) {
+  const state = useCanvasStore.getState();
+  const parsed = UiContextPayloadSchema.safeParse(selection);
+  if (!parsed.success || parsed.data.conversationId !== state.activeConversationId) return;
+  const saved = parsed.data;
+  const frames = new Set(state.prototypes.filter(p => p.linkedConversationId === saved.conversationId).map(p => p.id));
+  const references = new Set(state.references.map(r => r.id));
+  const selectedPrototypeIds = saved.selectedPrototypeIds.filter(id => frames.has(id));
+  // Older servers load the library separately. Its response will prune stale pins.
+  useCanvasStore.setState({
+    selectedPrototypeIds,
+    lastActiveId: selectedPrototypeIds.length === 1 ? selectedPrototypeIds[0] : null,
+    pinnedReferenceIds: saved.pinnedReferenceIds.filter(id => !hasReferences || references.has(id)).slice(-3),
+    referenceMode: saved.referenceMode,
+    promptViewport: saved.promptViewport,
+    promptInteractive: saved.promptInteractive
+  });
+}
+
 export function useCanvasSocket() {
   useEffect(() => {
     let disposed = false;
@@ -122,13 +141,14 @@ export function useCanvasSocket() {
     };
 
     let uiContextTimer: number | null = null;
-    let lastUiContextJson = "";
-    const pushUiContext = () => {
-      if (disposed) return;
-      if (!restored) return;
+    let confirmedContext = "";
+    let writingContext = false;
+    let contextPending = false;
+    const pushUiContext = async () => {
+      if (disposed || !restored || writingContext) return;
       const state = useCanvasStore.getState();
       const convId = readHostConversationId() || state.activeConversationId;
-      if (!convId) return;
+      if (!convId || convId !== state.activeConversationId) return;
       const payload = JSON.stringify({
         conversationId: convId,
         selectedPrototypeIds: state.selectedPrototypeIds,
@@ -137,19 +157,30 @@ export function useCanvasSocket() {
         promptViewport: state.promptViewport,
         promptInteractive: state.promptInteractive
       });
-      if (payload === lastUiContextJson) return;
-      lastUiContextJson = payload;
-      void apiFetch("api/ui-context", {
+      contextPending = false;
+      if (payload === confirmedContext) return;
+      writingContext = true;
+      const response = await apiFetch("api/ui-context", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: payload
-      }).catch(() => {});
+      }).catch(() => null);
+      writingContext = false;
+      if (disposed) return;
+      // Only one write at a time. If the reply was lost, even a return to the
+      // previous selection needs confirmation on the next successful sync.
+      confirmedContext = response?.ok && convId === useCanvasStore.getState().activeConversationId ? payload : "";
+      if (contextPending) scheduleUiContextPush();
+      else if (!response?.ok) contextPending = true;
     };
     const scheduleUiContextPush = () => {
+      if (disposed || !restored) return;
+      contextPending = true;
+      if (writingContext) return;
       if (uiContextTimer !== null) window.clearTimeout(uiContextTimer);
       uiContextTimer = window.setTimeout(() => {
         uiContextTimer = null;
-        pushUiContext();
+        void pushUiContext();
       }, 120);
     };
 
@@ -169,7 +200,7 @@ export function useCanvasSocket() {
     const unsubConv = useCanvasStore.subscribe((state, prev) => {
       if (state.activeConversationId !== prev.activeConversationId) {
         restored = false;
-        lastUiContextJson = "";
+        confirmedContext = "";
         void sync();
       }
       if (state.selectedPrototypeIds !== prev.selectedPrototypeIds ||
@@ -195,14 +226,14 @@ export function useCanvasSocket() {
           void syncBackground(changes.state.backgroundVersion);
           applyRealtimeEvent({ ...changes.state, type: "state:sync" }, initial ? [] : changes.reload);
           if (initial) {
+            const hasReferences = Array.isArray(changes.state.references);
+            restoreUiContext(changes.selection, hasReferences);
             restored = true;
-            const valid = new Set(useCanvasStore.getState().prototypes.map(p => p.id));
-            const ids: string[] = changes.selection?.selectedPrototypeIds ?? [];
-            store.setSelectedPrototypeIds(ids.filter(id => valid.has(id)));
-            if (!Array.isArray(changes.state.references)) refreshReferencesFromServer();
+            if (!hasReferences) refreshReferencesFromServer();
             scheduleUiContextPush();
           }
         }
+        if (contextPending && !writingContext && uiContextTimer === null) scheduleUiContextPush();
         if (changes.focus) store.requestFocusPrototype(changes.focus);
       } catch {
         if (!disposed && useCanvasStore.getState().connected) useCanvasStore.getState().setConnected(false);

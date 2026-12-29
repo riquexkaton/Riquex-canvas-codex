@@ -3,10 +3,25 @@
 function effects(specs){
  const t=window.__rqTrace
  const visible=t.visible
+ const hasPixels=(canvas,contrast=false)=>{
+   const sample=document.createElement('canvas')
+   sample.width=sample.height=48
+   const ctx=sample.getContext('2d')
+   ctx.drawImage(canvas,0,0,48,48)
+   const pixels=new Uint32Array(ctx.getImageData(0,0,48,48).data.buffer)
+   return contrast?pixels.some(p=>p!==pixels[0]):pixels.some(p=>p!==0)
+ }
  return specs.map(({name,global,expect})=>{
    try{
      const api=window[global]
      if(!api)return 'missing'
+     if(name!=='chart.js'&&!t.calls[name]&&(!t.originals.has(global)||t.unobserved.has(name)))return 'unknown'
+     const wanted=expect?Array.from(document.querySelectorAll(expect)).filter(visible):[]
+     let observed=false
+     const matches=el=>{
+       observed=true
+       return !expect||wanted.some(node=>node.contains(el))
+     }
      let ok=false
      switch(name){
        case 'chart.js':{
@@ -18,39 +33,50 @@ function effects(specs){
            const data=chart.getSortedVisibleDatasetMetas()
            if(!data.some(m=>m.data.some((pt,i)=>!pt.skip&&chart.data.datasets[m.index]?.data[i]!=null&&
              Number.isFinite(pt.x)&&Number.isFinite(pt.y))))return false
-           const sample=document.createElement('canvas')
-           sample.width=sample.height=48
-           const ctx=sample.getContext('2d')
-           ctx.drawImage(c,0,0,48,48)
-           return new Set(new Uint32Array(ctx.getImageData(0,0,48,48).data.buffer)).size>1
-         })
+           return hasPixels(c,true)
+         })&&charts.some(chart=>matches(chart.canvas))
          break
        }
        case 'three':
-         ok=t.renderers.some(r=>r.frames>0&&r.painted&&visible(r.renderer.domElement))
+         ok=t.renderers.some(r=>r.frames>0&&r.painted&&visible(r.renderer.domElement)&&matches(r.renderer.domElement))
          break
        case 'animejs':
-         ok=t.animation.some(({result,time,initial})=>(result.currentTime!==time||result.completed)&&initial.some(([el,before])=>
-           visible(el)&&[el.getAttribute('style'),el.getAttribute('transform'),el.getAttribute('d'),el.getAttribute('opacity')].join('|')!==before))
+         ok=t.animation.some(({result,time,initial})=>(Number.isFinite(result.currentTime)&&result.currentTime!==time||result.completed===true)&&
+           initial.some(([el,before])=>visible(el)&&t.paintState(el)!==before&&matches(el)))
          break
        case 'matter-js':
-         ok=t.engines.some(({engine,start,moved})=>moved&&engine.timing.timestamp>start)
+         ok=t.engines.some(({engine,start,moved,canvas})=>{
+           if(!moved||!(engine.timing.timestamp>start))return false
+           observed=true
+           return !expect||visible(canvas)&&hasPixels(canvas)&&matches(canvas)
+         })
          break
        case 'split-type':
-         ok=t.splits.some(({result,initial})=>initial.every(([el,text])=>text&&visible(el)&&el.textContent.replace(/\s/g,'')===text&&
-           [result.chars,result.words,result.lines].some(group=>group?.some(child=>el.contains(child)&&visible(child)))))
+         ok=t.splits.some(({result,initial})=>{
+           const parts=[result.chars,result.words,result.lines].flat().filter(visible)
+           return initial.every(([el,text])=>text&&visible(el)&&el.textContent.replace(/\s/g,'')===text&&parts.some(child=>el.contains(child)))&&
+             parts.some(matches)
+         })
          break
        case 'lottie-web':
-         ok=t.lotties.some(({result,start})=>result.isLoaded&&result.currentFrame!==start&&visible(result.wrapper?.querySelector('svg,canvas')))
+         ok=t.lotties.some(({result,start})=>{
+           if(!result.isLoaded||!Number.isFinite(result.currentFrame)||result.currentFrame===start)return false
+           const output=result.wrapper?.querySelector('svg,canvas')
+           if(!visible(output))return false
+           if(output.localName==='canvas')return hasPixels(output)&&matches(output)
+           return Array.from(output.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line,use,image,text')).some(el=>
+             visible(el)&&matches(el))
+         })
          break
        default:
          if(!t.calls[name])return 'unused'
          if(!expect)return 'partial'
-         if(!t.effects[name])return document.querySelector(expect)?'static':'expect'
-         ok=true
+         if(!wanted.length)return 'expect'
+         return wanted.some(el=>t.effects[name]?.get(el)===t.outputState(el))?'ok':'static'
      }
      if(!ok&&!t.calls[name]&&name!=='chart.js')return 'unused'
-     if(ok&&expect&&![...document.querySelectorAll(expect)].some(visible))return 'expect'
+     if(expect&&!wanted.length)return 'expect'
+     if(observed&&!ok)return 'unrelated'
      return ok?'ok':'effect'
    }catch{return 'unknown'}
  })
@@ -58,7 +84,8 @@ function effects(specs){
 
 const failures={
  missing:'No se cargó la API',unused:'No se observó una llamada o instancia',expect:'No apareció el resultado solicitado',
- partial:'API usada, falta una prueba del resultado',static:'El selector ya existía sin cambios atribuibles a la llamada',
+ partial:'API usada, falta una prueba del resultado',static:'No se confirmó un cambio de la llamada en el resultado visible',
+ unrelated:'Se observó actividad de la librería fuera del resultado solicitado',
  unknown:'No se pudo observar el resultado',three:'Sin escena visible con píxeles dibujados',
  animejs:'No se observó avance sobre un elemento visible','matter-js':'No avanzaron el tiempo físico y los cuerpos',
  'chart.js':'No hay datos visibles dibujados','split-type':'No se conservó el texto en fragmentos visibles',
@@ -76,7 +103,7 @@ export async function checkPackages(frame,packages,record){
  }
  for(const [i,{name,version,expect}] of specs.entries()){
    const state=results[i]
-   const status=['partial','static'].includes(state)?'partial':state==='unknown'?'unverified':state==='ok'?'verified':'failed'
+   const status=['partial','static','unrelated'].includes(state)?'partial':state==='unknown'?'unverified':state==='ok'?'verified':'failed'
    record(status,name+(version?'@'+version:''),failures[state]||failures[name],expect)
  }
 }
@@ -133,23 +160,36 @@ export async function checkMotion(page,frame,plan,record){
      })
    }
  }
- if(has('gsap'))await frame.waitForFunction(()=>{
+ if(has('gsap')){
+   const finished=()=>{
+     const t=window.__rqTrace
+     return (t.moved||t.threeMotion)&&Array.from(t.finite.keys()).every(tween=>tween.totalProgress()>=1)
+   }
+   const done=await frame.waitForFunction(finished,null,{timeout:1450}).then(()=>true,()=>false)
+   // Give an observed entrance time to expose its controls before hover/click.
+   // A missing, paused or interrupted tween does not buy an extra interval.
+   if(!done&&await frame.evaluate(()=>Array.from(window.__rqTrace.finite.keys()).some(t=>t.isActive()&&t.totalProgress()<1)))
+     await frame.waitForFunction(finished,null,{timeout:1500}).catch(()=>{})
+ }
+ const data=await frame.evaluate(target=>{
    const t=window.__rqTrace
-   return (t.moved||t.threeMotion)&&Array.from(t.finite.keys()).every(tween=>tween.totalProgress()>=1)
- },null,{timeout:1450}).catch(()=>{})
- const data=await frame.evaluate(()=>{
-   const t=window.__rqTrace
-   return {gsap:window.gsap?.version,moved:t.moved,progress:t.progress,triggers:window.ScrollTrigger?.getAll?.().length,
+   const nodes=target&&window.gsap?document.querySelectorAll(target):[]
+   const node=nodes.length===1?nodes[0]:null
+   const idle=!!node&&node.matches('h1,h2,h3,p')&&t.visible(node)&&!node.getAnimations().length&&
+     !node.closest('[aria-hidden="true"],[inert],dialog,details')&&getComputedStyle(node).transform==='none'&&
+     !window.gsap.globalTimeline?.getChildren().length
+   return {idle,gsap:window.gsap?.version,moved:t.moved,progress:t.progress,triggers:window.ScrollTrigger?.getAll?.().length,
      linked:t.linkedProgress,lenis:t.instances.length,ticks:t.ticks,three:t.threeMotion,text:t.textTween,font:t.fontMotion,
      ended:Array.from(t.finite.keys()).every(tw=>tw.totalProgress()>=1),
      hidden:Array.from(t.finite.values()).some(el=>el.isConnected&&!t.visible(el)&&el.matches('h1,main,header')),
      loaded:document.fonts.status==='loaded',pending:window.gsap?.globalTimeline?.getChildren(true,true,false).some(tw=>
        tw.repeat()>=0&&!tw.paused()&&!tw.scrollTrigger&&tw.targets().some(el=>el instanceof Element)&&tw.totalProgress()<1)}
- })
+ },plan.motionTarget)
  if(has('gsap')){
    const moved=data.gsap&&(data.moved||data.three)
    const status=data.hidden?'failed':moved?(data.ended?'verified':'partial'):data.pending?'unverified':'failed'
-   record(status,'GSAP',data.hidden?'Contenido principal oculto al finalizar':data.pending||!data.ended?'Animación pendiente fuera del intervalo':'Sin avance visible de GSAP',plan.motionTarget)
+   record(status,'GSAP',data.hidden?'Contenido principal oculto al finalizar':data.pending||!data.ended?'Animación pendiente fuera del intervalo':'Sin avance visible de GSAP',plan.motionTarget,
+     data.idle&&data.gsap&&!data.hidden&&!data.pending&&!moved?{idleTarget:plan.motionTarget}:undefined)
  }
  if(has('lenis'))record(smooth?'verified':'failed','Lenis',!hasRange?'Sin recorrido vertical disponible':'No hubo desplazamiento progresivo. Instancias '+data.lenis)
  if(has('ScrollTrigger'))record(data.triggers&&data.progress?'verified':'failed','ScrollTrigger','No cambió el progreso al desplazar la página')

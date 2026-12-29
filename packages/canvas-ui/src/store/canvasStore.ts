@@ -14,7 +14,8 @@ import type {
   DesignReferenceEntry,
   DomSnapshot,
   PrototypeMeta,
-  ReferenceMode
+  ReferenceMode,
+  UiContextPayload
 } from "@riquex/shared";
 import { apiFetch } from "../lib/api";
 import { applyAccentToRoot } from "../lib/color";
@@ -106,6 +107,12 @@ function readInitialBool(key: string, fallback: boolean): boolean {
   if (saved === "true") return true;
   if (saved === "false") return false;
   return fallback;
+}
+
+// A restored panel can still receive the old MCP server's unversioned default.
+// Only a current server or a choice made in this panel can enable instant sends.
+function immediateDelivery(settings: CanvasSettings, enabledInPanel: boolean): boolean {
+  return settings.autoRun === true && (settings.version === 2 || enabledInPanel);
 }
 
 let pendingSettingsPatch: Partial<CanvasSettings> = {};
@@ -217,7 +224,7 @@ export interface CanvasState {
   recentlyUpdatedReferenceIds: Record<string, number>;
   pinnedReferenceIds: string[];
   referenceMode: ReferenceMode;
-  promptViewport: "desktop" | "mobile";
+  promptViewport: UiContextPayload["promptViewport"];
   promptInteractive: boolean;
   prototypeReferenceMap: Record<string, string>;
   useCuratedReferences: boolean;
@@ -290,7 +297,7 @@ export interface CanvasState {
   togglePinnedReference: (id: string) => void;
   clearPinnedReferences: () => void;
   setReferenceMode: (mode: ReferenceMode) => void;
-  setPromptViewport: (viewport: "desktop" | "mobile") => void;
+  setPromptViewport: (viewport: UiContextPayload["promptViewport"]) => void;
   setPromptInteractive: (interactive: boolean) => void;
   linkPrototypeReference: (prototypeId: string, referenceId: string) => void;
   setUseCuratedReferences: (enabled: boolean) => void;
@@ -442,7 +449,7 @@ export const useCanvasStore = create<CanvasState>()(
                   accentHue: settings.accentHue,
                   translucentUI: settings.translucentUI ?? state.translucentUI,
                   accentIntensity: settings.accentIntensity,
-                  autoRun: settings.autoRun,
+                  autoRun: immediateDelivery(settings, state.autoRun),
                   jelly: settings.jelly ?? 0,
                   reviewMode: settings.reviewMode ?? "balanced",
                   nekoLevel: settings.nekoLevel ?? "balanced",
@@ -466,7 +473,7 @@ export const useCanvasStore = create<CanvasState>()(
             accentHue: settings.accentHue,
             translucentUI: settings.translucentUI ?? state.translucentUI,
             accentIntensity: settings.accentIntensity,
-            autoRun: settings.autoRun,
+            autoRun: immediateDelivery(settings, state.autoRun),
             jelly: settings.jelly ?? 0,
             reviewMode: settings.reviewMode ?? "balanced",
             nekoLevel: settings.nekoLevel ?? "balanced",

@@ -5,13 +5,24 @@ export async function checkSwiper(page,frame,plan,record){
  if(!pkg)return
  const label='swiper'+(pkg.version?'@'+pkg.version:'')
  await frame.waitForFunction(()=>Array.from(document.querySelectorAll('.swiper-wrapper')).some(el=>el.parentElement?.swiper?.initialized),null,{timeout:850}).catch(()=>{})
- const inventory=await frame.evaluate(expect=>{
+ const inventory=await frame.evaluate(({expect,global})=>{
    const t=window.__rqTrace
    t.swipers=[...new Set(Array.from(document.querySelectorAll('.swiper-wrapper')).map(el=>el.parentElement?.swiper).filter(s=>s?.initialized&&!s.destroyed))]
-   return {count:t.swipers.length,expected:!expect||Array.from(document.querySelectorAll(expect)).some(t.visible)}
- },pkg.expect)
- if(!inventory.count||!inventory.expected){
-   record('failed',label,!inventory.count?'No se inicializó el carrusel':'Falta el resultado solicitado',pkg.expect)
+   const api=window[global||'Swiper']
+   const ctor=typeof api==='function'?api:api?.Swiper||api?.default
+   const checked=t.swipers.slice(0,3)
+   const targets=expect?Array.from(document.querySelectorAll(expect)).filter(t.visible):[]
+   const related=!expect||targets.some(node=>checked.some(s=>
+     [s.el,s.navigation?.nextEl,s.navigation?.prevEl,s.pagination?.el].flat().some(el=>el instanceof Element&&(el.contains(node)||node.contains(el)))))
+   t.slideState=(s,el)=>{
+     const r=el.getBoundingClientRect(),box=s.el.getBoundingClientRect()
+     return [r.left-box.left,r.top-box.top,t.outputState(el)].join('|')
+   }
+   return {count:t.swipers.length,available:!!api,expected:!expect||targets.length>0,related,
+     instances:typeof ctor==='function'&&!!ctor.prototype&&checked.every(s=>s instanceof ctor)}
+ },pkg)
+ if(!inventory.available||!inventory.count||!inventory.expected){
+   record('failed',label,!inventory.available?'No se cargó la API':!inventory.count?'No se inicializó el carrusel':'Falta el resultado solicitado',pkg.expect)
    return {horizontal:false}
  }
  let horizontal=false,slideMotion=false,failed=false,partial=inventory.count>3
@@ -50,6 +61,8 @@ export async function checkSwiper(page,frame,plan,record){
          }
          const back=s.isEnd&&!s.isBeginning
          const blocked=!s.params.loop&&!s.params.rewind&&(kind==='next'&&s.isEnd||kind==='prev'&&s.isBeginning)
+         const slide=s.slides[s.activeIndex]
+         t.previousSlide={slide,state:t.slideState(s,slide)}
          return {index:s.realIndex,back,rtl:s.rtlTranslate,blocked,motion:t.slideMotion,y:window.scrollY}
        },{i,kind})
        if(from.blocked)continue
@@ -72,6 +85,8 @@ export async function checkSwiper(page,frame,plan,record){
        await frame.waitForFunction(({i,from,kind})=>{
          const t=window.__rqTrace,s=t.swipers[i],active=s.slides[s.activeIndex]
          if(s.realIndex===from.index||s.animating||!active||!t.visible(active))return false
+         const {slide,state}=t.previousSlide
+         if(slide.isConnected&&t.slideState(s,slide)===state)return false
          if(!s.params.loop&&!s.params.rewind&&((kind==='next'&&s.realIndex<from.index)||(kind==='prev'&&s.realIndex>from.index)))return false
          if(kind==='pagination'&&!document.querySelector('[data-rq-pagination="'+i+'"]').classList.contains(s.params.pagination.bulletActiveClass))return false
          const r=active.getBoundingClientRect(),b=s.el.getBoundingClientRect()
@@ -89,7 +104,11 @@ export async function checkSwiper(page,frame,plan,record){
    }
    if(!changed)partial=true
  }
- if(!failed)record(partial?'partial':'verified',label,'Faltó una transición observable en algún carrusel o control')
+ if(!failed){
+   if(!inventory.instances)record('partial',label,'No se pudo vincular el carrusel con la API solicitada',pkg.expect)
+   else if(!inventory.related)record('partial',label,'El selector no corresponde a un carrusel comprobado',pkg.expect)
+   else record(partial?'partial':'verified',label,'Faltó una transición observable en algún carrusel o control')
+ }
  if(plan.combinations.includes('GSAP+Swiper'))record(slideMotion?'verified':'partial','GSAP+Swiper','No se observó animación GSAP en la diapositiva activada')
  return {horizontal}
 }

@@ -46,6 +46,11 @@ function normalize(req){
 function dynamic(req){
  return [...(req.packages||[]),...(req.fonts||[]).filter(downloadable)]
 }
+function validateWeight(spec,asset){
+ if(spec.source!=='variable'||!spec.weight)return
+ const weights=asset.css.match(/font-weight:(\d+) (\d+);/)
+ if(!weights||spec.weight<Number(weights[1])||spec.weight>Number(weights[2]))throw Error('Peso fuera del intervalo variable')
+}
 function key(spec){
  return sha256(JSON.stringify(descriptor(spec)))
 }
@@ -152,10 +157,7 @@ export class ResourceStore {
          if(!await optionalFile(join(this.dir,alias)))await this.put(alias,spec.version)
          asset={...payload,digest}
        }
-       if(spec.source==='variable'&&spec.weight){
-         const weights=asset.css.match(/font-weight:(\d+) (\d+);/)
-         if(!weights||spec.weight<Number(weights[1])||spec.weight>Number(weights[2]))throw Error('Peso fuera del intervalo variable')
-       }
+       validateWeight(spec,asset)
        spec.digest=asset.digest
        if(!seen.has(asset.digest))bytes+=Buffer.byteLength(asset.js)+Buffer.byteLength(asset.css)
        seen.add(asset.digest)
@@ -166,17 +168,42 @@ export class ResourceStore {
    }
    return req
  }
+ // A review can add a resolved dependency without replacing unrelated resources,
+ // discarding user checks, or contacting a registry on the basis of page content.
+ amend(base={},changes){
+   const req=structuredClone(base)
+   for(const pkg of changes.packages||[]){
+     const list=req.packages??=[]
+     const i=list.findIndex(p=>p.name===pkg.name)
+     if(i<0)list.push(pkg)
+     else list[i]={...pkg,expect:pkg.expect??list[i].expect}
+   }
+   for(const font of changes.fonts||[]){
+     const list=req.fonts??=[]
+     const i=list.findIndex(f=>f.family.toLowerCase()===font.family.toLowerCase()&&
+       (f.weight??400)===(font.weight??400)&&(f.style??'normal')===(font.style??'normal')&&
+       (!font.selector||!f.selector||f.selector===font.selector))
+     if(i<0)list.push(font)
+     else list[i]={...font,selector:font.selector??list[i].selector,weight:font.weight??list[i].weight,style:font.style??list[i].style}
+   }
+   const normalized=normalize(FrameRequirementsSchema.parse(req))
+   this.head(normalized)
+   return normalized
+ }
  head(req){
-   let html=''
+   let html='',bytes=0
    const seen=new Set()
    for(const spec of dynamic(req)){
      if(!spec.digest||!spec.version)throw Error('Recurso sin fijar. Resuelve los requisitos antes de renderizar.')
-     if(seen.has(spec.digest))continue
      const file=join(this.dir,key(spec)+'.bundle')
      let asset
      try{asset=decode(readFileSync(file,'utf8'),spec)}
      catch{throw Error('Recurso ausente o dañado: '+descriptor(spec).name+'@'+spec.version)}
+     validateWeight(spec,asset)
+     if(seen.has(spec.digest))continue
      seen.add(spec.digest)
+     bytes+=Buffer.byteLength(asset.js)+Buffer.byteLength(asset.css)
+     if(bytes>maxFrame)throw Error('Los recursos adicionales superan 8 MiB por frame')
      if(asset.css)html+='<style data-rq-package>'+asset.css.replace(/<\/style/gi,'<\\/style')+'</style>'
      if(asset.js)html+='<script data-rq-package>'+asset.js.replace(/<\/script/gi,'<\\/script')+'</script>'
    }

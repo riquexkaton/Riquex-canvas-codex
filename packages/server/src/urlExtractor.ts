@@ -1375,7 +1375,7 @@ export async function inspectLocalPreview(params: {
   viewportPreset?: "desktop" | "tablet" | "mobile" | "custom";
   automatic?: { budget: number; width: number; region?: string; compact?: boolean; target?: string };
   isCancelled?: () => boolean;
-}): Promise<VisualReviewReport> {
+}): Promise<VisualReviewReport & { incomplete?: boolean }> {
   const startedAt = Date.now();
   const baseWidth = Math.max(200, Math.min(3840, Math.round(params.width ?? 1200)));
   const baseHeight = Math.max(200, Math.min(2160, Math.round(params.height ?? 780)));
@@ -1493,6 +1493,8 @@ export async function inspectLocalPreview(params: {
 
   const consoleErrors: string[] = [];
   const networkErrors: string[] = [];
+  const testedViewports: string[] = [];
+  const pending: Array<VisualReviewFinding & { status: "unverified" }> = [];
 
   try {
     const page = await context.newPage();
@@ -1526,33 +1528,61 @@ export async function inspectLocalPreview(params: {
     });
     await page.goto(params.url, { waitUntil: "domcontentloaded", timeout: 15000 });
     await page.waitForLoadState("networkidle", { timeout: 2200 }).catch(() => {});
-    await page.evaluate(() => document.fonts?.ready).catch(() => {});
     await page.waitForTimeout(110);
-    await page
-      .evaluate(
-        () =>
-          new Promise<void>((r) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => r()))
-          )
-      )
-      .catch(() => {});
 
-    if (params.isCancelled?.()) {
-      return {
-        url: params.url,
-        viewportWidth: multiDevice ? 1280 : baseWidth,
-        viewportHeight: multiDevice ? 720 : baseHeight,
-        scrollWidth: baseWidth,
-        scrollHeight: baseHeight,
-        durationMs: Date.now() - startedAt,
-        testedViewports: [],
-        screenshots: [],
-        findings: []
-      };
-    }
+    // A breakpoint can activate a new face. Wait for layout on both sides of
+    // font loading, with a host-side deadline even if a page suspends its rAF.
+    const settleViewport = async (viewport: string) => {
+      const unverified = (message: string) => pending.push({
+        viewport, message, severity: "warn", category: "integration", status: "unverified"
+      });
+      try {
+        await page.waitForFunction(async () => {
+          const paint = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          await paint();
+          // Below-the-fold images can remain pending forever without a scroll.
+          // Decode only embedded sources here, never additional remote resources.
+          const lazy = Array.from(document.images).filter(img =>
+            img.loading === "lazy" && !img.complete && !img.srcset && !img.closest("picture") &&
+            img.src.startsWith("data:image/") && img.getClientRects().length
+          ).slice(0, 32);
+          for (const img of lazy) img.loading = "eager";
+          await Promise.allSettled(lazy.map(img => img.decode()));
+          for (const img of lazy) img.loading = "lazy";
+          await document.fonts.ready;
+          await paint();
+          return document.fonts.status === "loaded";
+        }, undefined, { timeout: 2200, polling: 50 });
+        const failed = await page.evaluate(() => Array.from(document.fonts)
+          .filter(face => face.status === "error").map(face => face.family));
+        if (failed.length) unverified("No se pudieron cargar las fuentes " + [...new Set(failed)].join(", ").slice(0, 90));
+        // A staggered entrance may temporarily put controls outside an
+        // overflow clip. Let it finish before measuring the actual layout.
+        // Never advance the timeline or wait for loops and scroll scrubbing.
+        await page.waitForFunction(() => {
+          type Tween = {
+            isActive(): boolean; totalDuration(): number; repeat(): number; targets(): unknown[];
+            scrollTrigger?: unknown; parent?: { scrollTrigger?: unknown };
+          };
+          type Timeline = { getChildren(nested: boolean, tweens: boolean, timelines: boolean): Tween[] };
+          const timeline = (window as Window & { gsap?: { globalTimeline?: Timeline } }).gsap?.globalTimeline;
+          if (typeof timeline?.getChildren !== "function") return true;
+          const controls = "button,a[href],input,select,textarea,[role=button]";
+          return !timeline.getChildren(true, true, false).slice(0, 100).some(tween =>
+            !tween.scrollTrigger && !tween.parent?.scrollTrigger && tween.repeat() >= 0 &&
+            tween.totalDuration() <= 2.5 && tween.isActive() && tween.targets().slice(0, 60).some(el =>
+              el instanceof Element && el.getClientRects().length && (el.matches(controls) || el.querySelector(controls))));
+        }, undefined, { timeout: 2700, polling: 60 }).catch(() =>
+          unverified("No se pudo confirmar la posición final de los controles animados."));
+        return true;
+      } catch {
+        unverified("No se pudo confirmar que las fuentes y la vista terminaran de renderizarse.");
+        return false;
+      }
+    };
 
     // Quick scroll pass ONLY if the page has opacity:0 reveal blocks
-    const needsScrollTrigger = await page
+    const needsScrollTrigger = !params.isCancelled?.() && await page
       .evaluate(() => {
         if (document.documentElement.scrollHeight <= window.innerHeight + 80) return false;
         const els = document.querySelectorAll<HTMLElement>("section, article, main > div");
@@ -1578,6 +1608,7 @@ export async function inspectLocalPreview(params: {
     const stamp = Date.now();
     const screenshots: VisualReviewReport["screenshots"] = [];
     const dedupFindings = new Map<string, VisualReviewFinding & { viewports: Set<string> }>();
+    const sectionsBySize = new Map<string, { visible: number; absent: string[]; canReveal: boolean }>();
     let primaryScrollWidth = baseWidth;
     let primaryScrollHeight = baseHeight;
 
@@ -1585,10 +1616,11 @@ export async function inspectLocalPreview(params: {
       vpLabel: string,
       vpW: number,
       _vpH: number,
-      checkFold: boolean
+      checkFold: boolean,
+      compareSections = presets.length > 1
     ) => {
       const domAudit = await page.evaluate(
-        ({ isUltrawide, checkFold: doCheckFold }: { isUltrawide: boolean; checkFold: boolean }) => {
+        ({ isUltrawide, checkFold: doCheckFold, compareSections }: { isUltrawide: boolean; checkFold: boolean; compareSections: boolean }) => {
           const findings: Array<{
             severity: "error" | "warn";
             category:
@@ -1601,6 +1633,12 @@ export async function inspectLocalPreview(params: {
               | "ultrawide";
             selector?: string;
             message: string;
+            suggestedColor?: "#000" | "#fff";
+            opacityTarget?: string;
+            wrapTarget?: string;
+            fitTarget?: string;
+            verticalSpace?: { top: number; bottom: number; height: number; excess: number };
+            growTarget?: string;
           }> = [];
 
           const vw = window.innerWidth;
@@ -1610,29 +1648,47 @@ export async function inspectLocalPreview(params: {
           const scrollHeight = Math.max(docEl.scrollHeight, document.body?.scrollHeight ?? 0, vh);
 
           const describeEl = (el: Element): string => {
-            const tag = el.tagName.toLowerCase();
-            const id = el.id ? `#${el.id}` : "";
-            const cls =
-              typeof (el as HTMLElement).className === "string"
-                ? (el as HTMLElement).className
-                    .trim()
-                    .split(/\s+/)
-                    .filter((c) => c && !c.includes(":") && c.length < 28)
-                    .slice(0, 2)
-                    .map((c) => `.${c}`)
-                    .join("")
-                : "";
-            return `${tag}${id}${cls}`;
+            // Findings double as selectors for the next crop. Never focus the
+            // first similar card when the affected one is further down the page.
+            const unique = (selector: string) => {
+              const matches = document.querySelectorAll(selector);
+              return matches.length === 1 && matches[0] === el;
+            };
+            let path = "";
+            for (let node: Element | null = el; node; node = node.parentElement) {
+              const suffix = path ? ">" + path : "";
+              const id = "#" + CSS.escape(node.id) + suffix;
+              if (node.id && unique(id)) return id;
+              const tag = CSS.escape(node.localName);
+              // Prefer a unique component over a lone tag. Its class keeps a
+              // local fix scoped if another paragraph or grid appears later.
+              for (const cls of Array.from(node.classList).slice(0, 2)) {
+                if (cls.length > 36) continue;
+                const candidate = tag + "." + CSS.escape(cls) + suffix;
+                if (unique(candidate)) return candidate;
+              }
+              if (unique(tag + suffix)) return tag + suffix;
+              let index = 1;
+              for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+                if (prev.localName === node.localName) index++;
+              }
+              path = tag + ":nth-of-type(" + index + ")" + suffix;
+              if (unique(path)) return path;
+            }
+            return path;
           };
 
+          const hidden = new Map<HTMLElement, boolean>();
           const isHiddenAncestor = (el: HTMLElement): boolean => {
-            let cur: HTMLElement | null = el;
-            while (cur && cur !== document.body) {
-              const st = getComputedStyle(cur);
-              if (st.display === "none" || st.visibility === "hidden") return true;
-              cur = cur.parentElement;
-            }
-            return false;
+            const known = hidden.get(el);
+            if (known !== undefined) return known;
+            const st = getComputedStyle(el);
+            const skip = el.getAttribute("aria-hidden") === "true" || st.display === "none" ||
+              st.visibility === "hidden" || st.contentVisibility === "hidden" ||
+              st.clipPath === "inset(50%)" || st.clip === "rect(0px, 0px, 0px, 0px)" ||
+              (!!el.parentElement && isHiddenAncestor(el.parentElement));
+            hidden.set(el, skip);
+            return skip;
           };
 
           const isClippedHorizontallyByAncestor = (el: HTMLElement): boolean => {
@@ -1651,6 +1707,7 @@ export async function inspectLocalPreview(params: {
           // 1) Horizontal overflow (accurate culprit attribution, ignoring overflow-x:hidden children)
           if (scrollWidth > vw + 2) {
             const culprits: string[] = [];
+            let fitTarget: string | undefined;
             for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
               if (culprits.length >= 3) break;
               const r = el.getBoundingClientRect();
@@ -1658,6 +1715,12 @@ export async function inspectLocalPreview(params: {
               if (r.right > vw + 3 || r.left < -3) {
                 if (!isHiddenAncestor(el) && !isClippedHorizontallyByAncestor(el)) {
                   culprits.push(describeEl(el));
+                  if (culprits.length === 1 && el.matches("main,section,article,div") &&
+                      !el.closest('[aria-roledescription="carousel" i],.swiper,.slick-slider')) {
+                    const st = getComputedStyle(el);
+                    if (st.display === "grid" && st.position === "static" && st.transform === "none" &&
+                        st.minWidth.endsWith("px") && parseFloat(st.minWidth) > vw) fitTarget = culprits[0];
+                  }
                 }
               }
             }
@@ -1665,6 +1728,7 @@ export async function inspectLocalPreview(params: {
               severity: "error",
               category: "overflow",
               selector: culprits[0],
+              fitTarget,
               message: `Desborde horizontal: scrollWidth ${scrollWidth}px > viewport ${vw}px${
                 culprits.length > 0 ? ` (${culprits.join(", ")})` : ""
               }`
@@ -1675,8 +1739,8 @@ export async function inspectLocalPreview(params: {
           let brokenMediaCount = 0;
           let distortedCount = 0;
           for (const img of Array.from(document.querySelectorAll<HTMLImageElement>("img"))) {
+            if (isHiddenAncestor(img)) continue;
             const st = getComputedStyle(img);
-            if (st.display === "none" || st.visibility === "hidden") continue;
             if (!img.complete || img.naturalWidth === 0) {
               if (brokenMediaCount < 3) {
                 brokenMediaCount++;
@@ -1720,56 +1784,133 @@ export async function inspectLocalPreview(params: {
             });
           }
 
-          // 3) Clipped text inside overflow-hidden containers
-          let clipCount = 0;
-          const textEls = Array.from(
-            document.querySelectorAll<HTMLElement>("h1, h2, h3, h4, p, a, button, span, li, td, th")
-          ).slice(0, 220);
-          for (const el of textEls) {
-            if (clipCount >= 2) break;
-            const text = (el.innerText || "").trim();
-            if (text.length < 4 || isHiddenAncestor(el)) continue;
-            const st = getComputedStyle(el);
-            const overflowClippedY =
-              (st.overflowY === "hidden" || st.overflowY === "clip") &&
-              el.clientHeight > 8 &&
-              el.scrollHeight > el.clientHeight + 4;
-            const overflowClippedX =
-              (st.overflowX === "hidden" || st.overflowX === "clip") &&
-              st.textOverflow !== "ellipsis" &&
-              el.clientWidth > 16 &&
-              el.scrollWidth > el.clientWidth + 4;
-            if (overflowClippedY || overflowClippedX) {
-              clipCount++;
+          // 3) Sample actual text, not the concatenated text of each ancestor.
+          // A wrapper may set overflow while a child owns all the visible glyphs.
+          const texts = new Map<HTMLElement, string>();
+          const clipped = new Set<HTMLElement>();
+          const carousel = '[aria-roledescription="carousel" i],.swiper,.slick-slider';
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          const range = document.createRange();
+          for (let i = 0; i < 2400 && texts.size < 220; i++) {
+            const node = walker.nextNode();
+            if (!node) break;
+            const el = node.parentElement;
+            if (!el || !(el instanceof HTMLElement) || el.matches("script, style, noscript, option, textarea")) continue;
+            const text = node.nodeValue?.trim();
+            if (!text || isHiddenAncestor(el)) continue;
+            texts.set(el, (texts.get(el) || "") + text.slice(0, 36));
+            if (clipped.size >= 2 || text.length < 4) continue;
+            for (let box: HTMLElement | null = el; box && box !== document.documentElement; box = box.parentElement) {
+              if (clipped.has(box)) break;
+              const st = getComputedStyle(box);
+              if (st.textOverflow === "ellipsis" || Number(st.webkitLineClamp) > 0) break;
+              const cropX = (st.overflowX === "hidden" || st.overflowX === "clip") &&
+                box.clientWidth > 16 && box.scrollWidth > box.clientWidth + 4;
+              const cropY = (st.overflowY === "hidden" || st.overflowY === "clip") &&
+                box.clientHeight > 8 && box.scrollHeight > box.clientHeight + 4;
+              if (!cropX && !cropY) continue;
+              if (box !== el && el.closest(carousel)) break;
+              range.selectNodeContents(node);
+              const ink = range.getBoundingClientRect();
+              const rect = box.getBoundingClientRect();
+              // Direct lines after a break may be entirely below a fixed-height
+              // paragraph. Offstage descendants may instead belong to a slider.
+              const lostLine = box === el && cropY && ink.top >= rect.bottom &&
+                el.matches("p,li,dd,blockquote,pre") && !el.closest(carousel);
+              if (!ink.width || !ink.height || ink.left >= rect.right || ink.right <= rect.left ||
+                  (ink.top >= rect.bottom && !lostLine) || ink.bottom <= rect.top) continue;
+              const clippedX = cropX && (ink.left < rect.left - 4 || ink.right > rect.right + 4);
+              const clippedY = cropY && (ink.top < rect.top - 4 || ink.bottom > rect.bottom + 4);
+              if (!clippedX && !clippedY) continue;
+              clipped.add(box);
               findings.push({
                 severity: "warn",
                 category: "clipping",
-                selector: describeEl(el),
-                message: `Texto posiblemente recortado en "${text.slice(0, 36)}" (${el.scrollWidth}×${el.scrollHeight} en ${el.clientWidth}×${el.clientHeight})`
+                selector: describeEl(box),
+                wrapTarget: clippedX && !cropY && !el.closest("pre,code,textarea") ? describeEl(el) : undefined,
+                growTarget: clippedY && !cropX && box === el && el.matches("p,li,dd,blockquote") &&
+                  st.position === "static" && !el.closest(carousel + ",details,[aria-expanded],[aria-controls]") &&
+                  !el.querySelector("img,svg,video,button,input,canvas") ? describeEl(el) : undefined,
+                message: `Texto posiblemente recortado en "${text.slice(0, 36)}" (${box.scrollWidth}×${box.scrollHeight} en ${box.clientWidth}×${box.clientHeight})`
               });
+              break;
             }
           }
 
           // 4) Collapsed or stuck-invisible major sections
-          let hiddenSecCount = 0;
+          // A frame captured partway through a finite entrance has transient
+          // contrast. Use its explicit destination without advancing the page.
+          const entering = new Map<Element, number>();
+          for (const animation of document.getAnimations()) {
+            const effect = animation.effect;
+            if (!(effect instanceof KeyframeEffect) || !effect.target || effect.pseudoElement ||
+                animation.playState !== "running" || animation.playbackRate <= 0 ||
+                animation.timeline !== document.timeline) continue;
+            const timing = effect.getTiming();
+            if (timing.iterations !== 1 || timing.direction !== "normal") continue;
+            const frames = effect.getKeyframes();
+            const end = Number(frames.at(-1)?.opacity);
+            if (end > Number(frames[0]?.opacity)) entering.set(effect.target, end);
+          }
+          const controlled = new Set(Array.from(document.querySelectorAll("[aria-controls],[popovertarget]"))
+            .flatMap(el => (el.getAttribute("aria-controls") || el.getAttribute("popovertarget") || "").split(/\s+/).filter(Boolean)));
+          const conditional = carousel + ',[hidden],[inert],[aria-hidden="true"],[role="tabpanel"],[role="dialog"],dialog,details,nav,aside,[popover]';
+          // A hidden control, modal, animation or alternate layout may be waiting
+          // for an action. Retain the finding but do not force a visibility state.
+          const staticContent = (el: HTMLElement) => {
+            if (el.closest(conditional + ',button,summary,[aria-expanded],[aria-controls],[aria-live],[data-state],[data-aos],[data-animate],[onclick],[onmouseenter],[role="menu"],[role="tooltip"]')) return false;
+            for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+              if (controlled.has(cur.id) || /\b(?:modal|drawer|accordion|popover|carousel|slider|tooltip|reveal|desktop-only|mobile-only)\b/i.test(cur.id + " " + cur.className)) return false;
+              const st = getComputedStyle(cur);
+              if (st.position === "fixed" || st.position === "absolute" || st.animationName !== "none" ||
+                  st.transitionDuration.split(",").some(t => parseFloat(t) > 0) || cur.getAnimations().length) return false;
+            }
+            return true;
+          };
+          // Limit changes to a single static owner and its sole content branch.
+          // Restoring opacity on a shared wrapper could expose unrelated content.
+          const opacityOwner = (el: HTMLElement) => {
+            if (!staticContent(el)) return;
+            let owner: HTMLElement | undefined;
+            let isolated = true;
+            for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
+              const st = getComputedStyle(cur);
+              if (st.display !== "contents" && Number(st.opacity) < 1) {
+                if (owner || !isolated || cur.matches("html,body")) return;
+                owner = cur;
+              }
+              const parent: HTMLElement | null = cur.parentElement;
+              if (parent && (parent.childElementCount > 1 || Array.from(parent.childNodes)
+                .some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()))) isolated = false;
+            }
+            return owner;
+          };
+          const hiddenSections: HTMLElement[] = [];
           for (const sec of Array.from(
-            document.querySelectorAll<HTMLElement>("header, main, section, article, footer")
+            document.querySelectorAll<HTMLElement>("header, main, section, article, footer, h1")
           )) {
-            if (hiddenSecCount >= 2) break;
+            if (hiddenSections.length >= 2) break;
+            if (isHiddenAncestor(sec) || sec.closest(carousel) || hiddenSections.some(parent => parent.contains(sec))) continue;
             const st = getComputedStyle(sec);
-            if (st.display === "none") continue;
             const r = sec.getBoundingClientRect();
             const textLen = (sec.innerText || "").trim().length;
-            if (textLen > 12 && Number(st.opacity) < 0.08) {
-              hiddenSecCount++;
+            let opacity = 1;
+            for (let cur: HTMLElement | null = sec; cur; cur = cur.parentElement) {
+              const style = getComputedStyle(cur);
+              if (style.display !== "contents") opacity *= entering.get(cur) ?? Number(style.opacity);
+            }
+            if (textLen > (sec.localName === "h1" ? 0 : 12) && opacity < 0.08) {
+              hiddenSections.push(sec);
+              const owner = opacityOwner(sec);
               findings.push({
                 severity: "error",
                 category: "hidden-section",
                 selector: describeEl(sec),
-                message: `Sección invisible (opacity: ${st.opacity}) con contenido textual`
+                opacityTarget: owner ? describeEl(owner) : undefined,
+                message: `Sección invisible (opacity: ${opacity.toFixed(2)}) con contenido textual`
               });
-            } else if (textLen > 12 && r.height < 8) {
-              hiddenSecCount++;
+            } else if (textLen > 12 && sec.localName !== "h1" && st.display !== "contents" && r.height < 8) {
+              hiddenSections.push(sec);
               findings.push({
                 severity: "warn",
                 category: "hidden-section",
@@ -1780,73 +1921,88 @@ export async function inspectLocalPreview(params: {
           }
 
           // 5) WCAG AA text contrast check with real alpha compositing (top 2 worst offenders)
-          const parseRgba = (color: string): [number, number, number, number] | null => {
+          type RGBA = [number, number, number, number];
+          const colors = new Map<string, RGBA>();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 1;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          const parseRgba = (color: string): RGBA | null => {
+            const cached = colors.get(color);
+            if (cached) return cached;
             const m = color.match(
               /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)/i
             );
-            if (!m) return null;
-            return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1];
+            let rgba: RGBA;
+            if (m) {
+              rgba = [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1];
+            } else {
+              // CSSOM preserves OKLCH, Lab and color(). Ask Chromium for sRGB.
+              if (!ctx || !CSS.supports("color", color)) return null;
+              ctx.clearRect(0, 0, 1, 1);
+              ctx.fillStyle = color;
+              ctx.fillRect(0, 0, 1, 1);
+              const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+              rgba = [r, g, b, a / 255];
+            }
+            colors.set(color, rgba);
+            return rgba;
           };
           const relLum = (r: number, g: number, b: number): number => {
             const toLin = (v: number) => {
               const s = v / 255;
-              return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+              return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
             };
             return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
           };
-          const contrastRatio = (c1: [number, number, number], c2: [number, number, number]): number => {
+          const contrastRatio = (c1: RGBA, c2: RGBA): number => {
             const l1 = relLum(c1[0], c1[1], c1[2]);
             const l2 = relLum(c2[0], c2[1], c2[2]);
             return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
           };
-          const blendAlpha = (
-            fg: [number, number, number, number],
-            bg: [number, number, number]
-          ): [number, number, number] => {
-            const a = Math.max(0, Math.min(1, fg[3]));
-            return [
-              fg[0] * a + bg[0] * (1 - a),
-              fg[1] * a + bg[1] * (1 - a),
-              fg[2] * a + bg[2] * (1 - a)
-            ];
+          const over = (fg: RGBA, bg: RGBA, opacity = 1): RGBA => {
+            const back = bg[3] * (1 - fg[3]);
+            const alpha = fg[3] + back;
+            if (!alpha) return [0, 0, 0, 0];
+            const channel = (i: number) => (fg[i] * fg[3] + bg[i] * back) / alpha;
+            return [channel(0), channel(1), channel(2), alpha * opacity];
           };
-          const resolveBg = (el: HTMLElement): [number, number, number] | null => {
-            let cur: HTMLElement | null = el;
-            while (cur) {
+          const textContrast = (el: HTMLElement, color: RGBA, restore?: HTMLElement): number | null => {
+            let ink = color;
+            let paper: RGBA = [0, 0, 0, 0];
+            for (let cur: HTMLElement | null = el; cur; cur = cur.parentElement) {
               const st = getComputedStyle(cur);
-              if (st.backgroundImage && st.backgroundImage !== "none") return null;
-              const rgba = parseRgba(st.backgroundColor);
-              if (rgba && rgba[3] >= 0.85) return [rgba[0], rgba[1], rgba[2]];
-              cur = cur.parentElement;
+              if (st.display === "contents") continue;
+              const opacity = cur === restore ? 1 : entering.get(cur) ?? Number(st.opacity);
+              if (!opacity || st.mixBlendMode !== "normal" || st.filter !== "none") return null;
+              if (paper[3] < 1 && st.backgroundImage !== "none") return null;
+              const bg = parseRgba(st.backgroundColor);
+              if (!bg) return null;
+              // Opacity applies to the group, including its background.
+              ink = over(ink, bg, opacity);
+              paper = over(paper, bg, opacity);
             }
-            return [255, 255, 255];
+            const white: RGBA = [255, 255, 255, 1];
+            return contrastRatio(over(ink, white), over(paper, white));
           };
 
-          const lowContrast: Array<{ ratio: number; selector: string; text: string; min: number }> = [];
-          for (const el of Array.from(
-            document.querySelectorAll<HTMLElement>("h1, h2, h3, p, a, button")
-          ).slice(0, 120)) {
-            const text = (el.innerText || "").trim();
-            if (text.length < 3 || isHiddenAncestor(el)) continue;
+          const lowContrast: Array<{ ratio: number; el: HTMLElement; text: string; min: number }> = [];
+          for (const [el, text] of texts) {
+            if (text.length < 3 || el.closest(":disabled,[aria-disabled=true]")) continue;
             const r = el.getBoundingClientRect();
             if (r.width < 8 || r.height < 8) continue;
             const st = getComputedStyle(el);
-            const elOpacity = Number(st.opacity);
-            if (elOpacity < 0.2) continue;
-            const fg = parseRgba(st.color);
-            if (!fg || fg[3] < 0.25) continue;
-            const bg = resolveBg(el);
-            if (!bg) continue;
-            const effectiveFg = blendAlpha([fg[0], fg[1], fg[2], fg[3] * elOpacity], bg);
+            const fg = parseRgba(st.webkitTextFillColor || st.color);
+            if (!fg || !fg[3]) continue;
+            const ratio = textContrast(el, fg);
+            if (ratio === null) continue;
             const fontSize = parseFloat(st.fontSize) || 14;
             const fontWeight = parseInt(st.fontWeight, 10) || 400;
             const isLarge = fontSize >= 24 || (fontSize >= 18.66 && fontWeight >= 700);
             const minRatio = isLarge ? 3.0 : 4.5;
-            const ratio = contrastRatio(effectiveFg, bg);
-            if (ratio < minRatio - 0.35) {
+            if (ratio < minRatio) {
               lowContrast.push({
                 ratio,
-                selector: describeEl(el),
+                el,
                 text: text.slice(0, 32),
                 min: minRatio
               });
@@ -1854,15 +2010,56 @@ export async function inspectLocalPreview(params: {
           }
           lowContrast.sort((a, b) => a.ratio - b.ratio);
           for (const item of lowContrast.slice(0, 2)) {
+            const style = getComputedStyle(item.el);
+            const canRecolor = !style.webkitTextFillColor || style.webkitTextFillColor === style.color;
+            const black = canRecolor ? textContrast(item.el, [0, 0, 0, 1]) ?? 0 : 0;
+            const white = canRecolor ? textContrast(item.el, [255, 255, 255, 1]) ?? 0 : 0;
+            const owner = Math.max(black, white) < item.min ? opacityOwner(item.el) : undefined;
+            const ink = owner && parseRgba(style.webkitTextFillColor || style.color);
             findings.push({
               severity: "warn",
               category: "contrast",
-              selector: item.selector,
-              message: `Contraste bajo (${item.ratio.toFixed(1)}:1, mín ${item.min}:1) en "${item.text}"`
+              selector: describeEl(item.el),
+              opacityTarget: owner && ink && (textContrast(item.el, ink, owner) ?? 0) >= item.min ? describeEl(owner) : undefined,
+              suggestedColor: Math.max(black, white) < item.min ? undefined : black >= white ? "#000" : "#fff",
+              message: `Contraste bajo (${Math.floor(item.ratio * 100) / 100}:1, mín ${item.min}:1) en "${item.text}"`
             });
           }
 
           // 6) Direct button/link/heading overlap check
+          // A separate favourite toggle in the corner of a product photo
+          // can be intentional. Require independent hit areas, a decoded
+          // image, and no text covered by the toggle.
+          const photoToggle = (card: HTMLElement, toggle: HTMLElement) => {
+            if (!card.matches("button, a[href]") || !toggle.matches("button[aria-label][aria-pressed]") ||
+                !toggle.getAttribute("aria-label")?.trim() || !/^(true|false)$/.test(toggle.getAttribute("aria-pressed")!) ||
+                !toggle.querySelector("svg") || toggle.innerText.trim() || !card.innerText.trim() ||
+                !card.parentElement?.matches("article, li") || card.parentElement !== toggle.parentElement ||
+                card.matches(":disabled, [aria-disabled=true]") || toggle.matches(":disabled, [aria-disabled=true]")) return false;
+            const style = getComputedStyle(toggle);
+            if (style.position !== "absolute" || style.pointerEvents === "none" || getComputedStyle(card).pointerEvents === "none") return false;
+            const imgs = card.querySelectorAll("img");
+            if (imgs.length !== 1 || !imgs[0].naturalWidth || isHiddenAncestor(imgs[0])) return false;
+            const image = imgs[0].getBoundingClientRect(), box = toggle.getBoundingClientRect();
+            if (box.width > image.width / 3 || box.height > image.height / 2 ||
+                box.left < image.left || box.top < image.top || box.right > image.right || box.bottom > image.bottom ||
+                Math.min(box.left - image.left, image.right - box.right) > box.width ||
+                Math.min(box.top - image.top, image.bottom - box.bottom) > box.height) return false;
+            const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              if (!node.textContent?.trim()) continue;
+              range.selectNodeContents(node);
+              if (Array.from(range.getClientRects()).some(r => r.left < box.right && r.right > box.left &&
+                  r.top < box.bottom && r.bottom > box.top)) return false;
+            }
+            const ordinary = card.nextElementSibling === toggle && style.zIndex === "auto" && getComputedStyle(card).zIndex === "auto";
+            const hittable = (el: HTMLElement) => {
+              const r = el.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+              return x >= 0 && y >= 0 && x < vw && y < vh ? el.contains(document.elementFromPoint(x, y)) : ordinary;
+            };
+            return hittable(toggle) && hittable(card);
+          };
           let overlapCount = 0;
           const interactiveEls = Array.from(
             document.querySelectorAll<HTMLElement>("h1, h2, button, a")
@@ -1896,12 +2093,13 @@ export async function inspectLocalPreview(params: {
                 ) {
                   continue;
                 }
+                if (photoToggle(a, b) || photoToggle(b, a)) continue;
                 overlapCount++;
                 findings.push({
                   severity: "warn",
                   category: "overlap",
-                  selector: `${describeEl(a)} / ${describeEl(b)}`,
-                  message: `Solapamiento entre "${(a.innerText || "").trim().slice(0, 24)}" y "${(b.innerText || "").trim().slice(0, 24)}"`
+                  selector: describeEl(a),
+                  message: `Solapamiento con ${describeEl(b)} entre "${(a.innerText || "").trim().slice(0, 24)}" y "${(b.innerText || "").trim().slice(0, 24)}"`
                 });
               }
             }
@@ -1943,10 +2141,27 @@ export async function inspectLocalPreview(params: {
             }
             const sectionCount = document.querySelectorAll("section").length;
             if (sectionCount <= 2 && scrollHeight > vh + 8 && scrollHeight <= vh + 88) {
+              const main = document.querySelector("body > main");
+              let verticalSpace;
+              // Measure available padding on a normal-flow desktop layout.
+              // Keep the warning, even when all the excess can be reclaimed.
+              if (vw >= 960 && main && document.querySelectorAll("main").length === 1) {
+                const style = getComputedStyle(main), bounds = main.getBoundingClientRect();
+                const top = parseFloat(style.paddingTop), bottom = parseFloat(style.paddingBottom);
+                const excess = scrollHeight - vh;
+                if (style.writingMode === "horizontal-tb" && style.display === "grid" &&
+                    style.position === "static" && style.transform === "none" && style.overflowY === "visible" &&
+                    style.minHeight === "0px" && style.maxHeight === "none" && style.gridTemplateColumns.split(" ").length >= 2 &&
+                    main.scrollHeight <= main.clientHeight + 1 && Math.abs(bounds.bottom + scrollY - scrollHeight) < 1 &&
+                    top >= 16 && bottom >= 16 && top + bottom - excess >= 32) {
+                  verticalSpace = { top, bottom, height: scrollHeight, excess };
+                }
+              }
               findings.push({
                 severity: "warn",
                 category: "overflow",
                 selector: "body",
+                verticalSpace,
                 message: `Micro-scroll vertical innecesario (+${Math.round(scrollHeight - vh)}px sobre ${vh}px)`
               });
             }
@@ -1999,16 +2214,58 @@ export async function inspectLocalPreview(params: {
             }
           }
 
-          return { scrollWidth, scrollHeight, findings };
+          // A section hidden in just one layout deserves attention only when
+          // substantial content is absent, not when it moves to another layout.
+          const sections: Array<{ selector: string; absent: boolean; canReveal: boolean }> = [];
+          if (compareSections) {
+            const normalized = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+            let rendered: string | undefined;
+            for (const section of Array.from(document.querySelectorAll<HTMLElement>("section[id]")).slice(0, 80)) {
+              const heading = section.querySelector<HTMLElement>("h1,h2,h3");
+              if (!heading || !section.querySelector("p,li") || controlled.has(section.id) ||
+                  section.closest(conditional)) continue;
+              const title = normalized(heading.textContent || "");
+              if (title.length < 4 || normalized(section.textContent || "").length < 60) continue;
+              const absent = isHiddenAncestor(section);
+              if (absent) {
+                rendered ??= normalized(document.body.innerText);
+                if (rendered.includes(title)) continue;
+                const paragraph = normalized(section.querySelector("p,li")?.textContent || "");
+                if (paragraph.length > 24 && rendered.includes(paragraph)) continue;
+              } else if (!heading.getClientRects().length || isHiddenAncestor(heading)) continue;
+              const selector = "#" + CSS.escape(section.id);
+              if (document.querySelectorAll(selector).length !== 1) continue;
+              const st = getComputedStyle(section);
+              const canReveal = st.display === (absent ? "none" : "block") && st.visibility === "visible" &&
+                st.contentVisibility !== "hidden" && st.opacity === "1" && staticContent(section) &&
+                (absent || heading.checkVisibility({ opacityProperty: true, visibilityProperty: true })) &&
+                !!section.parentElement && !isHiddenAncestor(section.parentElement);
+              sections.push({ selector, absent, canReveal });
+            }
+          }
+          return { scrollWidth, scrollHeight, findings, sections };
         },
-        { isUltrawide: vpW >= 2560, checkFold }
+        { isUltrawide: vpW >= 2560, checkFold, compareSections }
       );
 
+      for (const section of domAudit.sections) {
+        const record = sectionsBySize.get(section.selector) ?? { visible: 0, absent: [] as string[], canReveal: true };
+        record.canReveal &&= section.canReveal;
+        if (section.absent) record.absent.push(vpLabel);
+        else record.visible++;
+        sectionsBySize.set(section.selector, record);
+      }
       let newExclusiveCount = 0;
       for (const f of domAudit.findings) {
         const key = `${f.category}|${f.selector ?? ""}|${f.message.replace(/\d+/g, "#")}`;
         const existing = dedupFindings.get(key);
         if (existing) {
+          if (existing.suggestedColor !== f.suggestedColor) delete existing.suggestedColor;
+          if (existing.opacityTarget !== f.opacityTarget) delete existing.opacityTarget;
+          if (existing.wrapTarget !== f.wrapTarget) delete existing.wrapTarget;
+          if (existing.growTarget !== f.growTarget) delete existing.growTarget;
+          if (existing.fitTarget !== f.fitTarget) delete existing.fitTarget;
+          if (JSON.stringify(existing.verticalSpace) !== JSON.stringify(f.verticalSpace)) delete existing.verticalSpace;
           existing.viewports.add(vpLabel);
         } else {
           newExclusiveCount++;
@@ -2082,18 +2339,11 @@ export async function inspectLocalPreview(params: {
       const vp = presets[idx];
       if (idx > 0) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
-        await page
-          .evaluate(
-            () =>
-              new Promise<void>((r) => {
-                window.scrollTo(0, 0);
-                requestAnimationFrame(() => requestAnimationFrame(() => r()));
-              })
-          )
-          .catch(() => {});
+        await page.evaluate(() => window.scrollTo(0, 0));
       }
-
+      if (!await settleViewport(vp.label)) continue;
       const dims = await runDomAuditAtViewport(vp.label, vp.width, vp.height, Boolean(vp.checkFold));
+      testedViewports.push(vp.label);
       if (idx === 0) {
         primaryScrollWidth = dims.scrollWidth;
         primaryScrollHeight = dims.scrollHeight;
@@ -2116,7 +2366,8 @@ export async function inspectLocalPreview(params: {
             await control.hover({timeout:600}).catch(() => consoleErrors.push("Control inaccesible al puntero"));
             await control.focus({timeout:600}).catch(() => consoleErrors.push("Control sin foco"));
             await page.waitForTimeout(150);
-            await runDomAuditAtViewport(vp.label + " (foco)",vp.width,vp.height,false);
+            // Focus is an interaction sample of the same layout, not a separate size.
+            await runDomAuditAtViewport(vp.label + " (foco)",vp.width,vp.height,false,false);
             await page.evaluate(() => { (document.activeElement as HTMLElement)?.blur?.(); window.scrollTo(0,0); });
             await page.mouse.move(0,0);
           }
@@ -2151,6 +2402,14 @@ export async function inspectLocalPreview(params: {
         viewport: Array.from(viewports).join(", ")
       })
     );
+    for (const [selector, record] of sectionsBySize) {
+      if (record.visible && record.absent.length) allFindings.push({
+        severity: "warn", category: "hidden-section", selector, viewport: record.absent.join(", "),
+        revealTarget: record.canReveal && record.visible + record.absent.length === presets.length ? selector : undefined,
+        message: "La sección desaparece en este tamaño. Comprueba si el contenido sigue disponible en una vista alternativa."
+      });
+    }
+    allFindings.push(...pending);
     for (const msg of consoleErrors) {
       allFindings.push({ severity: "error", category: "console", message: `Error JS/Consola: ${msg}` });
     }
@@ -2168,7 +2427,8 @@ export async function inspectLocalPreview(params: {
       scrollWidth: primaryScrollWidth,
       scrollHeight: primaryScrollHeight,
       durationMs: Date.now() - startedAt,
-      testedViewports: presets.map((p) => p.label),
+      testedViewports,
+      incomplete: pending.length > 0 || testedViewports.length !== presets.length,
       screenshots,
       findings: allFindings.sort((a,b)=>Number(b.severity==="error")-Number(a.severity==="error"))
     };
@@ -2252,6 +2512,16 @@ export async function workspaceThumbnail(url: string, width: number, height: num
     const viewport = page.viewportSize()!;
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 10000 });
     await page.waitForLoadState("networkidle", { timeout: 1200 }).catch(() => {});
+    // Network idle can time out before a font swaps in. Reject a stalled capture
+    // so the panel keeps its live preview instead of caching fallback glyphs.
+    const waitForFonts = () => page.waitForFunction(async () => {
+      await document.fonts.ready;
+      if (Array.from(document.fonts).some(face => face.status === "error")) {
+        throw Error("No se pudo cargar una fuente de la miniatura");
+      }
+      return true;
+    }, undefined, { timeout: 2000 });
+    await waitForFonts();
     if (fullPage) {
       // Ask the same bridge that sizes static boards, including its vh overrides.
       // An unavailable bridge must fall back to the real document, never a cropped image.
@@ -2266,6 +2536,8 @@ export async function workspaceThumbnail(url: string, width: number, height: num
         window.postMessage({ type: "rq:set-full-height", enabled: true, baseViewportHeight }, "*");
       }), height);
       await page.setViewportSize(viewport);
+      // Height-dependent styles can request another face after resizing.
+      await waitForFonts();
     }
     const session = await context.newCDPSession(page);
     const shot = await session.send("Page.captureScreenshot", {

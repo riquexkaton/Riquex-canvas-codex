@@ -3,13 +3,24 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {applyChanges,review,submit} from './review.mjs'
+import {applyChanges,compactFindings,review,submit} from './review.mjs'
 import {prepare,dependencies,requirementsFromPrompt} from './kit.mjs'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-quality-'))
 const {workspace}=await import('./core.mjs')
 test.after(closeCaptureBrowser)
 const page=(body,css='')=>'<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0}'+css+'</style></head><body>'+body+'</body></html>'
+test('La muestra de hallazgos conserva otras causas y no altera el listado completo',()=>{
+ const images=Array.from({length:12},(_,i)=>({category:'integration',message:'Player · #slide-'+i+' · Imagen rota'}))
+ const scroll={category:'integration',message:'HTML · Lenis · Sin recorrido'}
+ const crop={category:'clipping',message:'Texto recortado'}
+ const all=[...images,scroll,crop]
+ const sample=compactFindings(all)
+ assert.equal(sample.length,8)
+ assert.deepEqual(sample.slice(0,3),[images[0],crop,scroll])
+ assert.deepEqual(all,[...images,scroll,crop])
+ assert.deepEqual(compactFindings([images[0],scroll,crop]),[images[0],scroll,crop])
+})
 const result=r=>JSON.parse(r.content[0].text)
 const finish=(w,{id,ticket})=>review(w,{id,ticket,action:'finish'}).then(result)
 const patch=(w,{id,ticket},before,after)=>review(w,{id,ticket,action:'patch',patches:[{before,after}]}).then(result)
@@ -239,4 +250,53 @@ test('30 · Detecta una nueva regresión en otro tamaño tras corregir',async()=
  assert.ok(b.delta.new)
  assert.ok(b.delta.resolved)
  assert.equal((await finish(w,b)).quality,'pending')
+})
+test('31 · Inspeccionar el recorte móvil deja evidencia para comprobar el arreglo',async()=>{
+ const w=await workspace('inspect-repair')
+ const first=result(await submit(w,{html:overflow}))
+ const inspect=target=>review(w,{action:'inspect',region:'main',id:first.id,ticket:first.ticket,target})
+ await assert.rejects(inspect('999×999'),/scope/)
+ assert.match(result(await inspect('390×820')).view,/390×820/)
+ const second=await patch(w,first,'650px','100%')
+ assert.ok(second.delta.resolved)
+ assert.match(second.evidence[0][0],/390×820/)
+ assert.equal((await finish(w,second)).quality,'checked')
+})
+test('32 · Una regresión en el último pase conserva la corrección ya comprobada',async()=>{
+ const w=await workspace('best-pass')
+ const {id}=await w.save({html:page('<main>Inicio</main>','main{width:1700px}')})
+ const response=await w.request('api/prototypes/'+id+'/visual-review','POST',{mode:'fix'})
+ const first=JSON.parse(response.message.split('\n')[1])
+ assert.match((await w.context(id,{ticket:first.ticket})).html,/1700px/)
+ const clean=await patch(w,first,'1700px','100%')
+ assert.equal(clean.total,0)
+ const broken=await patch(w,clean,'Inicio','Inicio<script>throw Error("Fallo")</script>')
+ const published=await finish(w,broken)
+ assert.equal(published.quality,'restored')
+ assert.equal(published.publishedPass,2)
+ assert.equal(published.pending,0)
+ assert.ok(published.metrics.corrections.resolved>0)
+ assert.equal(published.metrics.corrections.introduced,0)
+ const ctx=await w.context(id,{recovery:true})
+ assert.match(ctx.html,/width:100%/)
+ assert.doesNotMatch(ctx.html,/Fallo/)
+ assert.match(ctx.recovery.html,/Fallo/)
+ assert.equal(ctx.recovery.baseVersion,ctx.baseVersion)
+ assert.equal((await w.panelState()).prototypes.find(p=>p.id===id).review.finding,undefined)
+})
+test('33 · Un fallo en HTML no oculta una regresión de Player en el mismo selector',async()=>{
+ const w=await workspace('distinct-documents')
+ const original=page('<p>Original</p>')
+ const {id}=await w.save({html:original})
+ const finding=mode=>({category:'integration',viewport:'1200×780',severity:'error',selector:'button',
+   mode,check:'click button',message:mode+' · click button · fallo'})
+ w.inspectDraft=async html=>({screenshots:[{path:import.meta.filename}],findings:
+   /ambos/.test(html)?[finding('HTML'),finding('Player')]:[finding('HTML')]})
+ const a=result(await submit(w,{id,html:page('<p>Uno</p>')}))
+ const b=await patch(w,a,'Uno','ambos')
+ assert.deepEqual(b.delta,{new:1,persistent:1,resolved:0})
+ const final=await finish(w,b)
+ assert.equal(final.quality,'restored')
+ assert.equal(final.pending,1)
+ assert.equal(await w.html(id),original)
 })

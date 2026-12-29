@@ -121,6 +121,16 @@ pre,
   opacity: .43;
 }
 
+/* Keep the viewport still when focusing tools near the bottom of a short panel. */
+@media (max-height: 600px) {
+  .rq-tool-rail .cs-vertical-text { max-height: max(0px, calc(100dvh - 470px)) }
+}
+@media (max-height: 470px) {
+  .rq-tool-rail { overflow-y: auto; overscroll-behavior: contain; gap: 6px }
+  .rq-tool-rail > nav { min-height: 40px }
+  .rq-tool-rail .cs-vertical-text { display: none }
+}
+
 /* Subtle M3 scrollbar */
 ::-webkit-scrollbar {
   width: 5px;

@@ -50,6 +50,9 @@ function StatusChip({ status }: { status: CanvasComment["status"] }) {
 export function TopShellDrawer() {
   const collapsedMeasureRef = useRef<HTMLDivElement>(null);
   const expandedMeasureRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const [collapsedWidth, setCollapsedWidth] = useState(176);
   const [expandedHeight, setExpandedHeight] = useState(220);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -98,6 +101,20 @@ export function TopShellDrawer() {
   );
 
   const isOpen = topDrawerTab !== null;
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    openerRef.current = opener instanceof HTMLElement && opener !== document.body ? opener : null;
+    closeRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  const closeDrawer = () => {
+    setTopDrawerTab(null);
+    requestAnimationFrame(() => {
+      const opener = openerRef.current;
+      (opener?.isConnected ? opener : pillRef.current)?.focus({ preventScroll: true });
+    });
+  };
   const scopedProtos = activeConversationId
     ? prototypes.filter((p) => p.linkedConversationId === activeConversationId)
     : [];
@@ -277,7 +294,7 @@ export function TopShellDrawer() {
   const compact = targetWidth < 310;
 
   return (
-    <div className="pointer-events-none absolute left-0 right-0 top-0 z-30 flex justify-center">
+    <div className={`pointer-events-none absolute left-0 right-0 top-0 flex justify-center ${isOpen ? "z-[65]" : "z-30"}`}>
       <div
         ref={collapsedMeasureRef}
         aria-hidden="true"
@@ -306,6 +323,7 @@ export function TopShellDrawer() {
             {!isOpen && (
               <motion.button
                 key="top-pill"
+                ref={pillRef}
                 type="button"
                 onClick={() => setTopDrawerTab("comments")}
                 initial={{ opacity: 0 }}
@@ -334,13 +352,20 @@ export function TopShellDrawer() {
               <motion.div
                 ref={expandedMeasureRef}
                 key="top-drawer"
+                role="region"
+                aria-label="Hilos de comentarios"
+                onKeyDown={e => {
+                  if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                  e.stopPropagation();
+                  closeDrawer();
+                }}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 style={{ width: targetWidth, x: "-50%" }}
-                className="absolute left-1/2 top-0 flex max-h-[440px] flex-col p-3.5"
+                className="absolute left-1/2 top-0 flex max-h-[min(440px,calc(100dvh-72px))] flex-col p-3.5"
               >
-                <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="mb-2.5 flex shrink-0 flex-wrap items-center gap-1.5">
                     <span className="mr-auto text-[12.5px] font-semibold text-[var(--cs-ink)]">Comentarios</span>
                     {pendingLinked.length > 0 && (
                       <button
@@ -374,16 +399,17 @@ export function TopShellDrawer() {
                       </button>
                     )}
                     <button
+                      ref={closeRef}
                       type="button"
                       title="Cerrar comentarios"
-                      onClick={() => setTopDrawerTab(null)}
+                      onClick={closeDrawer}
                       className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                 </div>
                 {error && <p role="alert" className="mb-2 text-[11.5px] text-[var(--cs-coral)]">{error}</p>}
-                <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
                   {visibleComments.length === 0 && (
                     <div className="os-squircle rounded-[18px] bg-[var(--cs-surface)] p-5 text-center text-[11.5px] text-[var(--cs-ink-3)]">
                       Presiona <kbd className="rounded bg-[var(--cs-shell)] px-1.5 py-0.5 font-mono">C</kbd> y haz clic sobre cualquier elemento para comentar.
@@ -421,26 +447,42 @@ export function TopShellDrawer() {
                       </form>
                     );
                     return (
-                      <div
-                        key={c.id}
-                        onClick={() => {
-                          if (busy) return;
-                          setSelectedCommentId(c.id);
-                          setTopDrawerTab(null);
-                          if (proto) requestFocusPrototype(proto.id);
-                        }}
-                        className={`os-squircle cursor-pointer rounded-[18px] bg-[var(--cs-surface)] transition hover:bg-[var(--cs-surface-high)] ${compact ? "p-2" : "p-3"}`}
-                      >
-                        <div className="mb-1.5 flex items-center justify-between gap-1">
-                          <div className="flex min-w-0 items-center gap-1.5">
+                      <div key={c.id} className="os-squircle grid grid-cols-[minmax(0,1fr)_auto] rounded-[18px] bg-[var(--cs-surface)] transition hover:bg-[var(--cs-surface-high)]">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Abrir comentario${proto ? " en " + proto.title : ""}. ${c.body}`}
+                          onClick={() => {
+                            setSelectedCommentId(c.id);
+                            setTopDrawerTab(null);
+                            if (proto) requestFocusPrototype(proto.id);
+                          }}
+                          className={`os-squircle col-span-full row-span-2 row-start-1 grid min-w-0 grid-cols-subgrid gap-y-1.5 rounded-[inherit] text-left ${compact ? "p-2" : "p-3"}`}
+                        >
+                          <span className="flex h-6 min-w-0 items-center gap-1.5">
                             <StatusChip status={c.status} />
                             {proto && !compact && (
                               <span className="truncate text-[10.5px] text-[var(--cs-ink-2)]">
                                 {proto.title}
                               </span>
                             )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                          </span>
+                          <span className="col-span-full min-w-0">
+                            {proto && compact && <span className="mb-1 block truncate text-[10.5px] text-[var(--cs-ink-2)]">{proto.title}</span>}
+                            <span className="block whitespace-pre-wrap wrap-anywhere text-[12px] leading-snug text-[var(--cs-ink)]">{c.body}</span>
+                            {c.replies.length > 0 && (
+                              <span className="mt-1 block whitespace-pre-wrap wrap-anywhere text-[11.5px] text-[var(--cs-ink-2)]">
+                                {c.replies.at(-1)?.body}
+                              </span>
+                            )}
+                            {c.dom && (
+                              <code className="mt-1.5 block truncate font-mono text-[10px] text-[var(--cs-ink-2)]">
+                                &lt;{c.dom.tagName}&gt; {c.dom.selector}
+                              </code>
+                            )}
+                          </span>
+                        </button>
+                        <div className={`col-start-2 row-start-1 flex self-start ${compact ? "mr-2 mt-2" : "mr-3 mt-3 gap-0.5"}`}>
                             {canDispatchComment(c) && (
                               <button type="button" disabled={busy} title="Enviar a Codex"
                                 onClick={() => void handleDispatch(c.id)}
@@ -473,20 +515,7 @@ export function TopShellDrawer() {
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
-                          </div>
                         </div>
-                        {proto && compact && <p className="mb-1 truncate text-[10.5px] text-[var(--cs-ink-2)]">{proto.title}</p>}
-                        <p className="whitespace-pre-wrap wrap-anywhere text-[12px] leading-snug text-[var(--cs-ink)]">{c.body}</p>
-                        {c.replies.length > 0 && (
-                          <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-[11.5px] text-[var(--cs-ink-2)]">
-                            {c.replies.at(-1)?.body}
-                          </p>
-                        )}
-                        {c.dom && (
-                          <code className="mt-1.5 block truncate font-mono text-[10px] text-[var(--cs-ink-2)]">
-                            &lt;{c.dom.tagName}&gt; {c.dom.selector}
-                          </code>
-                        )}
                       </div>
                     );
                   })}

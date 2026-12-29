@@ -82,6 +82,7 @@ export function CommentThreadPopover() {
   const bubbleRef = useRef<HTMLDivElement>(null);
   const arrowRef = useRef<SVGSVGElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const comment =
     selectedCommentId && !draftComment && !topDrawerTab
@@ -94,7 +95,9 @@ export function CommentThreadPopover() {
     middleware: [
       offset(12),
       flip({ padding: 14 }),
-      shift({ padding: 14 }),
+      // Leave the bottom launcher clear, including when the thread must
+      // cross its marker to fit inside a short board.
+      shift({ padding: { top: 14, bottom: 44, left: 14, right: 14 }, crossAxis: true }),
       arrow({ element: arrowRef, padding: 20 })
     ],
     whileElementsMounted: autoUpdate
@@ -142,6 +145,21 @@ export function CommentThreadPopover() {
     window.addEventListener("mousedown", onDown, true);
     return () => window.removeEventListener("mousedown", onDown, true);
   }, [comment, setSelectedCommentId]);
+
+  useLayoutEffect(() => {
+    if (!comment) return;
+    const opener = document.activeElement;
+    returnFocus.current = null;
+    if (opener instanceof HTMLButtonElement && opener.matches(":focus-visible")) {
+      returnFocus.current = opener.closest(".rq-dock-top") ? document.getElementById("rq-comments-toggle") : opener;
+      textareaRef.current?.focus({ preventScroll: true });
+    }
+  }, [comment?.id]);
+
+  const closeThread = () => {
+    setSelectedCommentId(null);
+    returnFocus.current?.focus({ preventScroll: true });
+  };
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -235,7 +253,13 @@ export function CommentThreadPopover() {
 
   return (
     <AnimatePresence>
-      <div ref={refs.setFloating} style={floatingStyles} className="z-50">
+      <div ref={refs.setFloating} style={floatingStyles} className="z-[65]"
+        role="dialog" aria-label="Hilo de comentarios"
+        onKeyDown={e => {
+          if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+          e.stopPropagation();
+          closeThread();
+        }}>
         <motion.div
           ref={bubbleRef}
           key={`thread-${comment.id}`}
@@ -254,9 +278,9 @@ export function CommentThreadPopover() {
             fill="var(--rq-raised-menu)"
           />
 
-          <div className="os-squircle flex w-[310px] max-w-[92vw] flex-col rounded-[26px] rq-floating-menu px-4 pb-3 pt-3">
+          <div className="os-squircle flex w-[310px] max-w-[calc(100vw-96px)] max-h-[calc(100dvh-84px)] flex-col rounded-[26px] rq-floating-menu px-4 pb-3 pt-3">
             {/* Compact Header: Status + Quick Actions */}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex shrink-0 items-center justify-between gap-1">
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${statusInfo.className}`}
               >
@@ -302,7 +326,7 @@ export function CommentThreadPopover() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedCommentId(null)}
+                  onClick={closeThread}
                   title="Cerrar"
                   className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--cs-ink-3)] hover:bg-[var(--cs-shell)] hover:text-[var(--cs-ink)]"
                 >
@@ -312,7 +336,7 @@ export function CommentThreadPopover() {
             </div>
 
             {/* Comment Body & Thread Replies */}
-            <div className="mt-2.5 max-h-[220px] space-y-2 overflow-y-auto pr-0.5">
+            <div className="mt-2.5 min-h-0 max-h-[220px] space-y-2 overflow-y-auto overscroll-contain pr-0.5">
               <p className="whitespace-pre-wrap wrap-anywhere text-[12.5px] leading-relaxed text-[var(--cs-ink)]">
                 {comment.body}
               </p>
@@ -346,7 +370,7 @@ export function CommentThreadPopover() {
             {/* Borderless Follow-Up Input */}
             <form
               onSubmit={handleReplySubmit}
-              className="mt-2.5 flex items-end gap-2 border-t border-[var(--cs-outline)]/45 pt-2"
+              className="mt-2.5 flex shrink-0 items-end gap-2 border-t border-[var(--cs-outline)]/45 pt-2"
             >
               <textarea
                 ref={textareaRef}
@@ -357,11 +381,10 @@ export function CommentThreadPopover() {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     void handleReplySubmit();
-                  } else if (e.key === "Escape") {
-                    setSelectedCommentId(null);
                   }
                 }}
                 placeholder="Responder en este hilo…"
+                aria-label="Responder en este hilo"
                 className="w-full resize-none border-0 bg-transparent text-[12px] leading-snug text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
               />
               <motion.button

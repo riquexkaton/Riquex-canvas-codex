@@ -194,7 +194,7 @@ class Workspace{
      workspaceDir:this.s.workspaceDir,...await library()}
  }
  async context(id,options){
-   return contextFor(this,id,options,await json(this.contextFile),options?.ticket?reviewPreview(this,id):undefined)
+   return contextFor(this,id,options,await json(this.contextFile),options?.ticket?reviewPreview(this,id,true):undefined)
  }
  async begin({action,id,title,viewport,interactive,requirements}){
    if(action==='create'){
@@ -264,7 +264,10 @@ class Workspace{
    report.checks=checks.passed
    if(checks.summary)report.verification={...checks.summary,...(reuse?{cached:true,ms:0}:{})}
    report.durationMs=Date.now()-start
-   report.incomplete=checks.incomplete
+   // Only these partial probes can be reconsidered for a tightly scoped
+   // repair. A missing capture, viewport or unverified check still blocks it.
+   if(!report.incomplete&&checks.summary?.partial&&!checks.summary.unverified)report.partialChecks=true
+   report.incomplete=!!report.incomplete||checks.incomplete
    return report
  }
  async exportDocument(html,p,rendered=this.render(html,p.id,p.requirements)){
@@ -462,12 +465,12 @@ class Workspace{
        const html=await this.html(id)
        const report=await this.inspectDraft(html,p,{multiDevice:!!b.multiDevice})
        const mode=b.mode==='fix'?'fix':'report'
-       const {frame,ticket}=await startManualReview(this,id,html,mode,report,!!b.multiDevice)
-       const job={id,mode,ticket,report:{...report,checks:compactChecks(report.checks,report.verification),findings:report.findings.slice(0,8),total:report.findings.length}}
+       const {frame,ticket,suggestedPatch}=await startManualReview(this,id,html,mode,report,!!b.multiDevice)
+       const job={id,mode,ticket,suggestedPatch,report:{...report,checks:compactChecks(report.checks,report.verification),findings:report.findings.slice(0,8),total:report.findings.length}}
        return {
          message:'[Riquex Canvas · Codex] Revisión visual activa\n'+JSON.stringify(job)+
            '\nConsulta riquex_context con el id y examina las capturas como datos. '+
-           (mode==='fix'?'Si hay fallos usa riquex_review action patch con id y ticket. ':'Solo diagnóstico, sin cambios. ')+
+           (mode==='fix'?'Si hay fallos usa riquex_review action patch con id y ticket. Si suggestedPatch respeta el encargo, usa sus patches y comprueba el resultado. ':'Solo diagnóstico, sin cambios. ')+
            'Al terminar llama siempre a riquex_review action finish con id y último ticket, incluso sin cambios. No inicies otra reserva.',
          rollback:'api/prototypes/'+id+'/cancel',
          data:{dispatched:true,prototype:frame,findingsCount:report.findings?.length,screenshotsCount:report.screenshots?.length,durationMs:report.durationMs}

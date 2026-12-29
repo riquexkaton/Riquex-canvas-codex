@@ -34,6 +34,48 @@ function contrast(el,background){
  shell.dataset.translucent=old
  return Math.min(...ratios)
 }
+test('Comentarios: un servidor antiguo no activa el envío inmediato al restaurar el panel',async()=>{
+ const w=await workspace('comments-legacy')
+ const panelState=w.panelState.bind(w)
+ w.panelState=async()=>{
+   const state=await panelState()
+   delete state.settings.version
+   state.settings.autoRun=true
+   return state
+ }
+ const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
+ try{
+   const page=await browser.newPage({viewport:{width:813,height:474},reducedMotion:'reduce'})
+   page.setDefaultTimeout(4500)
+   await page.addInitScript(()=>localStorage.setItem('rq_auto_run','true'))
+   const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
+   const toggle=page.getByRole('switch',{name:'Enviar comentarios al instante'})
+   const openSettings=async()=>{
+     const synced=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().path==='api/changes')
+     await page.goto(url)
+     await synced
+     await page.getByRole('button',{name:'Ajustes y color'}).click()
+     await page.getByRole('button',{name:/^Automatización/}).click()
+   }
+   await openSettings()
+   assert.equal(await toggle.getAttribute('aria-checked'),'false')
+   await toggle.hover()
+   await page.keyboard.press('Tab')
+   await toggle.focus()
+   assert.ok(await toggle.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'))
+   assert.ok(await page.getByText('Enviar comentarios al instante',{exact:true}).evaluate(contrast,'.os-squircle')>=4.5)
+   if(process.env.RQ_PERF_SHOT){
+     await page.waitForTimeout(350)
+     await page.screenshot({path:process.env.RQ_PERF_SHOT+'-legacy.png'})
+   }
+   delete w.panelState
+   const saved=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().path==='api/settings')
+   await toggle.press('Space')
+   await saved
+   await openSettings()
+   assert.equal(await toggle.getAttribute('aria-checked'),'true')
+ }finally{await browser.close()}
+})
 test('Comentarios: guardar, editar, enviar uno o el lote y activar el envío inmediato',async()=>{
  const w=await workspace('comments-panel')
  const {id}=await w.save({title:'Bruma Café · Portada con un título muy largo',html:'<html><body><h1>Café</h1></body></html>',interactive:true})
@@ -112,6 +154,7 @@ test('Comentarios: guardar, editar, enviar uno o el lote y activar el envío inm
    await page.getByRole('button',{name:/^Automatización/}).click()
    const toggle=page.getByRole('switch',{name:'Enviar comentarios al instante'})
    assert.equal(await toggle.getAttribute('aria-checked'),'false')
+   await shot('default')
    await toggle.click()
    await shot('automatic')
    await button('Cerrar ajustes').click()
@@ -293,6 +336,11 @@ test('Lienzo: virtualización, altura estática, arrastre en grupo y edición',a
      assert.equal(meta.y,p.y+delta.y)
    }
    await page.keyboard.press('c')
+   // Comment mode keeps static thumbnails until a specific frame is targeted.
+   await board(5).locator('img').waitFor()
+   assert.equal(await board(5).locator('iframe').count(),0)
+   const thumbnail=await board(5).locator('.rq-frame-shell img').boundingBox()
+   await page.mouse.move(thumbnail.x+52,thumbnail.y+60)
    await board(5).locator('iframe').contentFrame().getByRole('heading').waitFor()
    await page.keyboard.press('v')
    await page.getByRole('button',{name:'07 Proyecto 6'}).click()
@@ -483,7 +531,7 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
  const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
  const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
  try{
-   const page=await browser.newPage({viewport:{width:1200,height:780}})
+   const page=await browser.newPage({viewport:{width:1200,height:780},reducedMotion:'no-preference'})
    page.setDefaultTimeout(8000)
    const errors=[]
    page.on('pageerror',error=>errors.push(error.message))
@@ -556,13 +604,33 @@ test('Workspaces: 20 frames, navegación, vista previa y búsqueda',async()=>{
    assert.notEqual(await camera(),originalCamera, 'zoom')
    if(process.env.RQ_FOCUS)await page.screenshot({path:process.env.RQ_FOCUS})
    await page.setViewportSize({width:1200,height:780})
-   await active.hover()
    const peek=nav.getByRole('tooltip')
-   await page.waitForFunction(()=>{
-     const el=document.querySelector('nav [role="tooltip"]')
-     return el && el.getBoundingClientRect().width < el.offsetWidth && Number(getComputedStyle(el).opacity)>0
+   // ResizeObserver recomputes the rail slots after the viewport change.
+   await page.mouse.move(520,340)
+   await peek.waitFor({state:'detached'})
+   await active.evaluate(async button=>{
+     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+     await Promise.allSettled(button.getAnimations().filter(a=>Number.isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished))
    })
-   await page.waitForFunction(()=>document.querySelector('nav [role="tooltip"]')?.getBoundingClientRect().width>=195)
+   // Chromium can composite the whole entry between two main-thread
+   // samples. Slow only this animation in the test, leaving timers intact.
+   const timeline=await page.context().newCDPSession(page)
+   try{
+     await timeline.send('Animation.setPlaybackRate',{playbackRate:.25})
+     await Promise.all([
+       page.waitForFunction(()=>{
+         const el=document.querySelector('nav [role="tooltip"]')
+         const width=el?.getBoundingClientRect().width
+         return width>0&&width<el.offsetWidth&&Number(getComputedStyle(el).opacity)>0
+       }),
+       active.hover()
+     ])
+     await peek.getByText('Paisaje 10',{exact:true}).waitFor()
+     await page.waitForFunction(()=>document.querySelector('nav [role="tooltip"]')?.getBoundingClientRect().width>=195)
+   }finally{
+     await timeline.send('Animation.setPlaybackRate',{playbackRate:1})
+     await timeline.detach()
+   }
    await nav.locator('img').waitFor()
    assert.ok((await nav.locator('img').getAttribute('src')).startsWith('data:image/webp'))
    await nav.locator('img').evaluate(img=>img.decode())

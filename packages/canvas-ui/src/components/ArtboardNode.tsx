@@ -5,7 +5,7 @@ import { useThumbnail } from "../lib/previewQueue";
 import { FormatEditor } from "./format/FormatEditor";
 import { formatPreview } from "./format/preview";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { NodeResizer, useReactFlow, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
+import { NodeResizer, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import { AppWindow, Layers, Loader2, MoreHorizontal, RotateCw, ScanEye } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import type { CanvasComment, PrototypeMeta } from "@riquex/shared";
@@ -13,7 +13,8 @@ import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch, usePreviewDocument } from "../lib/api";
 import { LiquidIslands } from "./LiquidIslands";
 import { M3_SPRING_FAST } from "../lib/motion";
-import { CommentPinMorphLoader, MORPH_SHAPES, MORPH_VALUES } from "./CommentPinMorphLoader";
+import { CommentPins } from "./CommentPinsLayer";
+import { MORPH_SHAPES, MORPH_VALUES } from "./CommentPinMorphLoader";
 import { Tooltip } from "./Tooltip";
 
 export type ArtboardNodeData = {
@@ -38,19 +39,6 @@ function commentsFor(all: CanvasComment[], id: string) {
     commentsByFrame.set(all, groups);
   }
   return groups.get(id) ?? [];
-}
-
-function pinToneClass(status: CanvasComment["status"], selected: boolean): string {
-  if (selected) {
-    return "border-[var(--cs-shell)] bg-[var(--cs-primary)] text-[var(--cs-on-primary)]";
-  }
-  if (status === "in_progress" || status === "queued") {
-    return "border-[var(--cs-primary)] bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]";
-  }
-  if (status === "error") {
-    return "border-[var(--cs-coral)] bg-[var(--cs-shell)] text-[var(--cs-coral)]";
-  }
-  return "border-[var(--cs-primary)]/75 bg-[var(--cs-shell)] text-[var(--cs-ink)] hover:border-[var(--cs-primary)]";
 }
 
 export const ArtboardNode = memo(function ArtboardNode({
@@ -98,22 +86,9 @@ const Board = memo(function Board({
     return width < 370 ? "compact" : "normal";
   });
   const [retry, setRetry] = useState(false);
-  const { getZoom } = useReactFlow();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const setReviewing = (busy: boolean) => useCanvasStore.getState().setReviewing(prototype.id, busy);
   const [cancelling, setCancelling] = useState(false);
-  const pinDragRef = useRef<{
-    id: string;
-    startClientX: number;
-    startClientY: number;
-    startX: number;
-    startY: number;
-    moved: boolean;
-    lastX: number;
-    lastY: number;
-  } | null>(null);
-  const suppressPinClickIdRef = useRef<string | null>(null);
-
   const {
     mode,
     draggingNode,
@@ -122,14 +97,11 @@ const Board = memo(function Board({
     reloadToken,
     contentHeight,
     livePositions,
-    selectedCommentId,
     setMode,
-    setSelectedCommentId,
     setContextMenu,
     setPlayingPrototypeId,
     upsertPrototype,
     removePrototypes,
-    upsertComment,
     showToast
   } = useCanvasStore(
     useShallow((s) => ({
@@ -140,25 +112,22 @@ const Board = memo(function Board({
       reloadToken: s.reloadTokens[prototype.id] ?? 0,
       contentHeight: s.contentHeights[prototype.id],
       livePositions: s.livePinPositions[prototype.id],
-      selectedCommentId: s.selectedCommentId && comments.some(c => c.id === s.selectedCommentId)
-        ? s.selectedCommentId : null,
       setMode: s.setMode,
-      setSelectedCommentId: s.setSelectedCommentId,
       setContextMenu: s.setContextMenu,
       setPlayingPrototypeId: s.setPlayingPrototypeId,
       upsertPrototype: s.upsertPrototype,
       removePrototypes: s.removePrototypes,
-      upsertComment: s.upsertComment,
       showToast: s.showToast
     }))
   );
 
   const [hovered, setHovered] = useState(false);
+  const [pendingPick, setPendingPick] = useState<{ token: number; x: number; y: number } | null>(null);
   const toolsActive = mode === "format" || mode === "pick" || mode === "free-pin";
   const isStatic = prototype.interactive === false;
   // Keep real DOM anchors and any viewport outside the capture limits accurate.
   const needsDocument = detail === "live" || (detail === "image" && (
-    hovered || toolsActive || prototype.width > 3840 || (!isStatic && prototype.height > 2160) ||
+    hovered || pendingPick !== null || mode === "format" || prototype.width > 3840 || (!isStatic && prototype.height > 2160) ||
     prototype.generationStatus !== "ready" || comments.some(c => c.anchorType === "dom")
   ));
   const shot = useThumbnail(prototype, reloadToken,
@@ -486,7 +455,52 @@ const Board = memo(function Board({
   };
   const closeFormat = useCallback(() => setMode("move"), [setMode]);
   const isMoveMode = mode === "move";
-  const blockIframePointer = (mode !== "pick" && mode !== "free-pin") || draggingNode;
+  const blockIframePointer = (mode !== "pick" && mode !== "free-pin") || draggingNode || !previewReady;
+
+  // A quick tap can precede the document requested by pointerenter. Resolve it
+  // once in the correct frame, unless the user has moved on while it loaded.
+  useEffect(() => {
+    if (!pendingPick) return;
+    const cancel = () => setPendingPick(null);
+    if (mode !== "pick" || pendingPick.token !== reloadToken || playerOpen || activeOperation ||
+        preview?.kind === "error" || stalled !== undefined) {
+      cancel();
+      return;
+    }
+    const win = iframeRef.current?.contentWindow;
+    const stop = useCanvasStore.subscribe(s => {
+      if (s.draftComment || s.selectedCommentId) cancel();
+    });
+    const timeout = window.setTimeout(() => {
+      cancel();
+      showToast("No se pudo seleccionar el elemento. Inténtalo de nuevo.", "warn");
+    }, 8000);
+    document.addEventListener("pointerdown", cancel, true);
+    if (previewReady && win) {
+      win.postMessage({ type: "rq:pick-at", prototypeId: prototype.id, x: pendingPick.x, y: pendingPick.y }, "*");
+    }
+    return () => {
+      stop();
+      window.clearTimeout(timeout);
+      document.removeEventListener("pointerdown", cancel, true);
+    };
+  }, [pendingPick, mode, reloadToken, playerOpen, activeOperation, preview?.kind, stalled, previewReady, prototype.id, showToast]);
+
+  function pickThumbnail(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget || (mode !== "pick" && mode !== "free-pin") || activeOperation) return;
+    e.stopPropagation();
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left) * e.currentTarget.offsetWidth / box.width - e.currentTarget.clientLeft;
+    const y = (e.clientY - box.top) * e.currentTarget.offsetHeight / box.height - e.currentTarget.clientTop;
+    if (mode === "pick") {
+      setPendingPick({ token: reloadToken, x, y });
+    } else {
+      useCanvasStore.getState().setDraftComment({
+        anchorType: "artboard", prototypeId: prototype.id, x: Math.round(x), y: Math.round(y),
+        screenX: e.clientX, screenY: e.clientY
+      });
+    }
+  }
 
   return (
     <div
@@ -685,6 +699,12 @@ const Board = memo(function Board({
                 ? "border-[var(--cs-primary)]/50"
                 : "border-[var(--cs-outline)]"
           } ${mode !== "pick" && mode !== "free-pin" ? "cursor-grab active:cursor-grabbing" : "nodrag nowheel nopan"}`}
+          onPointerDown={e => {
+            if (e.target === e.currentTarget && e.button === 0 && (mode === "pick" || mode === "free-pin")) {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }
+          }}
+          onClick={pickThumbnail}
           onDoubleClick={() => {
             if (!isStatic && isMoveMode) {
               setPlayingPrototypeId(prototype.id);
@@ -776,158 +796,12 @@ const Board = memo(function Board({
             )}
           </AnimatePresence>
 
-          <AnimatePresence>
-            {showPins && (
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {comments.map((comment, index) => {
-                  const live =
-                    comment.anchorType === "dom" ? livePositions?.[comment.id] : undefined;
-                  if (live && !live.visible) return null;
-                  const left = live ? live.x : comment.x;
-                  const top = live ? live.y : comment.y;
-                  const isSelected = selectedCommentId === comment.id;
-
-                  const handlePinPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-                    if (e.button !== 0) return;
-                    e.stopPropagation();
-                    pinDragRef.current = {
-                      id: comment.id,
-                      startClientX: e.clientX,
-                      startClientY: e.clientY,
-                      startX: left,
-                      startY: top,
-                      moved: false,
-                      lastX: left,
-                      lastY: top
-                    };
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  };
-
-                  const handlePinPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-                    const drag = pinDragRef.current;
-                    if (!drag || drag.id !== comment.id) return;
-                    e.stopPropagation();
-                    const dist = Math.hypot(
-                      e.clientX - drag.startClientX,
-                      e.clientY - drag.startClientY
-                    );
-                    if (!drag.moved && dist < 4) return;
-                    drag.moved = true;
-                    const zoom = getZoom() || 1;
-                    const nextX = Math.max(
-                      12,
-                      Math.min(prototype.width - 12, Math.round(drag.startX + (e.clientX - drag.startClientX) / zoom))
-                    );
-                    const nextY = Math.max(
-                      12,
-                      Math.min(effectiveHeight - 12, Math.round(drag.startY + (e.clientY - drag.startClientY) / zoom))
-                    );
-                    if (nextX === drag.lastX && nextY === drag.lastY) return;
-                    drag.lastX = nextX;
-                    drag.lastY = nextY;
-                    upsertComment({
-                      ...comment,
-                      x: nextX,
-                      y: nextY,
-                      anchorType: "artboard",
-                      dom: undefined
-                    });
-                  };
-
-                  const handlePinPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-                    const drag = pinDragRef.current;
-                    if (!drag || drag.id !== comment.id) return;
-                    e.stopPropagation();
-                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-                      e.currentTarget.releasePointerCapture(e.pointerId);
-                    }
-                    pinDragRef.current = null;
-                    if (drag.moved) {
-                      suppressPinClickIdRef.current = comment.id;
-                      void apiFetch(`api/comments/${comment.id}`, {
-                        method: "PATCH",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          x: drag.lastX,
-                          y: drag.lastY,
-                          anchorType: "artboard",
-                          clearDom: true
-                        })
-                      });
-                    }
-                  };
-
-                  const isWorking = comment.status === "in_progress";
-                  const isQueued = comment.status === "queued";
-                  const isActiveComment = isWorking || isQueued;
-
-                  return (
-                    <motion.button
-                      key={comment.id}
-                      data-comment-pin-id={comment.id}
-                      initial={{ scale: 0.4, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.4, opacity: 0 }}
-                      whileHover={{ scale: 1.12 }}
-                      whileTap={{ scale: 0.92 }}
-                      transition={M3_SPRING_FAST}
-                      type="button"
-                      aria-label={
-                        isWorking
-                          ? `IA aplicando comentario #${index + 1}`
-                          : isQueued
-                            ? `Comentario #${index + 1} en cola`
-                            : `Comentario #${index + 1}`
-                      }
-                      title={
-                        isWorking
-                          ? `IA trabajando en comentario #${index + 1}`
-                          : isQueued
-                            ? `Comentario #${index + 1} en cola`
-                            : undefined
-                      }
-                      onPointerDown={handlePinPointerDown}
-                      onPointerMove={handlePinPointerMove}
-                      onPointerUp={handlePinPointerUp}
-                      onPointerCancel={handlePinPointerUp}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (suppressPinClickIdRef.current === comment.id) {
-                          suppressPinClickIdRef.current = null;
-                          return;
-                        }
-                        setSelectedCommentId(isSelected ? null : comment.id);
-                      }}
-                      style={{
-                        left: `${left}px`,
-                        top: `${top}px`,
-                        x: "-50%",
-                        y: "-50%"
-                      }}
-                      className={
-                        isActiveComment
-                          ? "nodrag nopan pointer-events-auto absolute flex h-11 w-11 cursor-grab items-center justify-center rounded-full border-0 bg-transparent p-0 font-mono text-[11px] font-semibold active:cursor-grabbing"
-                          : `nodrag nopan os-squircle pointer-events-auto absolute flex h-8 min-w-8 cursor-grab items-center justify-center rounded-[15px] border-[2.5px] px-2 font-mono text-[11px] font-semibold transition-colors active:cursor-grabbing ${pinToneClass(
-                              comment.status,
-                              isSelected
-                            )}`
-                      }
-                    >
-                      {isActiveComment ? (
-                        <CommentPinMorphLoader
-                          label={index + 1}
-                          isWorking={isWorking}
-                          selected={isSelected}
-                        />
-                      ) : (
-                        <span>{index + 1}</span>
-                      )}
-                    </motion.button>
-                  );
-                })}
-              </div>
-            )}
-          </AnimatePresence>
+          {showPins && comments.length > 0 && (
+            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+              <CommentPins comments={comments} positions={livePositions}
+                bounds={{ width: prototype.width, height: effectiveHeight }} />
+            </div>
+          )}
         </div>
       </div>
     </div>

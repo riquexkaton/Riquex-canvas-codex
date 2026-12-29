@@ -212,7 +212,7 @@ export function BottomPromptBar() {
       null
     : null;
 
-  const explicitEditProto = intentMode === "edit" ? manualTargetProto ?? selectedProto : null;
+  const explicitEditProto = intentMode === "edit" ? (manualTargetId ? manualTargetProto : selectedProto) : null;
 
   useEffect(() => {
     setIntentMode("auto");
@@ -345,11 +345,43 @@ export function BottomPromptBar() {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 
+  // Collapse immediately, but keep the complete request available for retry.
+  // A late acknowledgement must not clear another draft or its references.
+  const draftVersion = useRef(0);
+  const pinnedKey = JSON.stringify(pinnedReferenceIds);
+  useLayoutEffect(() => () => { draftVersion.current++; }, [
+    text, attachments, intentMode, manualTargetId, selectedProto?.id, activeConversationId,
+    pinnedKey, referenceMode, viewport, interactive, useCuratedReferences
+  ]);
+  const beginSend = (includeAttachments: boolean) => {
+    const version = draftVersion.current;
+    setTargetMenuOpen(false);
+    setLauncherOpen(false);
+    setResult(null);
+    setSending(true);
+    return () => {
+      setResult("sent");
+      if (draftVersion.current !== version) return;
+      setText("");
+      setIntentMode("auto");
+      setManualTargetId(null);
+      if (includeAttachments) {
+        setAttachments([]);
+        clearPinnedReferences();
+      }
+    };
+  };
+
+  const missingEditTarget = intentMode === "edit" && !explicitEditProto;
   const executeImpeccableCommand = async (
     command: ImpeccableCommand,
-    extraPrompt?: string,
-    rawTextOverride?: string
+    extraPrompt?: string
   ) => {
+    if (sending || !useCanvasStore.getState().launcherOpen) return;
+    if (missingEditTarget) {
+      showToast("El frame elegido ya no está disponible. Elige otro destino.", "warn");
+      return;
+    }
     const hintTarget = explicitEditProto ?? selectedProto;
     const targetConvId = hintTarget?.linkedConversationId ?? activeConversationId;
     if (!targetConvId) {
@@ -360,19 +392,10 @@ export function BottomPromptBar() {
       showToast(`Crea primero un frame para ejecutar /${command}.`, "warn");
       return;
     }
-    if (sending) return;
-
-    const prevText = rawTextOverride ?? textareaRef.current?.value ?? text;
     const targetId = intentMode === "create" ? null : hintTarget?.id ?? null;
     const effectiveMode = intentMode;
 
-    setText("");
-    setIntentMode("auto");
-    setManualTargetId(null);
-    setTargetMenuOpen(false);
-    setLauncherOpen(false);
-    setResult(null);
-    setSending(true);
+    const confirmSend = beginSend(false);
     try {
       const res = await apiFetch("api/impeccable/run", {
         method: "POST",
@@ -389,7 +412,7 @@ export function BottomPromptBar() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.dispatched) {
-        setResult("sent");
+        confirmSend();
         if (data.prototype && typeof data.prototype.id === "string") {
           useCanvasStore.getState().upsertPrototype(data.prototype);
           useCanvasStore.getState().requestFocusPrototype(data.prototype.id);
@@ -402,12 +425,10 @@ export function BottomPromptBar() {
         );
       } else {
         setResult("error");
-        setText((curr) => (curr ? curr : prevText));
         showToast(data.reason || "No se pudo ejecutar Impeccable.", "warn");
       }
     } catch {
       setResult("error");
-      setText((curr) => (curr ? curr : prevText));
       showToast("Error de red al ejecutar Impeccable.", "error");
     } finally {
       setSending(false);
@@ -418,7 +439,8 @@ export function BottomPromptBar() {
     e?.preventDefault();
     const liveRawText = textareaRef.current?.value ?? text;
     const trimmed = liveRawText.trim();
-    if ((!trimmed && attachments.length === 0) || sending) return;
+    // AnimatePresence keeps the old form and its handlers alive during exit.
+    if ((!trimmed && attachments.length === 0) || sending || !useCanvasStore.getState().launcherOpen) return;
 
     const liveTrimmedStart = liveRawText.trimStart();
     if (liveTrimmedStart.startsWith("/")) {
@@ -427,7 +449,7 @@ export function BottomPromptBar() {
       // Suggestions may be fuzzy. Pressing Enter must never choose a command by accident.
       const matchedCmd = IMPECCABLE_COMMANDS.find(c => c.id === liveToken);
       if (matchedCmd) {
-        await executeImpeccableCommand(matchedCmd.id, liveRest, liveRawText);
+        await executeImpeccableCommand(matchedCmd.id, liveRest);
         return;
       }
     }
@@ -437,9 +459,10 @@ export function BottomPromptBar() {
       return;
     }
 
-    const prevText = liveRawText;
-    const prevAttachments = attachments;
-    const prevPinnedIds = [...pinnedReferenceIds];
+    if (missingEditTarget) {
+      showToast("El frame elegido ya no está disponible. Elige otro destino.", "warn");
+      return;
+    }
     const effectiveSelectedId =
       intentMode === "edit"
         ? explicitEditProto?.id ?? null
@@ -454,23 +477,13 @@ export function BottomPromptBar() {
       interactive,
       intentMode,
       useCuratedReferences,
-      pinnedReferenceIds: prevPinnedIds,
+      pinnedReferenceIds,
       referenceMode,
       selectedPrototypeId: effectiveSelectedId,
-      images: prevAttachments.map((a) => ({ name: a.name, dataUrl: a.dataUrl }))
+      images: attachments.map((a) => ({ name: a.name, dataUrl: a.dataUrl }))
     };
 
-    // Instant reset & collapse on submit
-    setText("");
-    setAttachments([]);
-    setIntentMode("auto");
-    setManualTargetId(null);
-    setTargetMenuOpen(false);
-    clearPinnedReferences();
-    setLauncherOpen(false);
-
-    setResult(null);
-    setSending(true);
+    const confirmSend = beginSend(true);
     try {
       const res = await apiFetch("api/prompt", {
         method: "POST",
@@ -479,7 +492,7 @@ export function BottomPromptBar() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.dispatched) {
-        setResult("sent");
+        confirmSend();
         if (typeof data.conversationId === "string" && data.conversationId.trim()) {
           const nextConvId = data.conversationId.trim();
           if (nextConvId !== activeConversationId) {
@@ -497,7 +510,7 @@ export function BottomPromptBar() {
           : data.prototype
             ? [data.prototype]
             : [];
-        const primaryPinnedId = prevPinnedIds[0] ?? null;
+        const primaryPinnedId = pinnedReferenceIds[0] ?? null;
         for (const created of createdList) {
           if (created && typeof created.id === "string") {
             useCanvasStore.getState().upsertPrototype(created);
@@ -527,14 +540,10 @@ export function BottomPromptBar() {
         // Cancelled via Detener during grace window
       } else {
         setResult("error");
-        setText((curr) => (curr ? curr : prevText));
-        setAttachments((curr) => (curr.length > 0 ? curr : prevAttachments));
         showToast(data.reason || "No se pudo enviar el mensaje.", "warn");
       }
     } catch {
       setResult("error");
-      setText((curr) => (curr ? curr : prevText));
-      setAttachments((curr) => (curr.length > 0 ? curr : prevAttachments));
       showToast("Error de red al enviar el mensaje.", "error");
     } finally {
       setSending(false);
@@ -780,6 +789,7 @@ export function BottomPromptBar() {
                           <span className="truncate">{ref.title}</span>
                           <button
                             type="button"
+                            aria-label={`Quitar referencia ${ref.title}`}
                             onClick={() => togglePinnedReference(ref.id)}
                             className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[var(--cs-ink-3)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                           >
@@ -956,14 +966,14 @@ export function BottomPromptBar() {
                         </button>
                       </Tooltip>
 
-                      {explicitEditProto ? (
+                      {intentMode === "edit" ? (
                         <div className="flex h-7 max-w-[min(260px,100%)] items-center gap-0.5 rounded-full bg-[var(--cs-secondary-container)] pl-2.5 pr-1 text-[11px] font-medium text-[var(--cs-on-secondary)]">
                           <button
                             type="button"
                             onClick={() => setTargetMenuOpen((v) => !v)}
                             className="flex min-w-0 items-center gap-1"
                           >
-                            <span className="truncate">Editando: {explicitEditProto.title}</span>
+                            <span className="truncate">{explicitEditProto ? `Editando: ${explicitEditProto.title}` : "Frame no disponible"}</span>
                             <ChevronDown className="h-3 w-3 shrink-0 opacity-75" />
                           </button>
                           <button

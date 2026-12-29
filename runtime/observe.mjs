@@ -4,10 +4,31 @@ function observe({packages,motionTarget,libraries}){
  const t=window.__rqTrace={
    calls:Object.create(null),effects:Object.create(null),animation:[],engines:[],renderers:[],lotties:[],splits:[],
    instances:[],scrolls:0,ticks:0,progress:false,moved:false,slideMotion:0,threeMotion:false,
-   finite:new Map(),originals:new Map(),
+   finite:new Map(),originals:new Map(),unobserved:new Set(),
    visible:el=>!!el?.isConnected&&el.getClientRects().length>0&&el.checkVisibility({opacityProperty:true,visibilityProperty:true})
  }
- const state=el=>[el.getAttribute('style'),el.getAttribute('transform'),el.getAttribute('d'),el.getAttribute('opacity')].join('|')
+ // A sandbox policy can block a script before a network request is emitted.
+ window.addEventListener('error',event=>{
+   if(event.target instanceof HTMLScriptElement&&event.target.src)t.scriptError=true
+ },true)
+ // A style attribute can change without changing anything on screen.
+ t.paintState=el=>{
+   const s=getComputedStyle(el)
+   return [s.display,s.visibility,s.transform,s.translate,s.rotate,s.scale,s.opacity,s.filter,s.clipPath,
+     s.width,s.height,s.left,s.top,s.color,s.backgroundColor,s.borderRadius,s.fontSize,s.fill,s.stroke,
+     s.strokeDashoffset,el.getAttribute('d')].join('|')
+ }
+ // Match results by element identity across the synchronous call and the final
+ // check. A later page update can reveal or replace a node with the same selector.
+ t.outputState=el=>[t.visible(el),t.paintState(el),el.innerText?.slice(0,1000),el.value].join('|')
+ const snapshot=expect=>{
+   const result=new Map()
+   for(const el of document.querySelectorAll(expect)){
+     if(result.size===16)break
+     result.set(el,t.outputState(el))
+   }
+   return result
+ }
  const targets=value=>{
    try{
      if(typeof value==='string')value=document.querySelectorAll(value)
@@ -15,22 +36,25 @@ function observe({packages,motionTarget,libraries}){
    }catch{return []}
  }
  function before(name,args,expect){
-   if(name==='animejs')return targets(args[0]?.targets??args[0]).map(el=>[el,state(el)])
+   if(name==='animejs')return targets(args[0]?.targets??args[0]).map(el=>[el,t.paintState(el)])
    if(name==='split-type')return targets(args[0]).map(el=>[el,el.textContent.replace(/\s/g,'')])
-   if(expect){
-     const node=document.querySelector(expect)
-     return node?[node,node.innerHTML.slice(0,1000),node.className,t.visible(node)]:[]
-   }
+   if(expect&&!['three','matter-js','lottie-web'].includes(name))return snapshot(expect)
  }
  function after(name,key,result,args,initial,expect){
    t.calls[name]=true
-   if(expect&&name!=='animejs'&&name!=='split-type'){
-     const node=document.querySelector(expect)
-     if(node&&(initial[0]!==node||node.innerHTML.slice(0,1000)!==initial[1]||initial[2]!==node.className||!initial[3]))t.effects[name]=true
+   if(initial instanceof Map){
+     const changed=t.effects[name]??=new WeakMap()
+     for(const [el,state] of snapshot(expect)){
+       if(t.visible(el)&&state!==initial.get(el))changed.set(el,state)
+     }
    }
    if(name==='animejs'&&initial?.length&&result&&t.animation.length<30)t.animation.push({initial,result,time:result.currentTime||0})
    if(name==='split-type'&&initial?.length&&result&&t.splits.length<16)t.splits.push({initial,result})
    if(name==='lottie-web'&&key==='loadAnimation'&&result&&t.lotties.length<8)t.lotties.push({result,start:result.currentFrame||0})
+   if(name==='matter-js'&&result?.canvas&&result.engine){
+     const entry=t.engines.find(e=>e.engine===result.engine)
+     if(entry)entry.canvas=result.canvas
+   }
    if(name==='matter-js'&&result?.world?.bodies&&result.timing&&!t.engines.some(e=>e.engine===result)&&t.engines.length<8){
      const entry={engine:result,start:result.timing.timestamp,bodies:new Map(),moved:false}
      t.engines.push(entry)
@@ -89,7 +113,10 @@ function observe({packages,motionTarget,libraries}){
        get(obj,k){
          const member=Reflect.get(obj,k,obj)
          const d=Reflect.getOwnPropertyDescriptor(obj,k)
-         if(depth>2||!d||k==='prototype'||(!d.configurable&&'value' in d&&!d.writable))return member
+         if(depth>2||!d||k==='prototype'||(!d.configurable&&'value' in d&&!d.writable)){
+           if(k!=='prototype'&&typeof member==='function')t.unobserved.add(name)
+           return member
+         }
          return watch(member,depth+1,k)
        }
      })
@@ -97,7 +124,11 @@ function observe({packages,motionTarget,libraries}){
      originals.set(proxy,value)
      return proxy
    }
-   try{window[global]=watch(window[global],0,global)}catch{}
+   try{
+     const proxy=watch(window[global],0,global)
+     window[global]=proxy
+     if(window[global]!==proxy)t.unobserved.add(name)
+   }catch{t.unobserved.add(name)}
  }
  if(window.Lenis&&libraries.includes('lenis')){
    window.Lenis=new Proxy(window.Lenis,{construct(C,args){
@@ -143,7 +174,8 @@ function observe({packages,motionTarget,libraries}){
        if(seen.has(el)&&seen.get(el)!==now&&t.visible(el)){
          if(!motionTarget||el.matches(motionTarget)){
            t.moved=true
-           if(!tween.scrollTrigger&&!tween.parent?.scrollTrigger&&tween.repeat()>=0&&tween.totalDuration()<=1.25&&t.finite.size<12)
+           // A short entrance with staggered children is one longer tween.
+           if(!tween.scrollTrigger&&!tween.parent?.scrollTrigger&&tween.repeat()>=0&&tween.totalDuration()<=2.5&&t.finite.size<12)
              t.finite.set(tween,el)
          }
          if(el.closest('.swiper-slide-active'))t.slideMotion++

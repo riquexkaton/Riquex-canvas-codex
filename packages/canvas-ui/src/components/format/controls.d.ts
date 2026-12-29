@@ -6,7 +6,9 @@ export function mountControls(
   save: () => void,
   cancel: () => void,
   initialStyle: CSSStyleDeclaration,
+  frameFamilies: string[],
 ): {
+  fontWarning(message: string): void;
   escape(): boolean;
   confirm(discard: () => void): void;
   invalid(): boolean;

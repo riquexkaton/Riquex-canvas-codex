@@ -393,7 +393,7 @@ export default function App() {
               color="var(--cs-outline)"
             />
             <CommentPinsLayer />
-            <CanvasClock />
+            <CanvasClock compact={nodes.length > 0} />
           </PositionedFlow>
         </BoardViewport>
 

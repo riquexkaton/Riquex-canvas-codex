@@ -68,6 +68,7 @@ export function mountControls(
   save,
   cancel,
   initialStyle,
+  frameFamilies,
 ) {
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML =
@@ -215,6 +216,7 @@ export function mountControls(
 <div class="line field">${icon("text-cursor-input")}<input id="content" aria-label="Contenido" placeholder="Texto" ></div>
 <div class="line"><div class="menu grow" id="family"></div>
 <div class="line" id="sizes"><input id="size" inputmode="decimal"  aria-label="Tamaño"></div></div>
+<div id="font-warning" role="status" hidden></div>
 <div class="line"><div class="segment grow" id="format"></div><div class="segment grow" id="align"></div></div>
 <div class="menu" id="weight"></div>`,
   );
@@ -634,8 +636,13 @@ export function mountControls(
       "Yu Gothic",
     ].filter(available),
   ];
+  // Faces belonging to the iframe may not be available in the panel.
+  const localFonts = new Set(fonts);
+  for (const name of frameFamilies) {
+    if (!fonts.some(f => f.toLowerCase() === name.toLowerCase())) fonts.push(name);
+  }
   function fontOption(b, key) {
-    b.style.fontFamily = JSON.stringify(key);
+    if (localFonts.has(key)) b.style.fontFamily = JSON.stringify(key);
     b.insertAdjacentHTML("beforeend", icon("check"));
   }
   function weightOption(b, key, label) {
@@ -746,9 +753,9 @@ export function mountControls(
       get: () => value,
       set: (x) => {
         value = String(x).trim();
-        caption.textContent = values[value] ?? value;
+        caption.textContent = Object.hasOwn(values, value) ? values[value] : value;
         trigger.title = caption.textContent;
-        if (family) caption.style.fontFamily = JSON.stringify(value);
+        if (family) caption.style.fontFamily = localFonts.has(value) ? JSON.stringify(value) : "";
         for (const b of items.children)
           b.setAttribute("aria-pressed", b.dataset.value === value);
       },
@@ -1002,7 +1009,8 @@ export function mountControls(
     $("content").disabled = !text;
     $("content").placeholder = text ? "Texto" : "Sin texto directo";
     $("content").value = text?.data.trim() || "";
-    $("family").value = style.fontFamily.split(",")[0].replace(/["']/g, "");
+    const first = style.fontFamily.match(/^(?:"[^"]*"|'[^']*'|[^,]+)/)?.[0] || "";
+    $("family").value = first.trim().replace(/^["']|["']$/g, "");
     $("weight").value = style.fontWeight;
     normalWeight = +style.fontWeight < 700 ? style.fontWeight : "400";
     size.value = String(+parseFloat(style.fontSize).toFixed(2));
@@ -1238,5 +1246,11 @@ export function mountControls(
       );
     }
   });
-  return { escape, validate, confirm, invalid: () => !!invalid() };
+  function fontWarning(message) {
+    const warning = $("font-warning");
+    warning.textContent = message;
+    warning.hidden = !message;
+    $("family").querySelector("button").setAttribute("aria-describedby", warning.id);
+  }
+  return { escape, validate, confirm, fontWarning, invalid: () => !!invalid() };
 }

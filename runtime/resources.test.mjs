@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {gzipSync} from 'node:zlib'
 import {pack} from 'tar-stream'
 import {ResourceStore} from './resources.mjs'
+import {fontBundle} from './registry.mjs'
 import {dependencyDocs} from './context7.mjs'
 import {submit,review} from './review.mjs'
 import {requirementsFromPrompt} from './kit.mjs'
@@ -199,6 +200,25 @@ test('El navegador detecta una API sin uso y una llamada sin su resultado solici
    await review(w,{id:r.id,ticket:r.ticket,action:'finish'})
  }
 })
+test('Revisión: repara una librería omitida en el mismo ticket con recursos ya resueltos',async()=>{
+ const w=await workspace('fix-resources'),dir=await folder()
+ const resolved=await new ResourceStore(dir,await mock()).resolve(req)
+ w.resources=new ResourceStore(dir,{request:offline})
+ const first=result(await submit(w,{html:markup,requirements:{goals:['Pintar el resultado']}}))
+ const {id,ticket}=first
+ assert.ok(first.total>0)
+ await assert.rejects(review(w,{id,ticket,action:'patch',dependencies:req}),/sin fijar/)
+ const repaired=result(await review(w,{id,ticket,action:'patch',dependencies:resolved}))
+ assert.notEqual(repaired.ticket,ticket)
+ assert.deepEqual(repaired.findings,[])
+ assert.equal(repaired.checks.filter(c=>c.endsWith('demo@1.2.3')).length,2)
+ assert.ok(repaired.delta.resolved>0)
+ const draft=await w.context(id,{ticket:repaired.ticket})
+ assert.equal(draft.requirements.packages[0].digest,resolved.packages[0].digest)
+ assert.deepEqual(draft.requirements.goals,['Pintar el resultado'])
+ assert.equal(result(await review(w,{id,ticket:repaired.ticket,action:'finish'})).quality,'checked')
+ assert.match(await w.exportDocument(markup,await w.frame(id)),/Riquex offline/)
+})
 test('Una llamada genérica sin resultado o con un selector preexistente no basta',async()=>{
  const w=await workspace('partial-usage')
  w.resources=new ResourceStore(await folder(),await mock())
@@ -234,4 +254,21 @@ test('Fontsource fija WOFF2, reutiliza el archivo por variante y valida estilo y
  await assert.rejects(w.resources.resolve({fonts:[{...font,style:'italic'}]}),/Variante/)
  await assert.rejects(w.resources.resolve({fonts:[{...font,weight:900}]}),/Peso fuera/)
  assert.equal(remote.calls.length,2)
+})
+
+test('Fontsource 6 obtiene los descriptores fijos y variables de la hoja local sin importar sus reglas',async()=>{
+ const bytes=await readFile(new URL('../packages/prototype-kit/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',import.meta.url))
+ for(const variable of [false,true]){
+   const variant=variable?'wght':'400', file='files/manrope-latin-'+variant+'-normal.woff2'
+   const spec={family:'Manrope',source:variable?'variable':'fontsource',weight:variable?650:400}
+   const sheet='@font-face { font-family: "Manrope'+(variable?' Variable':'')+'"; font-style: normal; font-weight: '+
+     (variable?'200 800':'400')+'; src: url(./'+file+') format(woff2); unicode-range: U+20-FF; } body{color:red}'
+   const bundle=css=>fontBundle({files:new Map([[variant+'.css',Buffer.from(css)],[file,bytes]]),notice:''},spec)
+   const {css}=bundle(sheet)
+   assert.ok(css.includes('font-weight:'+(variable?'200 800':'400')+';'))
+   assert.ok(css.includes('unicode-range:U+20-FF;src:url(data:font/woff2;base64,'))
+   assert.doesNotMatch(css,/color:red|Manrope Variable/)
+   assert.throws(()=>bundle(sheet.replace('Manrope','Otra')),/no coincide/)
+   assert.throws(()=>bundle(sheet.replace('./files/','https:\/\/example.invalid/')),/subconjuntos/)
+ }
 })

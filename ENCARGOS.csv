@@ -1,0 +1,17 @@
+entradas,caso,tamano,anterior_verificadas,anterior_pendientes,anterior_estado,nuevo_verificadas,nuevo_pendientes,nuevo_estado,repeticion_verificadas,repeticion_pendientes,repeticion_estado,html_guardado,propuesta_aplicada,encargo_completo
+originales,materiales-desktop,1200×780,8,0,checked,8,0,checked,8,0,checked,true,false,true
+originales,materiales-mobile,390×820,6,0,checked,6,0,checked,6,0,checked,true,false,true
+originales,editor-desktop,1200×780,22,2,incomplete,24,0,checked,24,0,checked,true,false,true
+originales,editor-mobile,390×820,22,2,incomplete,24,0,checked,24,0,checked,true,false,true
+originales,sencilla-desktop,1200×780,6,0,checked,6,0,checked,6,0,checked,true,false,true
+originales,sencilla-mobile,390×820,6,0,checked,6,0,checked,6,0,checked,true,false,true
+originales,global-desktop,1200×780,10,30,incomplete,18,30,pending,18,30,pending,true,false,false
+originales,global-mobile,390×820,10,30,incomplete,20,30,pending,20,30,pending,true,false,false
+corregidos,materiales-desktop,1200×780,8,0,checked,8,0,checked,8,0,checked,true,false,true
+corregidos,materiales-mobile,390×820,6,0,checked,6,0,checked,6,0,checked,true,false,true
+corregidos,editor-desktop,1200×780,22,2,incomplete,24,0,checked,24,0,checked,true,false,true
+corregidos,editor-mobile,390×820,22,2,incomplete,24,0,checked,24,0,checked,true,false,true
+corregidos,sencilla-desktop,1200×780,6,0,checked,6,0,checked,6,0,checked,true,false,true
+corregidos,sencilla-mobile,390×820,6,0,checked,6,0,checked,6,0,checked,true,false,true
+corregidos,global-desktop,1200×780,9,19,incomplete,36,0,checked,36,0,checked,true,false,true
+corregidos,global-mobile,390×820,9,19,incomplete,38,0,checked,38,0,checked,true,false,true
