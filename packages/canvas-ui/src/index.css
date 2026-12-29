@@ -1,6 +1,11 @@
 @import "./fonts/fonts.css";
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "@xyflow/react/dist/style.css";
+
+/* Derive utilities only from the shipped panel. Local illustrations, docs
+   and review fixtures must not change the HTML fingerprint of the MCP app. */
+@source "./**/*.{ts,tsx,js}";
+@source "../index.html";
 
 @theme {
   --font-sans: "Google Sans Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -929,4 +934,27 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
 .rq-shell label:has(> input.sr-only:focus-visible) {
   outline: 2px solid var(--cs-primary);
   outline-offset: 2px;
+}
+
+/* The recovery client also identifies itself in the tab title. Give the
+   composer and Player the full width while connected on narrow screens. */
+.rq-local-status {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 99999;
+  border-radius: 999px;
+  background: var(--cs-secondary-container);
+  color: var(--cs-on-secondary);
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.rq-local-status:focus-visible {
+  outline: 2px solid var(--cs-primary);
+  outline-offset: 2px;
+}
+body:has(.rq-device) .rq-local-status[data-connected="true"] { display: none }
+@media (max-width: 1000px) {
+  .rq-local-status[data-connected="true"] { display: none }
 }

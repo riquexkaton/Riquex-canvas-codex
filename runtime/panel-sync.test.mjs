@@ -180,3 +180,71 @@ test('Los cambios durante un envío se agrupan en el último contexto y respetan
  assert.deepEqual(sent,[saved,{...saved,promptViewport:'desktop'},latest])
  assert.deepEqual((await w.context()).selection,latest)
 })
+
+test('Una respuesta de otra revisión recupera el catálogo completo y el frame desde la última confirmación',async t=>{
+ const {page,w,button,open}=await panel(t)
+ await open()
+ const pin=button('Quitar referencia Editorial')
+ await pin.waitFor()
+ const revision=await page.evaluate(()=>window.rqRevision)
+ assert.ok(revision)
+ const request=w.request.bind(w),reads=[]
+ w.request=async(path,method,body)=>{
+   const response=await request(path,method,body)
+   if(path!=='api/changes')return response
+   reads.push(body)
+   if(reads.length===1){
+     return {revision:'descartada',data:{...response.data,referencesFrom:'otro-panel'}}
+   }
+   return response
+ }
+ await w.save({id:'ejemplar',html:'<h1>Segunda versión</h1>'})
+ const complete=page.waitForResponse(r=>matches('api/changes')(r)&&r.request().postDataJSON().body.catalog==='full')
+ await page.evaluate(()=>window.dispatchEvent(new Event('rq:sync')))
+ const response=await (await complete).json()
+ assert.deepEqual(reads.slice(0,2).map(r=>[r.revision,r.catalog]),[[revision,'reuse'],[revision,'full']])
+ assert.equal(response.data.state.references[0].id,'r1')
+ assert.deepEqual(response.data.reload,['ejemplar'])
+ await page.waitForFunction(value=>window.rqRevision===value,response.revision)
+ await page.locator('iframe[data-prototype-id="ejemplar"]').contentFrame()
+   .getByRole('heading',{name:'Segunda versión'}).waitFor()
+ await pin.waitFor()
+})
+
+test('El menú de diagnóstico y el reintento del frame no aceptan una respuesta cancelada',async t=>{
+ const {page,w,button}=await panel(t)
+ const frame=await w.frame('ejemplar')
+ const reviewPath='api/prototypes/'+frame.id+'/visual-review'
+ const pending=Promise.withResolvers(),diagnosis=Promise.withResolvers()
+ t.after(()=>{pending.resolve({data:{cancelled:true}});diagnosis.resolve({data:{cancelled:true}})})
+ const calls=[],request=w.request.bind(w)
+ w.request=async(path,method,body)=>{
+   if(path.endsWith('/cancel'))return {data:{ok:true,abortedBeforeDispatch:true,prototype:frame}}
+   if(path!==reviewPath)return request(path,method,body)
+   calls.push([body.mode,body.conversationId])
+   if(calls.length===1)return {error:'Prueba de reintento'}
+   if(calls.length===2)return pending.promise
+   return diagnosis.promise
+ }
+ await button('Revisar y corregir').click()
+ const retry=button('Reintentar revisión')
+ await retry.waitFor()
+ await retry.press('Enter')
+ const stop=button('Detener revisión')
+ await stop.click()
+ await button('Revisar y corregir').waitFor()
+ await button('Acciones del frame').click()
+ await page.getByRole('button',{name:/^Revisar.*Tamaño actual/}).click()
+ await page.getByRole('button',{name:/Solo diagnosticar/}).click()
+ await stop.waitFor()
+ const late=page.waitForResponse(matches(reviewPath))
+ pending.resolve({data:{dispatched:true,prototype:{...frame,title:'Respuesta caducada'}}})
+ await late
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+ assert.equal(await stop.count(),1)
+ assert.equal(await page.getByText('Respuesta caducada').count(),0)
+ diagnosis.resolve({data:{dispatched:true,prototype:frame}})
+ await button('Revisar y corregir').waitFor()
+ assert.deepEqual(calls,[['fix','codex'],['fix','codex'],['report','codex']])
+ assert.equal(await w.html(frame.id),'<h1>Prueba</h1>')
+})

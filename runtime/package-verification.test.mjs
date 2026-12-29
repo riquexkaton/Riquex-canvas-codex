@@ -2,9 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {acquireSharedBrowser,closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {verifyFrame} from './verify.mjs'
-import {instrument} from './observe.mjs'
-import {checkPackages} from './profiles.mjs'
-import {checkSwiper} from './swiper.mjs'
+import {instrument} from './verification/observe.mjs'
+import {checkPackages} from './verification/packages.mjs'
+import {checkSwiper} from './verification/swiper.mjs'
 
 test.after(closeCaptureBrowser)
 

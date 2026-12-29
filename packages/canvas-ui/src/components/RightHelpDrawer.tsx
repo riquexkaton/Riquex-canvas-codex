@@ -1,4 +1,4 @@
-import { DockSurface } from "./CanvasBackground";
+import { DockSurface } from "../features/canvas/CanvasBackground";
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -13,13 +13,12 @@ import {
   Wrench,
   X
 } from "lucide-react";
-import { useShallow } from "zustand/react/shallow";
+import { useHelp } from "../features/shell/selectors";
 import {
   IMPECCABLE_COMMANDS,
   type ImpeccableCommand,
   type ImpeccableCommandInfo
 } from "@riquex/shared";
-import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 
 type CategoryFilter = "all" | ImpeccableCommandInfo["category"];
@@ -111,16 +110,7 @@ export function RightHelpDrawer() {
     activeConversationId,
     setHelpOpen,
     showToast
-  } = useCanvasStore(
-    useShallow((s) => ({
-      helpOpen: s.helpOpen,
-      prototypes: s.prototypes,
-      selectedPrototypeIds: s.selectedPrototypeIds,
-      activeConversationId: s.activeConversationId,
-      setHelpOpen: s.setHelpOpen,
-      showToast: s.showToast
-    }))
-  );
+  } = useHelp();
 
   const activeProto = useMemo(() => {
     if (selectedPrototypeIds.length === 1) {

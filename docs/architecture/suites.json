@@ -1,0 +1,42 @@
+{
+  "contracts": [
+    "prompt-layout",
+    "codex",
+    "hybrid",
+    "recovery",
+    "contracts",
+    "transport"
+  ],
+  "workspace": [
+    "canvas",
+    "reset",
+    "workspaces",
+    "reference-capture"
+  ],
+  "verification": [
+    "kit-inline",
+    "kit-fonts",
+    "thumbnail-fonts",
+    "resources",
+    "package-verification",
+    "interactions",
+    "visual-audit",
+    "verification",
+    "reset-controls"
+  ],
+  "review": [
+    "action-repairs",
+    "quality",
+    "repair-recovery",
+    "repairs",
+    "engine-cases",
+    "review-concurrency"
+  ],
+  "panel": [
+    "panel-comments",
+    "panel-fonts-clock",
+    "panel-forms",
+    "panel-pins",
+    "panel-sync"
+  ]
+}

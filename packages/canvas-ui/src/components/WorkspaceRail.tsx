@@ -1,7 +1,7 @@
 import { learnedTip, suggestTip } from "../hooks/useNekoFeedback";
-import { DockSurface } from "./CanvasBackground";
+import { DockSurface } from "../features/canvas/CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { usePreview } from "../lib/api";
+import { usePreview } from "../features/canvas/usePreview";
 import { useThumbnail } from "../lib/previewQueue";
 import { useReactFlow } from "@xyflow/react";
 import { createPortal } from "react-dom";
@@ -9,12 +9,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, AppWindow, LayoutGrid, Search, X } from "lucide-react";
 import type { PrototypeMeta } from "@riquex/shared";
 import { M3_SPRING_FAST, M3_SPRING_SPATIAL } from "../lib/motion";
-import { useCanvasStore } from "../store/canvasStore";
+import { useReloadToken } from "../features/canvas/selectors";
+import { selectFromRail, useRailTarget } from "../features/canvas/selection";
 
 type Frame = PrototypeMeta;
 const number = (index: number) => String(index + 1).padStart(2, "0");
 function PreviewFallback({ frame }: { frame: Frame }) {
-  const token = useCanvasStore(s => s.reloadTokens[frame.id] ?? 0);
+  const token = useReloadToken(frame.id);
   const html = usePreview(frame.id, token, true, true);
   const wrapper = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
@@ -34,7 +35,7 @@ function PreviewFallback({ frame }: { frame: Frame }) {
 }
 
 function Thumbnail({ frame }: { frame: Frame }) {
-  const token = useCanvasStore(s => s.reloadTokens[frame.id] ?? 0);
+  const token = useReloadToken(frame.id);
   const { src, failed, onError } = useThumbnail(frame, token, 0);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -213,9 +214,7 @@ function FrameTray({ frames, active, choose, close }: {
 
 export function WorkspaceRail({ frames }: { frames: Frame[] }) {
   const { getNode, setViewport } = useReactFlow();
-  const selected = useCanvasStore(s => s.selectedPrototypeIds.length === 1 ? s.selectedPrototypeIds[0] : null);
-  const playing = useCanvasStore(s => s.playingPrototypeId);
-  const last = useCanvasStore(s => s.lastActiveId);
+  const currentId = useRailTarget();
   const [peek, setPeek] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const reduced = useReducedMotion();
@@ -223,7 +222,7 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
   const wheelState = useRef({delta:0,time:0,lastStep:-Infinity});
   const timer = useRef<number | undefined>(undefined);
   const [height, setHeight] = useState(274);
-  const index = Math.max(0, frames.findIndex(f => f.id === (playing || selected || last)));
+  const index = Math.max(0, frames.findIndex(f => f.id === currentId));
   const active = frames[index];
   const count = Math.min(frames.length, height >= 220 ? 7 : height >= 164 ? 5 : height >= 106 ? 3 : 0);
   const start = Math.max(0, Math.min(frames.length - count, index - Math.floor(count / 2)));
@@ -238,17 +237,9 @@ export function WorkspaceRail({ frames }: { frames: Frame[] }) {
   function hide() { clearTimeout(timer.current); setPeek(null); }
   function choose(id: string) {
     hide(); setOpen(false);
-    const state = useCanvasStore.getState();
-    state.setSelectedPrototypeIds([id]);
     const target = frames.find(f => f.id === id);
-    if (state.playingPrototypeId && target?.generationStatus === "ready") {
-      if (state.playingPrototypeId !== id) {
-        state.setPlayingPrototypeId(id);
-        if (state.mode === "format" || state.mode === "pick") state.setMode(state.mode);
-      }
-      return;
-    }
-    if (state.playingPrototypeId) state.setPlayingPrototypeId(null);
+    const state = selectFromRail(id, target?.generationStatus === "ready");
+    if (!state) return;
     const node = getNode(id);
     const { width, height } = document.querySelector(".react-flow")?.getBoundingClientRect() ?? {};
     if (!node || !width || !height || !target) {

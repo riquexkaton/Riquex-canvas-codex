@@ -1,3 +1,4 @@
+import {dispatchPanel} from './transport/panel.mjs'
 import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
 
@@ -8,8 +9,13 @@ function localClient(){
  history.replaceState(null,'','/')
  window.rqDev={enabled:false,status:'Local',toggle:()=>alert('Disponible en el panel nativo')}
  const tag=document.createElement('button')
- tag.style.cssText='position:fixed;bottom:12px;right:14px;z-index:99999;background:#352f49;color:white;border-radius:20px;padding:7px 12px'
- tag.textContent='Modo local · Conectado'
+ tag.className='rq-local-status'
+ const status=connected=>{
+   tag.dataset.connected=String(connected)
+   tag.textContent=connected?'Modo local · Conectado':'Sin conexión · Recargar'
+   document.title='Riquex Canvas · '+tag.textContent
+ }
+ status(true)
  tag.onclick=()=>location.reload()
  document.body.append(tag)
  window.riquex={
@@ -17,9 +23,9 @@ function localClient(){
    try{
     const r=await fetch('/rpc',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({path,method,body})})
     if(!r.ok)throw Error('Sesión local no disponible')
-    tag.textContent='Modo local · Conectado'
+    status(true)
     return await r.json()
-   }catch(e){tag.textContent='Sin conexión · Recargar';throw e}
+   }catch(e){status(false);throw e}
   },
   async send(text){
    const dialog=document.createElement('dialog')
@@ -60,11 +66,7 @@ export async function recovery(w,page){
    req.setEncoding('utf8')
    for await(const chunk of req){raw+=chunk;if(raw.length>16000000)return res.writeHead(413).end()}
    const {path,method,body}=JSON.parse(raw)
-   if(!['GET','POST','PATCH','DELETE'].includes(method)||!path.startsWith('api/')&&!path.startsWith('preview/'))throw Error('Solicitud inválida')
-     // As in the MCP panel, a read-only thumbnail must not block edits or navigation.
-     const request=()=>w.request(path,method,body)
-     const thumbnail=method==='GET' && /^api\/prototypes\/[^/]+\/thumbnail$/.test(path)
-     res.end(JSON.stringify(await (thumbnail ? request() : w.run(request))))
+   res.end(JSON.stringify(await dispatchPanel(w,path,method,body)))
   }catch(e){res.end(JSON.stringify({error:e.message}))}
  })
  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))

@@ -101,9 +101,9 @@ Google Sans Flex y Google Sans Code se cargan desde [las fuentes locales](src/fo
 
 ## Layout
 
-El panel ocupa toda el área disponible. Cada [artboard](src/components/ArtboardNode.tsx) distribuye la pestaña y el contenido en una columna con una fila superior de 30 px y otra flexible. El marco estrecho redondea las esquinas superiores a 32 px.
+El panel ocupa toda el área disponible. Cada [artboard](src/features/canvas/ArtboardNode.tsx) distribuye la pestaña y el contenido en una columna con una fila superior de 30 px y otra flexible. El marco estrecho redondea las esquinas superiores a 32 px.
 
-La [barra inferior](src/components/BottomPromptBar.tsx) expandida resta 108 px al ancho disponible y limita el resultado a un máximo de 620 px. El área de escritura crece entre 60 y 240 px. En paneles estrechos el formulario se ajusta al ancho útil y las acciones se distribuyen en varias filas. El reloj compacto se oculta cuando no cabe junto a la barra superior. Los espacios de la cabecera corresponden a la escala de Tailwind con raíz de 16 px.
+La [barra inferior](src/features/prompt/BottomPromptBar.tsx) expandida resta 108 px al ancho disponible y limita el resultado a un máximo de 620 px. El área de escritura crece entre 60 y 240 px. En paneles estrechos el formulario se ajusta al ancho útil y las acciones se distribuyen en varias filas. El reloj compacto se oculta cuando no cabe junto a la barra superior. Los espacios de la cabecera corresponden a la escala de Tailwind con raíz de 16 px.
 
 ## Elevation & Depth
 

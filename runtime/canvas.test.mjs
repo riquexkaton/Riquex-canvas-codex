@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {mkdtemp,readFile,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {documentationRequests} from './context7.mjs'
+import {documentationRequests} from './dependencies/documentation.mjs'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-test-'))
 const {workspace}=await import('./core.mjs')
 const w=await workspace('A')

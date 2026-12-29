@@ -4,7 +4,7 @@ import {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {closeCaptureBrowser,inspectLocalPreview} from '../packages/server/dist/urlExtractor.js'
-import {suggestPatch} from './repairs.mjs'
+import {suggestPatch} from './repairs/suggest.mjs'
 import {applyChanges} from './review.mjs'
 
 const outDir=await mkdtemp(join(tmpdir(),'riquex-visual-'))
@@ -265,4 +265,13 @@ test('Cancelar antes de medir conserva el tamaño real y no acredita los tamaño
  assert.equal(r.viewportHeight,580)
  assert.deepEqual(r.testedViewports,[])
  assert.equal(r.incomplete,true)
+})
+
+test('Dos controles que pisan el mismo título conservan identidades separadas por destino',async()=>{
+ const {findings}=await inspect(
+   '<style>h1,button{position:absolute;top:32px;margin:0;width:360px;height:56px}'+
+   'h1{left:0}button{width:110px;left:20px}#next{left:190px}</style>'+
+   '<h1 id="title">Novedades</h1><button id="prev">Anterior</button><button id="next">Siguiente</button>')
+ const pairs=findings.filter(f=>f.code==='layout.overlap')
+ assert.deepEqual(pairs.map(f=>[f.selector,f.evidence.target]),[['#title','#prev'],['#title','#next']])
 })

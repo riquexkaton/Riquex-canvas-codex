@@ -1,4 +1,4 @@
-import { IMPECCABLE_COMMANDS, type ImpeccableCommand } from "./index.js";
+import { IMPECCABLE_COMMANDS, type ImpeccableCommand } from "./impeccable/commands.js";
 
 export type PromptIntentMode = "auto" | "edit" | "create";
 

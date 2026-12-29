@@ -1,0 +1,81 @@
+import {
+  createElement,
+  Type,
+  Palette,
+  SquareDashed,
+  Link2,
+  Unlink,
+  RotateCcw,
+  Check,
+  TextCursorInput,
+  Bold,
+  Italic,
+  Underline,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Baseline,
+  PaintBucket,
+  Square,
+  Sun,
+  Blend,
+  Layers,
+  Radius,
+  Ban,
+  Ellipsis,
+  ChevronDown,
+  Minus,
+  Plus,
+  X,
+} from "lucide";
+const icons = {
+  Type,
+  Palette,
+  SquareDashed,
+  Link2,
+  Unlink,
+  RotateCcw,
+  Check,
+  TextCursorInput,
+  Bold,
+  Italic,
+  Underline,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Baseline,
+  PaintBucket,
+  Square,
+  Sun,
+  Blend,
+  Layers,
+  Radius,
+  Ban,
+  Ellipsis,
+  ChevronDown,
+  Minus,
+  Plus,
+  X,
+};
+
+export function renderIcons(shadow) {
+  for (const node of shadow.querySelectorAll("[data-lucide]")) {
+    const name = node.dataset.lucide.replace(/(^|-)(.)/g, (_, _dash, c) =>
+      c.toUpperCase(),
+    );
+    node.replaceWith(
+      createElement([
+        "svg",
+        {
+          viewBox: "0 0 24 24",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "aria-hidden": "true",
+        },
+        icons[name],
+      ]),
+    );
+  }
+}

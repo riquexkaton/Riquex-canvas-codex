@@ -1,0 +1,138 @@
+{
+  "commit": "3bbd6a9e232b57671476c781fd099c2f08f787df",
+  "tasks": {
+    "fuentes": {
+      "entries": [
+        "runtime/kit.mjs#requirementsFromPrompt",
+        "runtime/fonts.mjs#actualFonts",
+        "runtime/script-repairs.mjs#optionalFont"
+      ],
+      "test": "kit-fonts"
+    },
+    "paquetes": {
+      "entries": [
+        "runtime/resources.mjs#pin",
+        "runtime/verification-plan.mjs#planFor",
+        "runtime/profiles.mjs#checkPackages"
+      ],
+      "test": "resources"
+    },
+    "acciones": {
+      "entries": [
+        "runtime/verify.mjs#probe",
+        "runtime/controls.mjs#checkReset",
+        "runtime/controls.mjs#autoControls"
+      ],
+      "test": "interactions"
+    },
+    "revision": {
+      "entries": [
+        "runtime/review.mjs#submit",
+        "runtime/review.mjs#finish",
+        "runtime/history-repairs.mjs#historyRepair"
+      ],
+      "test": "quality"
+    },
+    "recortes": {
+      "entries": [
+        "runtime/core.mjs#inspectDraft",
+        "packages/server/src/urlExtractor.ts#runDomAuditAtViewport",
+        "runtime/repairs.mjs#suggestPatch"
+      ],
+      "test": "visual-audit"
+    },
+    "miniaturas": {
+      "entries": [
+        "packages/canvas-ui/src/lib/previewQueue.ts#useThumbnail",
+        "runtime/core.mjs#thumbnail",
+        "packages/server/src/urlExtractor.ts#workspaceThumbnail"
+      ],
+      "test": "thumbnail-fonts"
+    },
+    "reloj": {
+      "entries": [
+        "packages/canvas-ui/src/App.tsx#CanvasClock",
+        "packages/canvas-ui/src/components/CanvasClock.tsx#CanvasClock"
+      ],
+      "test": "panel-fonts-clock"
+    },
+    "formato": {
+      "entries": [
+        "packages/canvas-ui/src/components/format/FormatEditor.tsx#save",
+        "runtime/core.mjs#originalHtml",
+        "packages/server/src/store.ts#updatePrototypeHtml"
+      ],
+      "test": "canvas"
+    },
+    "referencias": {
+      "entries": [
+        "packages/canvas-ui/src/components/ReferencesDrawer.tsx#handleExtractUrl",
+        "packages/server/src/references.ts#extractFromUrl",
+        "packages/server/src/urlExtractor.ts#extractUrlSections"
+      ],
+      "test": "panel-forms"
+    },
+    "sincronizacion": {
+      "entries": [
+        "packages/canvas-ui/src/hooks/useCanvasSocket.ts#sync",
+        "packages/canvas-ui/src/lib/api.ts#request",
+        "runtime/core.mjs#changes"
+      ],
+      "test": "panel-sync"
+    },
+    "encargo": {
+      "entries": [
+        "packages/canvas-ui/src/components/BottomPromptBar.tsx#handleSubmit",
+        "runtime/core.mjs#prompt",
+        "runtime/context.mjs#contextFor"
+      ],
+      "test": "panel-forms"
+    },
+    "comentarios": {
+      "entries": [
+        "runtime/core.mjs#dispatchComments",
+        "packages/server/src/store.ts#dispatchComments",
+        "runtime/core.mjs#save"
+      ],
+      "test": "panel-comments"
+    }
+  },
+  "bytes": {
+    "AGENTS.md": 2903,
+    "packages/canvas-ui/src/App.tsx": 16080,
+    "packages/canvas-ui/src/components/BottomPromptBar.tsx": 47941,
+    "packages/canvas-ui/src/components/CanvasClock.tsx": 5298,
+    "packages/canvas-ui/src/components/ReferencesDrawer.tsx": 94855,
+    "packages/canvas-ui/src/components/format/FormatEditor.tsx": 10201,
+    "packages/canvas-ui/src/hooks/useCanvasSocket.ts": 15151,
+    "packages/canvas-ui/src/lib/api.ts": 5834,
+    "packages/canvas-ui/src/lib/previewQueue.ts": 3651,
+    "packages/server/src/references.ts": 61249,
+    "packages/server/src/store.ts": 33594,
+    "packages/server/src/urlExtractor.ts": 110564,
+    "runtime/canvas.test.mjs": 19564,
+    "runtime/context.mjs": 2891,
+    "runtime/controls.mjs": 26805,
+    "runtime/core.mjs": 29007,
+    "runtime/fonts.mjs": 10707,
+    "runtime/history-repairs.mjs": 7522,
+    "runtime/interactions.test.mjs": 17851,
+    "runtime/kit-fonts.test.mjs": 3224,
+    "runtime/kit.mjs": 13026,
+    "runtime/panel-comments.test.mjs": 5188,
+    "runtime/panel-fonts-clock.test.mjs": 5068,
+    "runtime/panel-forms.test.mjs": 7711,
+    "runtime/panel-sync.test.mjs": 8124,
+    "runtime/profiles.mjs": 11425,
+    "runtime/quality.test.mjs": 16533,
+    "runtime/repairs.mjs": 6061,
+    "runtime/resources.mjs": 9718,
+    "runtime/resources.test.mjs": 14976,
+    "runtime/review.mjs": 23097,
+    "runtime/script-repairs.mjs": 10161,
+    "runtime/thumbnail-fonts.test.mjs": 2261,
+    "runtime/verification-plan.mjs": 5329,
+    "runtime/verify.mjs": 6606,
+    "runtime/visual-audit.test.mjs": 16225
+  }
+}

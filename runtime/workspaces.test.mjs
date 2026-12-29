@@ -430,17 +430,25 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
          window.stretches.push(event.target.closest('[role="group"], [role="switch"]').ariaLabel)
      })
    })
-   const changes=()=>page.evaluate(()=>new Promise(resolve=>{
-     requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(window.stretches.splice(0))))
-   }))
+   const expectStretches=async(...expected)=>{
+     // Chromium can dispatch animationstart after two paint callbacks.
+     // Keep the entire event list so a duplicate or unrelated start fails too.
+     if(expected.length)await page.waitForFunction(()=>window.stretches.length>0)
+     const actual=await page.evaluate(()=>new Promise(resolve=>{
+       requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(window.stretches.splice(0))))
+     }))
+     assert.deepEqual(actual,expected)
+   }
    await button('Ajustes y color').click()
    const toggle=page.getByRole('switch',{name:'Interfaz translúcida'})
    await toggle.waitFor()
    await button(/Canvas Gelatina/).click()
    await button(/Apariencia Color/).click()
-   assert.deepEqual(await changes(),[])
+   await expectStretches()
+   const checked=await toggle.getAttribute('aria-checked')
    await toggle.press('Space')
-   assert.deepEqual(await changes(),['Interfaz translúcida'])
+   await expectStretches('Interfaz translúcida')
+   assert.equal(await toggle.getAttribute('aria-checked'),String(checked!=='true'))
    // Freeze the spring at its overshoot and check the join against the canvas edge.
    const edge=await drawer.evaluate(el=>{
      el.style.setProperty('--rq-drawer-x','-1.15%','important')
@@ -454,11 +462,11 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
    await button(/^Nuevo$/).click()
    await dialog.waitFor()
    await drawer.waitFor({state:'hidden'})
-   assert.deepEqual(await changes(),[])
+   await expectStretches()
    const row=dialog.getByRole('group',{name:'Modo de creación'})
    const top=(await row.boundingBox()).y
    await button('Frame en blanco').click()
-   assert.deepEqual(await changes(),['Modo de creación'])
+   await expectStretches('Modo de creación')
    assert.ok(Math.abs((await row.boundingBox()).y-top)<1)
    for(const group of await dialog.getByRole('group').all()){
      const aligned=await group.evaluate(el=>{
@@ -474,7 +482,7 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
      assert.ok(aligned)
    }
    await button('Mobile').click()
-   assert.deepEqual(await changes(),['Viewport'])
+   await expectStretches('Viewport')
    await dialog.getByRole('textbox',{name:'Título'}).fill('Frame temporal')
    await button('Crear frame').click()
    await dialog.waitFor({state:'hidden'})
@@ -482,9 +490,9 @@ test('Panel: los indicadores solo se animan al cambiar su propio valor',async()=
    assert.equal(frame.viewport,'mobile')
    await button(/^(Play|Probar prototipo)$/).click()
    await button(/Mobile \(390/).waitFor()
-   assert.deepEqual(await changes(),[])
+   await expectStretches()
    await button(/Tablet \(768/).click()
-   assert.deepEqual(await changes(),['Viewport del reproductor'])
+   await expectStretches('Viewport del reproductor')
  }finally{await browser.close()}
 })
 test('Islas líquidas espera al diseño y se retira al publicar sin recargarlo',async()=>{

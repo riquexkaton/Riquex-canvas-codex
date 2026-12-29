@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {requirementsFromPrompt} from './kit.mjs'
-import {suggestPatch} from './repairs.mjs'
+import {suggestPatch} from './repairs/suggest.mjs'
 import {submit,review,applyChanges} from './review.mjs'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-repair-test-'))

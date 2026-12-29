@@ -25,17 +25,17 @@ import {
   Tablet,
   Trash2
 } from "lucide-react";
-import { useShallow } from "zustand/react/shallow";
+import { useFrameMenu } from "../features/canvas/selectors";
 import {
   VIEWPORT_DIMENSIONS,
   type ImpeccableCommand,
   type PrototypeMeta,
   type ViewportPreset
 } from "@riquex/shared";
-import { useCanvasStore } from "../store/canvasStore";
-import { confirmDeleteFrames } from "../lib/deleteFrames";
+import { requestReview } from "../features/canvas/review";
+import { confirmDeleteFrames } from "../features/canvas/deleteFrames";
 import { apiFetch } from "../lib/api";
-import { downloadPrototypeHtml } from "../lib/exportHtml";
+import { downloadPrototypeHtml } from "../features/canvas/exportHtml";
 import { M3_SPRING_FAST } from "../lib/motion";
 
 interface ContextMenuProps {
@@ -92,25 +92,9 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
     selectedPrototypeIds,
     bumpReload,
     requestFocusPrototype,
+    setDialog,
     showToast
-  } = useCanvasStore(
-    useShallow((s) => ({
-      contextMenu: s.contextMenu,
-      prototypes: s.prototypes,
-      activeConversationId: s.activeConversationId,
-      pinnedReferenceIds: s.pinnedReferenceIds,
-      prototypeReferenceMap: s.prototypeReferenceMap,
-      setContextMenu: s.setContextMenu,
-      setMode: s.setMode,
-      setDraftComment: s.setDraftComment,
-      setPlayingPrototypeId: s.setPlayingPrototypeId,
-      upsertPrototype: s.upsertPrototype,
-      selectedPrototypeIds: s.selectedPrototypeIds,
-      bumpReload: s.bumpReload,
-      requestFocusPrototype: s.requestFocusPrototype,
-      showToast: s.showToast
-    }))
-  );
+  } = useFrameMenu();
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -275,7 +259,7 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
 
   const rename = () => {
     close();
-    useCanvasStore.getState().setDialog({
+    setDialog({
       kind: "prompt",
       title: "Renombrar frame",
       defaultValue: proto.title,
@@ -308,52 +292,9 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
 
   const linkedReferenceId = prototypeReferenceMap[proto.id] ?? pinnedReferenceIds[0] ?? null;
 
-  const runVisualReview = async (mode: "fix" | "report") => {
-    const { reviewingIds, setReviewing } = useCanvasStore.getState();
-    if (reviewingIds.includes(proto.id)) {
-      close();
-      showToast("Este frame ya se está revisando.", "info");
-      return;
-    }
-    const convId = proto.linkedConversationId ?? activeConversationId;
-    if (!convId) {
-      close();
-      showToast("Vincula primero este frame al chat para revisar la página.", "warn");
-      return;
-    }
-    setReviewing(proto.id, true);
+  const runVisualReview = (mode: "fix" | "report") => {
     close();
-    showToast(
-      mode === "fix"
-        ? `Auditando "${proto.title}" para revisión y corrección visual…`
-        : `Auditando "${proto.title}" (solo diagnóstico visual)…`,
-      "info"
-    );
-    try {
-      const res = await apiFetch(`api/prototypes/${encodeURIComponent(proto.id)}/visual-review`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: convId, mode })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.dispatched) {
-        if (data.prototype && useCanvasStore.getState().reviewingIds.includes(proto.id)) upsertPrototype(data.prototype);
-        const domCount = Number(data.findingsCount ?? 0);
-        const shots = Number(data.screenshotsCount ?? 1);
-        showToast(
-          `Revisión visual enviada (${domCount} alerta${domCount === 1 ? "" : "s"} DOM · ${shots} captura${shots === 1 ? "" : "s"})`,
-          "success"
-        );
-      } else if (data?.cancelled) {
-        showToast("Revisión cancelada", "info");
-      } else {
-        showToast(data?.reason || "No se pudo iniciar la revisión visual.", "warn");
-      }
-    } catch {
-      showToast("Error de red al iniciar la revisión visual.", "error");
-    } finally {
-      setReviewing(proto.id, false);
-    }
+    return requestReview(proto, mode, "menu");
   };
 
   const verifyFidelity = async () => {

@@ -1,10 +1,13 @@
-import {acquireSharedBrowser} from '../packages/server/dist/urlExtractor.js'
-import {instrument} from './observe.mjs'
-import {checkMotion,checkPackages} from './profiles.mjs'
-import {checkSwiper} from './swiper.mjs'
-import {autoControls,checkControls} from './controls.mjs'
-import {planFor} from './verification-plan.mjs'
-import {actualFonts} from './fonts.mjs'
+import {javascriptError} from './verification/javascript.mjs'
+import {acquireSharedBrowser,closeOnAbort} from './adapters/browser.mjs'
+import {instrument} from './verification/observe.mjs'
+import {checkMotion} from './verification/motion.mjs'
+import {checkPackages} from './verification/packages.mjs'
+import {checkSwiper} from './verification/swiper.mjs'
+import {autoControls} from './verification/controls/automatic.mjs'
+import {checkControls} from './verification/controls/explicit.mjs'
+import {planFor} from './verification/plan.mjs'
+import {actualFonts} from './verification/fonts.mjs'
 
 async function checkReadability(frame,mode,plan,record){
  const still=mode==='Lienzo'
@@ -34,17 +37,21 @@ async function checkReadability(frame,mode,plan,record){
 
 const site='http://localhost/'
 const wrapper='<!doctype html><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style><iframe sandbox="allow-scripts allow-forms allow-modals"></iframe>'
-async function probe(browser,viewport,mode,content,plan){
+async function probe(browser,viewport,mode,content,plan,signal){
+ signal?.throwIfAborted()
  const passed=[],findings=[],states={}
  function record(state,name,reason,selector,detail){
    const status=state===true?'verified':state===false?'failed':state
    states[status]=(states[status]||0)+1
    if(status==='verified'){passed.push(mode+' '+name);return}
-   findings.push({category:'integration',severity:status==='failed'?'error':'warn',selector:selector||name,...detail,
+   findings.push({category:'integration',severity:status==='failed'?'error':'warn',selector:selector||name,
+     code:'verification.'+status,scope:mode,...detail,
      viewport:viewport.width+'×'+viewport.height,status,mode,check:name,message:mode+' · '+name+' · '+reason})
  }
  const context=await browser.newContext({viewport,acceptDownloads:false,serviceWorkers:'block'})
+ const close=closeOnAbort(context,signal)
  try{
+   signal?.throwIfAborted()
    const standalone=mode==='HTML',still=mode==='Lienzo',reduced=mode==='Movimiento reducido'
    const page=await context.newPage()
    page.setDefaultTimeout(3300)
@@ -57,7 +64,7 @@ async function probe(browser,viewport,mode,content,plan){
    context.on('page',popup=>void popup.close().catch(()=>{}))
    page.on('dialog',d=>void d.dismiss().catch(()=>{}))
    if(reduced)await page.emulateMedia({reducedMotion:'reduce'})
-   page.on('pageerror',e=>{if(findings.length<12)record('failed','JavaScript',e.message.slice(0,110))})
+   page.on('pageerror',e=>{if(findings.length<12)record('failed','JavaScript',e.message.slice(0,110),undefined,javascriptError(e.message))})
    const source=still||reduced?content:instrument(content,plan)
    await page.route(site,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:standalone?source:wrapper}),{times:1})
    await page.goto(site,{waitUntil:'domcontentloaded'})
@@ -86,16 +93,18 @@ async function probe(browser,viewport,mode,content,plan){
        return {conflicts:Array.from(originals.keys()).filter(key=>window[key]!==originals.get(key)),scriptError}
      })
      if(blockedScript||scriptError)
-       record('failed','Script externo','No se cargó sin red. Integra la dependencia solicitada con riquex_dependencies.')
-     for(const key of conflicts)record('failed',key,'La API global se sustituyó durante la ejecución')
+       record('failed','Script externo','No se cargó sin red. Integra la dependencia solicitada con riquex_dependencies.',undefined,{code:'javascript.external.blocked'})
+     for(const key of conflicts)record('failed',key,'La API global se sustituyó durante la ejecución',undefined,{code:'package.global.replaced'})
    }
  }catch(e){
+   signal?.throwIfAborted()
    record('unverified','Verificación incompleta',String(e.message).split('\n')[0].slice(0,105))
- }finally{await context.close()}
+ }finally{await close()}
  return {passed,findings,states}
 }
 
-export async function verifyFrame({preview,html,req,p,exported,frozen}){
+export async function verifyFrame({preview,html,req,p,exported,frozen,signal}){
+ signal?.throwIfAborted()
  const start=Date.now(),plan=planFor(html,req)
  const result={findings:[],passed:[],incomplete:false}
  if(!plan.active)return result
@@ -103,7 +112,8 @@ export async function verifyFrame({preview,html,req,p,exported,frozen}){
  const [browser,portable,still]=await Promise.all([acquireSharedBrowser(),exported(),plan.motion?frozen():null])
  const modes=[['Player',preview],['HTML',portable]]
  if(plan.motion)modes.push(['Lienzo',still],['Movimiento reducido',preview])
- const runs=await Promise.all(modes.map(([mode,content])=>probe(browser,viewport,mode,content,plan)))
+ const runs=await Promise.all(modes.map(([mode,content])=>probe(browser,viewport,mode,content,plan,signal)))
+ signal?.throwIfAborted()
  const totals={verified:0,partial:0,failed:0,unverified:0}
  for(const run of runs){
    result.findings.push(...run.findings)

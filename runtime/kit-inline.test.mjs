@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {prepare} from './kit.mjs'
-import {instrument} from './observe.mjs'
+import {instrument} from './verification/observe.mjs'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-kit-inline-'))
 const {workspace}=await import('./core.mjs')

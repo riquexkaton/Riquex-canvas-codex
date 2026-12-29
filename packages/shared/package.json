@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./bridge/commands": {
+      "types": "./dist/bridge/commands.d.ts",
+      "import": "./dist/bridge/commands.js"
     }
   },
   "scripts": {

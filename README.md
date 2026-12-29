@@ -2,6 +2,10 @@
 
 Abre el complemento con «Abre Riquex Canvas». Los controles y el inspector se ejecutan en el panel MCP. Cada conversación tiene su propio directorio en ~/.riquex-canvas-codex/threads. Las referencias y las exportaciones se comparten en ~/.riquex-canvas-codex/references y exports. La prueba anterior se conserva en phase0 y no hace falta iniciar su servidor.
 
+## Orientarse en el código
+
+Empieza por [el recorrido de una edición](docs/architecture/overview.md). Ejecuta `pnpm run map` para listar los síntomas o `pnpm run map fuentes` para localizar las funciones y sus pruebas. El [informe de la migración](docs/architecture/results.md) recoge las comprobaciones y los límites de las mediciones.
+
 ## Desarrollo local
 
 Con Node 24 y pnpm 10, ejecutar en la raíz. El proyecto instala Bun 1.5.0 localmente. No hace falta cambiar el Bun global.
@@ -18,7 +22,7 @@ El paquete se registra mediante el catálogo local market. El archivo `.mcp.json
 
 ### Servidor híbrido y comprobación de tipos
 
-`pnpm build` genera la versión Node, comprueba los cuatro proyectos TypeScript con Bun Check y compila el servidor con Bun AOT. El ejecutable queda en `runtime/dist/riquex-canvas` (con extensión `.exe` en Windows). Incluye el panel HTML, el logotipo, el puente, las fuentes y el kit de prototipos. Se verifica el panel antes de sustituir el binario anterior. La compilación AOT es experimental y se realiza en el sistema y arquitectura de destino.
+`pnpm build` genera la versión Node, comprueba los cuatro proyectos TypeScript con Bun Check, valida las reglas de revisión y los controles de formato con TypeScript y compila el servidor con Bun AOT. El ejecutable queda en `runtime/dist/riquex-canvas` (con extensión `.exe` en Windows). Incluye el panel HTML, el logotipo, el puente, las fuentes y el kit de prototipos. Se verifica el panel antes de sustituir el binario anterior. La compilación AOT es experimental y se realiza en el sistema y arquitectura de destino.
 
 - `pnpm check` repite la comprobación rápida sin emitir archivos. Después de cambiar la API de `shared`, actualiza sus declaraciones con `pnpm --filter @riquex/shared build`. La compilación completa ya lo hace.
 - `pnpm start` elige AOT si el ejecutable arranca y el panel integrado está actualizado. Si falla la comprobación, usa Node. `pnpm start:node` fuerza Node. Estos comandos son para pruebas locales.
@@ -135,7 +139,7 @@ Una muestra de botón en una vista previa identificada debe responder a cambios 
 
 Antes de medir los controles, el verificador espera a que terminen las entradas activas de GSAP de hasta 2,5 segundos. Un desplazamiento programático de Lenis solo se acredita si se inicia con el clic y hay recorrido real. Al preparar exportaciones antiguas se reconoce la distribución oficial integrada de Lenis 1.3.11 por su contenido completo y se conserva su versión. El kit para proyectos nuevos sigue usando 1.3.17.
 
-Los perfiles son reglas locales en `runtime/verification-plan.mjs`, `observe.mjs`, `profiles.mjs` y `swiper.mjs`. El perfil de verificación de una biblioteca es independiente de la posibilidad de descargar un paquete concreto. Para Lottie hay un preset `lottie-web` con reproductor SVG ligero. Para un proveedor integrado de forma local y autorizada puede marcarse su script como `data-rq-vendor="SplitType"` antes del script que lo usa. Los paquetes sin aviso de licencia siguen excluidos del gestor.
+Los perfiles son reglas locales de [planificación](runtime/verification/plan.mjs), [observación](runtime/verification/observe.mjs), [paquetes](runtime/verification/packages.mjs) y [Swiper](runtime/verification/swiper.mjs). El perfil de verificación de una biblioteca es independiente de la posibilidad de descargar un paquete concreto. Para Lottie hay un preset `lottie-web` con reproductor SVG ligero. Para un proveedor integrado de forma local y autorizada puede marcarse su script como `data-rq-vendor="SplitType"` antes del script que lo usa. Los paquetes sin aviso de licencia siguen excluidos del gestor.
 
 El campo `verification` cuenta `verified`, `partial`, `failed` y `unverified` y muestra los milisegundos técnicos. `checks` agrupa resultados coincidentes como `Player+HTML`. La cobertura parcial o no comprobada impide concluir con calidad `checked`. La validación no demuestra todos los recorridos posibles. Añade los resultados específicos del encargo en `expect` e `interactions`.
 

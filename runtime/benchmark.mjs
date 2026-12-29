@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {mkdtemp} from 'node:fs/promises'
-import {ResourceStore} from './resources.mjs'
+import {ResourceStore} from './dependencies/resources.mjs'
 import {submit,review} from './review.mjs'
 import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 

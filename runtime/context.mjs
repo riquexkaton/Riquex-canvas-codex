@@ -1,11 +1,10 @@
-import {createHash} from 'node:crypto'
-import {readFile} from 'node:fs/promises'
-import {join} from 'node:path'
-import {catalog,mergeRequirements} from './kit.mjs'
-import {presets} from './resources.mjs'
-import {libraryDocs} from './context7.mjs'
+import {catalog} from './dependencies/catalog.mjs'
+import {mergeRequirements} from './dependencies/requirements.mjs'
+import {presets} from './dependencies/resources.mjs'
+import {libraryDocs} from './dependencies/documentation.mjs'
 
-export const versionOf=(html,p)=>createHash('sha256').update(JSON.stringify([html,p.requirements,p.width,p.height,p.interactive])).digest('hex')
+import {versionOf} from './frames/version.mjs'
+export {versionOf} from './frames/version.mjs'
 function styleSummary(html){
  const css=(html.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi)||[]).join('')
  return [...new Set(css.match(/(?:--[\w-]+|font(?:-family|-size|-weight)?|border-radius|gap|background(?:-color)?|color|padding)\s*:\s*[^{};<>]{1,80}(?=[;}])/gi)||[])]
@@ -42,6 +41,6 @@ export async function contextFor(w,id,{scope='frame',match,referenceIds=[],style
    kit:{...catalog,onDemand:[...Object.keys(presets),'npm','fontsource'],libraryDocs},...(styleFrom?{styles:styleSummary(await w.html(styleFrom))}:{}),
    ...(p?{...(draft?{ticket}:{baseVersion:versionOf(html,p)}),requirements:draft?.requirements??mergeRequirements(p.requirements,intent?.requirements),
       ...(scope==='summary'?{styles:styleSummary(html)}:excerpt(html,match))}:{})}
- if(recovery&&id)result.recovery=JSON.parse(await readFile(join(w.s.prototypeDir(id),'recovery.json'),'utf8'))
+ if(recovery&&id)result.recovery=await w.recoveryFor(id)
  return result
 }

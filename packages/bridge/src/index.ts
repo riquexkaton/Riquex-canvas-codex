@@ -1,10 +1,9 @@
 import { finder } from "@medv/finder";
+import type { InspectorEvent } from "@riquex/shared";
+import { isInspectorCommand, type BridgeMode, type TrackedSelector } from "@riquex/shared/bridge/commands";
 
-type BridgeMode = "interact" | "pick" | "free-pin";
-
-interface TrackedSelector {
-  commentId: string;
-  selector: string;
+function emit(message: InspectorEvent) {
+  window.parent.postMessage(message, "*");
 }
 
 const BRIDGE_ATTR = "data-rq-bridge";
@@ -70,7 +69,7 @@ function measureAndEmitHeight(force = false) {
 
   if (force || Math.abs(height - lastEmittedHeight) >= 2) {
     lastEmittedHeight = height;
-    window.parent.postMessage({ type: "rq:content-height", prototypeId, height }, "*");
+    emit({ type: "rq:content-height", prototypeId, height });
   }
 }
 
@@ -355,7 +354,7 @@ function emitPinPositions() {
       // Invalid selector after DOM edit
     }
   }
-  window.parent.postMessage({ type: "rq:pin-positions", prototypeId, positions }, "*");
+  emit({ type: "rq:pin-positions", prototypeId, positions });
 }
 
 document.addEventListener(
@@ -404,16 +403,13 @@ function pickElement(target: Element | null) {
   hideOverlay();
   playSelectionRipple(rect, radius);
 
-  window.parent.postMessage(
-    {
-      type: "rq:element-picked",
-      prototypeId,
-      relX: Math.round(rect.left + rect.width * 0.5),
-      relY: Math.round(rect.top),
-      dom
-    },
-    "*"
-  );
+  emit({
+    type: "rq:element-picked",
+    prototypeId,
+    relX: Math.round(rect.left + rect.width * 0.5),
+    relY: Math.round(rect.top),
+    dom
+  });
 }
 
 document.addEventListener(
@@ -425,15 +421,12 @@ document.addEventListener(
     event.stopPropagation();
 
     if (currentMode === "free-pin") {
-      window.parent.postMessage(
-        {
-          type: "rq:artboard-clicked",
-          prototypeId,
-          relX: Math.round(event.clientX),
-          relY: Math.round(event.clientY)
-        },
-        "*"
-      );
+      emit({
+        type: "rq:artboard-clicked",
+        prototypeId,
+        relX: Math.round(event.clientX),
+        relY: Math.round(event.clientY)
+      });
       return;
     }
 
@@ -445,8 +438,9 @@ document.addEventListener(
 );
 
 window.addEventListener("message", (event) => {
-  const data = event.data;
-  if (!data || typeof data !== "object") return;
+  if (event.source !== window.parent) return;
+  const data: unknown = event.data;
+  if (!isInspectorCommand(data)) return;
 
   if (data.type === "rq:pick-at") {
     // Resolve an initial tap made on a thumbnail without clicking the prototype.
@@ -497,7 +491,7 @@ function hydrateLucide() {
 
 function notifyReady() {
   hydrateLucide();
-  window.parent.postMessage({ type: "rq:bridge-ready", prototypeId }, "*");
+  emit({ type: "rq:bridge-ready", prototypeId });
   emitPinPositions();
 }
 

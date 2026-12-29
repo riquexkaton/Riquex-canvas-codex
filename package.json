@@ -6,11 +6,20 @@
   "scripts": {
     "build": "pnpm run build:node && pnpm run check && node runtime/compile.mjs",
     "build:node": "pnpm --filter @riquex/shared build && pnpm --filter @riquex/bridge build && pnpm --filter @riquex/prototype-kit build && pnpm --filter @riquex/canvas-ui build && pnpm --filter @riquex/server build && node runtime/pack.mjs",
-    "check": "bun check --no-script -p packages/shared && bun check --no-script -p packages/bridge && bun check --no-script -p packages/server && bun check --no-script -p packages/canvas-ui",
+    "check": "bun check --no-script -p packages/shared && bun check --no-script -p packages/bridge && bun check --no-script -p packages/server && bun check --no-script -p packages/canvas-ui && pnpm run check:rules && pnpm run check:controls",
     "start": "node runtime/start.mjs",
     "start:node": "node runtime/main.mjs",
     "test": "node --test --test-concurrency=3 runtime/*.test.mjs",
-    "test:runtime": "node --test runtime/hybrid.test.mjs runtime/recovery.test.mjs runtime/codex.test.mjs"
+    "test:runtime": "node --test runtime/hybrid.test.mjs runtime/recovery.test.mjs runtime/codex.test.mjs",
+    "map": "node tools/architecture.mjs",
+    "check:arch": "node tools/architecture.mjs --check",
+    "check:rules": "tsc -p runtime/tsconfig.rules.json",
+    "check:controls": "tsc -p packages/canvas-ui/tsconfig.controls.json",
+    "test:arch": "node --test tools/*.test.mjs",
+    "bench:reading": "node tools/architecture/reading.mjs",
+    "audit:node": "node runtime/engine-audit.mjs --proposals --compare runtime/baselines/proposals.json && node runtime/engine-audit.mjs --compare runtime/baselines/reference.json",
+    "audit:aot": "node runtime/engine-audit.mjs --aot --proposals --compare runtime/baselines/proposals.json && node runtime/engine-audit.mjs --aot --compare runtime/baselines/reference.json",
+    "bench:trials": "node tools/architecture/trials.mjs"
   },
   "devDependencies": {
     "bun": "1.5.0",
@@ -23,6 +32,3 @@
     ]
   }
 }
-
-
-

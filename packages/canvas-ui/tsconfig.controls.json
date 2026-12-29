@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noImplicitAny": false,
+    "types": [
+      "vite/client"
+    ]
+  },
+  "include": [
+    "src/features/format/controls.js"
+  ]
+}

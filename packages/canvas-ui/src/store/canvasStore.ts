@@ -1,9 +1,3 @@
-const prefs = (() => {
-  try { return window.localStorage } catch {
-    const values=new Map<string,string>()
-    return {getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>values.set(k,v),removeItem:(k:string)=>values.delete(k)}
-  }
-})()
 import { create } from "zustand";
 import { temporal } from "zundo";
 import type {
@@ -17,7 +11,11 @@ import type {
   ReferenceMode,
   UiContextPayload
 } from "@riquex/shared";
-import { apiFetch } from "../lib/api";
+import { reconcile, retainFrames, sameHistory } from "./reconcile";
+import {
+  prefs, readInitialConversationId, readInitialBool, readInitialHue, readInitialIntensity,
+  readHostConversationId, clearPreferences, immediateDelivery, canApplySettings, persistSettingsToServer
+} from "./preferences";
 import { applyAccentToRoot } from "../lib/color";
 
 export type TopDrawerTab = "comments";
@@ -76,57 +74,8 @@ export type ContextMenuState =
     }
   | null;
 
-export function readHostConversationId(): string | null {
-  return "codex";
-}
-
-function readInitialConversationId(): string | null {
-  return readHostConversationId() || prefs.getItem("rq_active_conversation_id") || null;
-}
-
-function readInitialHue(): number {
-  const saved = prefs.getItem("rq_accent_hue");
-  if (saved !== null && saved.trim() !== "") {
-    const num = Number(saved);
-    if (Number.isFinite(num) && num >= 0 && num <= 360) return num;
-  }
-  return 290;
-}
-
-function readInitialIntensity(): number {
-  const saved = prefs.getItem("rq_accent_intensity");
-  if (saved !== null && saved.trim() !== "") {
-    const num = Number(saved);
-    if (Number.isFinite(num) && num >= 0 && num <= 100) return num;
-  }
-  return 72;
-}
-
-function readInitialBool(key: string, fallback: boolean): boolean {
-  const saved = prefs.getItem(key);
-  if (saved === "true") return true;
-  if (saved === "false") return false;
-  return fallback;
-}
-
-// A restored panel can still receive the old MCP server's unversioned default.
-// Only a current server or a choice made in this panel can enable instant sends.
-function immediateDelivery(settings: CanvasSettings, enabledInPanel: boolean): boolean {
-  return settings.autoRun === true && (settings.version === 2 || enabledInPanel);
-}
-
-let pendingSettingsPatch: Partial<CanvasSettings> = {};
-let settingsSaveTimer: number | null = null;
-let lastLocalSettingsWriteAt = 0;
-
 export function resetCanvasStore(id: string) {
-  if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
-  settingsSaveTimer = null;
-  pendingSettingsPatch = {};
-  lastLocalSettingsWriteAt = 0;
-  for (const key of ["rq_active_conversation_id", "rq_accent_hue", "rq_accent_intensity", "rq_auto_run",
-    "rq_use_curated_refs", "rq_translucent_rail", "rq_show_neko", "rq_show_pins"]) prefs.removeItem(key);
-  prefs.setItem("rq_reset_id", id);
+  clearPreferences(id);
   // getInitialState includes the preferences read at startup, before the reset.
   useCanvasStore.setState({
     ...useCanvasStore.getInitialState(),
@@ -134,63 +83,6 @@ export function resetCanvasStore(id: string) {
     autoRun: false, showNeko: true, showPins: true, translucentUI: false, useCuratedReferences: false
   }, true);
   useCanvasStore.temporal.getState().clear();
-}
-
-export function flushPendingSettings() {
-  if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
-  settingsSaveTimer = null;
-  const payload = pendingSettingsPatch;
-  pendingSettingsPatch = {};
-  if (Object.keys(payload).length === 0) return;
-  void apiFetch("api/settings", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  }).catch(() => {});
-}
-
-function persistSettingsToServer(patch: Partial<CanvasSettings>, debounceMs = 0) {
-  lastLocalSettingsWriteAt = Date.now();
-  pendingSettingsPatch = { ...pendingSettingsPatch, ...patch };
-  if (debounceMs > 0) {
-    if (settingsSaveTimer !== null) window.clearTimeout(settingsSaveTimer);
-    settingsSaveTimer = window.setTimeout(flushPendingSettings, debounceMs);
-  } else {
-    flushPendingSettings();
-  }
-}
-
-// The server sends a complete JSON snapshot even for a single changed row.
-// Preserve identities so selectors and React Flow can skip the other rows.
-function reconcile<T extends { id: string }>(previous: T[], incoming: T[]) {
-  if (!previous.length) return incoming.length ? incoming : previous;
-  const byId = new Map(previous.map(row => [row.id, row]));
-  const next = incoming.map(row => {
-    const old = byId.get(row.id);
-    return old && JSON.stringify(old) === JSON.stringify(row) ? old : row;
-  });
-  return next.length === previous.length && next.every((row, i) => previous[i] === row) ? previous : next;
-}
-
-function retainFrames<T>(values: Record<string, T>, ids: Set<string>) {
-  const deleted = Object.keys(values).filter(id => !ids.has(id));
-  if (!deleted.length) return values;
-  const next = { ...values };
-  for (const id of deleted) delete next[id];
-  return next;
-}
-
-// Server acknowledgements can change the timestamp without changing the edit.
-function sameHistory(before: PrototypeMeta[], after: PrototypeMeta[]) {
-  if (before === after) return true;
-  return before.length === after.length && before.every((p, i) => {
-    const next = after[i];
-    if (p === next) return true;
-    if (p.id !== next.id) return false;
-    const { updatedAt: _, review: _review, ...a } = p;
-    const { updatedAt: __, review: __review, ...b } = next;
-    return JSON.stringify(a) === JSON.stringify(b);
-  });
 }
 
 export interface CanvasState {
@@ -401,9 +293,8 @@ export const useCanvasStore = create<CanvasState>()(
         set((state) => {
           const hostConv = readHostConversationId();
           const resolvedConv = hostConv ?? serverConversationId ?? state.activeConversationId;
-          const canApplySettings =
-            Boolean(settings) && Date.now() - lastLocalSettingsWriteAt > 1200;
-          if (canApplySettings && settings) {
+          const acceptSettings = Boolean(settings) && canApplySettings();
+          if (acceptSettings && settings) {
             prefs.setItem("rq_accent_hue", String(settings.accentHue));
             if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
             prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
@@ -444,7 +335,7 @@ export const useCanvasStore = create<CanvasState>()(
               : {}),
             ...(typeof useCuratedReferences === "boolean" ? { useCuratedReferences } : {}),
             ...(Array.isArray(curatingReferenceIds) ? { curatingReferenceIds } : {}),
-            ...(canApplySettings && settings
+            ...(acceptSettings && settings
               ? {
                   accentHue: settings.accentHue,
                   translucentUI: settings.translucentUI ?? state.translucentUI,
@@ -462,7 +353,7 @@ export const useCanvasStore = create<CanvasState>()(
 
       applyServerSettings: (settings) =>
         set((state) => {
-          if (Date.now() - lastLocalSettingsWriteAt <= 1200) return state;
+          if (!canApplySettings()) return state;
           prefs.setItem("rq_accent_hue", String(settings.accentHue));
           if (settings.translucentUI !== undefined) prefs.setItem("rq_translucent_rail", String(settings.translucentUI));
           prefs.setItem("rq_accent_intensity", String(settings.accentIntensity));
@@ -763,4 +654,3 @@ export const useCanvasStore = create<CanvasState>()(
     }
   )
 );
-

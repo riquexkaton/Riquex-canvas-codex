@@ -132,6 +132,8 @@ if(option('--compare')){
  if(other.matrix!==matrix||other.mode!==mode||!isDeepStrictEqual(other.rows.map(key),rows.map(key)))throw Error('Las matrices no coinciden')
  const changes=rows.filter((r,i)=>r.ok!==other.rows[i].ok)
  console.log('Mejoras',changes.filter(r=>r.ok).map(key),'Regresiones',changes.filter(r=>!r.ok).map(key))
- if(changes.some(r=>!r.ok))process.exitCode=1
+ const lost=rows.filter((r,i)=>other.rows[i].detected&&!r.detected)
+ if(lost.length)console.error('Fallos que dejaron de detectarse',lost.map(key))
+ if(lost.length||changes.some(r=>!r.ok))process.exitCode=1
 }
 if(rows.some(r=>r.error||r.patchError)||!rows.length)process.exitCode=1

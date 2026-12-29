@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NekoAvatar } from "./Neko";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
-import { useCanvasStore } from "../store/canvasStore";
+import { useDialog } from "../features/shell/selectors";
 import { M3_EASE_EFFECTS, M3_SPRING_SPATIAL } from "../lib/motion";
 
 function NekoConfirm({ message, cancel, confirm }: { message: string; cancel: () => void; confirm: () => void }) {
@@ -34,8 +34,7 @@ function NekoConfirm({ message, cancel, confirm }: { message: string; cancel: ()
 }
 
 export function DialogModal() {
-  const dialog = useCanvasStore((s) => s.dialog);
-  const setDialog = useCanvasStore((s) => s.setDialog);
+  const { dialog, setDialog, showNeko } = useDialog();
   const [value, setValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
@@ -63,7 +62,6 @@ export function DialogModal() {
 
   const close = () => setDialog(null);
 
-  const showNeko = useCanvasStore(s => s.showNeko && s.nekoLevel !== "silent");
   if (showNeko && dialog?.kind === "confirm" && dialog.neko) {
     return <NekoConfirm message={dialog.message ?? dialog.title} cancel={close}
       confirm={() => { close(); dialog.onConfirm(); }} />;

@@ -4,7 +4,7 @@ import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {verifyFrame} from './verify.mjs'
 import {dependencies} from './kit.mjs'
 import {applyChanges} from './review.mjs'
-import {actionRepair} from './action-repairs.mjs'
+import {actionRepair} from './repairs/actions.mjs'
 
 test.after(closeCaptureBrowser)
 const requirements={interactions:[{action:'click',selector:'#details',expect:'#price',visible:true}]}

@@ -1,3 +1,4 @@
+import {dispatchPanel} from './transport/panel.mjs'
 import {submit,review} from './review.mjs'
 import {devUpdate} from './dev.mjs'
 import {aot,runtimeDir} from './paths.mjs'
@@ -8,10 +9,10 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {registerAppTool,registerAppResource,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server'
 import {readFile} from 'node:fs/promises'
 import {z} from 'zod'
-import {FrameRequirementsSchema} from '../packages/shared/dist/index.js'
-import {catalog} from './kit.mjs'
-import {dependencyDocs,libraryDocs} from './context7.mjs'
-import {workspace} from '../runtime/core.mjs'
+import {FrameRequirementsSchema} from './adapters/shared.mjs'
+import {catalog} from './dependencies/catalog.mjs'
+import {dependencyDocs,libraryDocs} from './dependencies/documentation.mjs'
+import {workspace} from './core.mjs'
 
 import {createHash} from 'node:crypto'
 const logo=await readFile(new URL('../market/plugins/riquex-canvas/assets/logo.svg',import.meta.url))
@@ -55,9 +56,7 @@ registerAppTool(mcp,'riquex_ui',{description:'Operaciones internas del panel de 
  try{
    const w=await session(extra)
    const response=path==="api/dev-update" ? devUpdate(body)
-     : method==='GET' && /^api\/prototypes\/[^/]+\/thumbnail$/.test(path)
-       ? await w.request(path,method,body)
-       : await w.run(()=>w.request(path,method,body))
+     : await dispatchPanel(w,path,method,body)
    return {structuredContent:response,content:[{type:'text',text:'Riquex'}]}
  }catch(error){return result({error:error.message})}
 })

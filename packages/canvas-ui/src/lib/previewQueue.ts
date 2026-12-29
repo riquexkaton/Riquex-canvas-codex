@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import type { PrototypeMeta } from "@riquex/shared";
 
+declare global {
+  interface Window {
+    // Local performance harness only. No document content or telemetry.
+    rqPreviewTiming?: (queuedMs: number) => void;
+  }
+}
+
 type Task = { priority: number; run: () => Promise<void> };
 let dragging = false;
 let settling: number | undefined;
@@ -23,7 +30,14 @@ function queue(limit: number) {
   function schedule(task: Task) {
     waiting.add(task);
     queueMicrotask(pump);
-    return () => { waiting.delete(task); };
+    return {
+      cancel() { waiting.delete(task); },
+      prioritize(priority: number) {
+        if (!waiting.has(task) || task.priority === priority) return;
+        task.priority = priority;
+        queueMicrotask(pump);
+      }
+    };
   }
   return { schedule, pump };
 }
@@ -54,7 +68,7 @@ function thumbnail(key: string, id: string, fullPage: boolean) {
   const result = window.riquex.request("api/prototypes/" + id + "/thumbnail", "GET", { fullPage })
     .then(({ raw, height }) => {
       if (typeof raw !== "string" || !raw.startsWith("data:image/")) throw Error("Captura no disponible");
-      if (fullPage && !Number.isFinite(height)) throw Error("Captura incompleta");
+      if (fullPage && (typeof height !== "number" || !Number.isFinite(height))) throw Error("Captura incompleta");
       const shot = { src: raw, height: fullPage ? height : undefined };
       if (pending.get(key) === result) {
         shots.set(key, shot);
@@ -77,13 +91,15 @@ export function useThumbnail(frame: PrototypeMeta, token: number, priority?: num
   useEffect(() => {
     if (cached || failed === key || priority === undefined || frame.generationStatus !== "ready") return;
     let live = true;
-    const cancel = captures.schedule({ priority, run: async () => {
+    const queued = window.rqPreviewTiming && performance.now();
+    const ticket = captures.schedule({ priority, run: async () => {
+      if (queued !== undefined) window.rqPreviewTiming?.(performance.now() - queued);
       try {
         const shot = shots.get(key) ?? await thumbnail(key, frame.id, fullPage);
         if (live) { setImage({ key, shot }); setFailed(undefined); }
       } catch { if (live) setFailed(key); }
     } });
-    return () => { live = false; cancel(); };
+    return () => { live = false; ticket.cancel(); };
   }, [key, frame.id, frame.generationStatus, priority, cached, fullPage, failed]);
   return { ...cached, failed: failed === key, onError: () => {
     shots.delete(key);

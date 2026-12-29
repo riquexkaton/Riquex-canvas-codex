@@ -3,19 +3,19 @@ import type { Transition } from "motion/react";
 /**
  * Material 3 Expressive / Caelestia Shell spring physics presets.
  */
-export const M3_SPRING_SPATIAL: Transition = {
+export const M3_SPRING_SPATIAL = {
   type: "spring",
   stiffness: 440,
   damping: 30,
   mass: 0.85
-};
+} satisfies Transition;
 
-export const M3_SPRING_FAST: Transition = {
+export const M3_SPRING_FAST = {
   type: "spring",
   stiffness: 560,
   damping: 34,
   mass: 0.72
-};
+} satisfies Transition;
 
 export const M3_SPRING_SLOW: Transition = {
   type: "spring",

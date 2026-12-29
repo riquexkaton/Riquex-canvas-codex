@@ -15,9 +15,9 @@ import {
   Pin,
   SlidersHorizontal
 } from "lucide-react";
-import { useShallow } from "zustand/react/shallow";
+import { useToolRail } from "../features/shell/selectors";
 import type { CanvasMode } from "@riquex/shared";
-import { useCanvasStore, type TopDrawerTab } from "../store/canvasStore";
+import type { TopDrawerTab } from "../store/canvasStore";
 import { M3_SPRING_FAST } from "../lib/motion";
 import { Tooltip } from "./Tooltip";
 
@@ -79,28 +79,7 @@ export function LeftShellRail() {
     setSettingsOpen,
     setReferencesOpen,
     requestFocusPrototype
-  } = useCanvasStore(
-    useShallow((s) => ({
-      mode: s.mode,
-      topDrawerTab: s.topDrawerTab,
-      helpOpen: s.helpOpen,
-      settingsOpen: s.settingsOpen,
-      referencesOpen: s.referencesOpen,
-      playingPrototypeId: s.playingPrototypeId,
-      pinnedReferencesCount: s.pinnedReferenceIds.length,
-      curatingReferencesCount: s.curatingReferenceIds.length,
-      activeConversationId: s.activeConversationId,
-      prototypes: s.prototypes,
-      comments: s.comments,
-      selectedPrototypeIds: s.selectedPrototypeIds,
-      setMode: s.setMode,
-      setTopDrawerTab: s.setTopDrawerTab,
-      setHelpOpen: s.setHelpOpen,
-      setSettingsOpen: s.setSettingsOpen,
-      setReferencesOpen: s.setReferencesOpen,
-      requestFocusPrototype: s.requestFocusPrototype
-    }))
-  );
+  } = useToolRail();
 
   const isExtendedView = Boolean(playingPrototypeId);
 

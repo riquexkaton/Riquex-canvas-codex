@@ -1,5 +1,5 @@
 import { useSideDrawerMotion } from "../hooks/useSideDrawerMotion";
-import { BackgroundPicker, DockSurface } from "./CanvasBackground";
+import { BackgroundPicker, DockSurface } from "../features/canvas/CanvasBackground";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -16,9 +16,9 @@ import {
   Trash2,
   X
 } from "lucide-react";
-import { useShallow } from "zustand/react/shallow";
-import { confirmDeleteFrames } from "../lib/deleteFrames";
-import { useCanvasStore, type SettingsCategory } from "../store/canvasStore";
+import { useSettings } from "../features/shell/selectors";
+import { confirmDeleteFrames } from "../features/canvas/deleteFrames";
+import type { SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
 import { ACCENT_PRESETS, accentToPreviewHex, hexToAccent } from "../lib/color";
 import { NekoAvatar } from "./Neko";
@@ -147,8 +147,6 @@ function ToggleSwitch({
 }
 
 export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
-  const translucentUI = useCanvasStore(s => s.translucentUI);
-  const setTranslucentUI = useCanvasStore(s => s.setTranslucentUI);
   const drawerMotion = useSideDrawerMotion();
   const [dev, setDev] = useState({...window.rqDev});
   useEffect(() => {
@@ -160,6 +158,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
   const [checked, setChecked] = useState(() => new Set<string>());
 
   const {
+    translucentUI,
+    setTranslucentUI,
     settingsOpen,
     settingsCategory,
     autoRun,
@@ -179,33 +179,9 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     setActiveConversationId,
     setUseCuratedReferences,
     requestFocusPrototype,
+    setDialog,
     showToast
-  } = useCanvasStore(
-    useShallow((s) => ({
-      settingsOpen: s.settingsOpen,
-      settingsCategory: s.settingsCategory,
-      autoRun: s.autoRun,
-      accentHue: s.accentHue,
-      accentIntensity: s.accentIntensity,
-      jelly: s.jelly, setJelly: s.setJelly,
-      reviewMode: s.reviewMode, setReviewMode: s.setReviewMode,
-      showNeko: s.showNeko, setShowNeko: s.setShowNeko,
-      nekoLevel: s.nekoLevel, setNekoLevel: s.setNekoLevel,
-      showPins: s.showPins,
-      prototypes: s.prototypes,
-      activeConversationId: s.activeConversationId,
-      useCuratedReferences: s.useCuratedReferences,
-      setSettingsOpen: s.setSettingsOpen,
-      setSettingsCategory: s.setSettingsCategory,
-      setAutoRun: s.setAutoRun,
-      setAccent: s.setAccent,
-      setShowPins: s.setShowPins,
-      setActiveConversationId: s.setActiveConversationId,
-      setUseCuratedReferences: s.setUseCuratedReferences,
-      requestFocusPrototype: s.requestFocusPrototype,
-      showToast: s.showToast
-    }))
-  );
+  } = useSettings();
 
   const q = query.trim().toLowerCase();
   const currentHex = accentToPreviewHex(accentHue, accentIntensity);
@@ -226,7 +202,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
   const marked = available.filter(p => checked.has(p.id)).map(p => p.id);
 
   const configureChatId = () => {
-    useCanvasStore.getState().setDialog({
+    setDialog({
       kind: "prompt",
       title: "ID de conversación",
       message: "Déjalo vacío para desvincular.",

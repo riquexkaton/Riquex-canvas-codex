@@ -6,7 +6,7 @@ import { MotionConfig } from "motion/react";
 import App from "./App";
 import { resetCanvasStore, useCanvasStore } from "./store/canvasStore";
 import { resetNeko } from "./hooks/useNekoFeedback";
-import { resetBackground } from "./components/CanvasBackground";
+import { resetBackground } from "./features/canvas/CanvasBackground";
 import { M3_SPRING_SPATIAL } from "./lib/motion";
 import "./index.css";
 

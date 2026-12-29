@@ -1,3 +1,4 @@
+import {dashboard} from './bench/dashboard.mjs'
 // Opt-in, repeatable panel benchmark: node runtime/canvas-perf.mjs [10 30 50 100]
 // A fixed camera and in-memory transport isolate UI costs from disk and capture latency.
 import assert from 'node:assert/strict'
@@ -10,44 +11,12 @@ import {recovery} from './recovery.mjs'
 const {chromium}=createRequire(new URL('../packages/server/package.json',import.meta.url))('playwright-core')
 const panel=await readFile(new URL('./canvas.html',import.meta.url),'utf8')
 const browser=await chromium.launch({...detectInstalledBrowser(),headless:true})
-const complex=process.argv.includes('--complex')
-const sizes=process.argv.slice(2).filter(a=>a!=='--complex').map(Number)
+const args=process.argv.slice(2)
+const distinct=args.includes('--distinct')
+const complex=distinct||args.includes('--complex')
+const sizes=args.filter(a=>!a.startsWith('--')).map(Number)
+assert.ok(sizes.every(n=>Number.isSafeInteger(n)&&n>0))
 if(complex)process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-canvas-perf-'))
-
-// --complex 50 uses real storage, duplication, the inspector bridge and captures.
-// No remote assets or user workspaces are involved.
-async function dashboard(size){
- const {workspace}=await import('./core.mjs')
- const w=await workspace('complex-'+size)
- const repeat=(n,make)=>Array.from({length:n},(_,i)=>make(i)).join('')
- const chart=i=>'<svg viewBox="0 0 300 88">'+repeat(100,j=>
-   '<rect x="'+j*3+'" y="'+Math.round(38+26*Math.sin(j*.12+i)+11*Math.cos(j*i))+'" width="2" height="88" fill="currentColor"/>')+'</svg>'
- const html=`<!doctype html><html lang="es"><head><style>
-   body{margin:0;padding:36px;font:16px system-ui;background:#f3f5f7;color:#122841}
-   header,main,article{display:flex;gap:18px;align-items:center}header{justify-content:space-between}
-   button,section,article{background:white;border:0;border-radius:16px;padding:18px;box-shadow:0 4px 16px #0b22330d}
-   main{display:grid;grid-template-columns:repeat(3,1fr)}section b{display:block;font-size:27px;margin:8px 0}
-   svg{width:100%;color:#167261}section:nth-child(2n) svg{color:#405fb7}
-   article{margin:12px 0}article span{flex:1}i{background:#daf4e8;border-radius:16px;padding:5px 10px}
-   footer{display:flex;gap:2px}em{width:4px;background:#587be0;border-radius:4px;align-self:end}
-   .compact article{padding:7px}button:hover{background:#c9d9ff}
-   </style></head><body><header><h1>Actividad comercial</h1><button onclick="document.body.classList.toggle('compact')">Compactar filas</button></header>
-   <main>${repeat(6,i=>'<section>'+['Pedidos','Visitas','Ingresos','Clientes','Envíos','Altas'][i]+'<b>'+(3621+i*317)+'</b>'+chart(i)+'</section>')}</main>
-   <h2>Últimos pedidos</h2>${repeat(160,i=>'<article><strong>RQ-'+(1000+i)+'</strong><span>Pedido '+(i+1)+'</span><i>Enviado</i><footer>'+
-     repeat(16,j=>'<em style="height:'+(4+(j+3)*(i+2)%24)+'px"></em>')+'</footer><b>'+(85+i)+' €</b><button>Detalles</button></article>')}
-   </body></html>`
- const source=await w.save({title:'Actividad',html,interactive:true})
- const moves=[]
- for(let i=0;i<size;i++){
-   const frame=i?(await w.request('api/prototypes/'+source.id+'/duplicate','POST',{title:'Actividad '+i})).data:source
-   moves.push({id:frame.id,x:i%10*(source.width+100),y:Math.floor(i/10)*(source.height+100)})
- }
- assert.deepEqual((await w.request('api/positions','PATCH',{moves})).data.failed,[])
- assert.equal((await w.state()).prototypes.length,size)
- assert.equal(await w.html(moves.at(-1).id),html)
- w.focus=null
- return {w,id:source.id}
-}
 
 async function navigate(page){
  // Real wheel input. Record the duration between paints during each gesture.
@@ -99,7 +68,7 @@ try{
    }}
    const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'})
    await page.addInitScript(()=>{window.rqView={x:130,y:80,zoom:.85}})
-   const {w,id}=complex?await dashboard(size):{w:mock,id:'frame-0'}
+   const {w,id}=complex?await dashboard(size,distinct):{w:mock,id:'frame-0'}
    if(complex)page.on('request',req=>{
      if(!req.url().endsWith('/rpc'))return
      const {path,method}=req.postDataJSON()
@@ -124,16 +93,18 @@ try{
    const iframes=await page.locator('iframe[data-prototype-id]').count()
    const gestures=complex?await navigate(page):{}
    if(complex){
+     const overviewStart=performance.now()
      await page.getByRole('button',{name:'Centrar canvas'}).click()
      await page.waitForTimeout(700)
      await page.waitForFunction(()=>[...document.querySelectorAll('.rq-board')].every(board=>
-       board.querySelector('iframe')||board.querySelector('img')?.naturalWidth),null,{timeout:12000})
+       board.querySelector('iframe')||board.querySelector('img')?.naturalWidth),null,{timeout:90000})
+     gestures.overviewMs=Math.round(performance.now()-overviewStart)
      gestures.overview=await page.locator('.rq-board').count()
      gestures.liveInOverview=await page.locator('iframe[data-prototype-id]').count()
      gestures.captures=w.thumbnails.size
      assert.ok(gestures.liveInOverview<=5)
    }
-   console.log(JSON.stringify({size,elements,iframes,previews,dragMs,writes,...gestures}))
+   console.log(JSON.stringify({size,distinct,elements,iframes,previews,dragMs,writes,...gestures}))
    assert.equal(writes,1)
    await page.close()
  }

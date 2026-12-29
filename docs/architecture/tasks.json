@@ -1,0 +1,164 @@
+{
+  "fuentes": {
+    "symptom": "El título se ve con otra fuente",
+    "rule": "No admitir una sustitución cuando la familia sea obligatoria. Verificar los glifos reales en Player y HTML.",
+    "entries": [
+      "runtime/dependencies/requirements.mjs#requirementsFromPrompt",
+      "runtime/verification/fonts.mjs#actualFonts",
+      "runtime/verification/font-decision.mjs#decideGlyphs"
+    ],
+    "tests": [
+      "contracts",
+      "kit-fonts",
+      "repair-recovery"
+    ]
+  },
+  "paquetes": {
+    "symptom": "La librería carga sin producir su efecto",
+    "rule": "Verificar identidad, versión y efecto visible. Mantener el aislamiento de Player y el HTML autónomo.",
+    "entries": [
+      "runtime/dependencies/resources.mjs#pin",
+      "runtime/verification/plan.mjs#planFor",
+      "runtime/verification/packages.mjs#checkPackages"
+    ],
+    "tests": [
+      "package-verification",
+      "resources",
+      "kit-inline"
+    ]
+  },
+  "acciones": {
+    "symptom": "El botón de restablecer cambia el texto y deja el filtro activo",
+    "rule": "Exigir cambios en los mismos campos y conservar el aviso si falta el destino.",
+    "entries": [
+      "runtime/verify.mjs#probe",
+      "runtime/verification/controls/reset.mjs#checkReset",
+      "runtime/verification/controls/decision.mjs#decideReset"
+    ],
+    "tests": [
+      "reset-controls",
+      "interactions",
+      "action-repairs"
+    ]
+  },
+  "revision": {
+    "symptom": "La corrección anterior borra una edición legítima",
+    "rule": "Validar versión, pase y ticket. Una restauración que pierde la edición no cuenta como éxito.",
+    "entries": [
+      "runtime/review/submit.mjs#submit",
+      "runtime/review/decision.mjs#decidePublication",
+      "runtime/repairs/history.mjs#historyRepair"
+    ],
+    "tests": [
+      "review-concurrency",
+      "quality",
+      "engine-cases"
+    ]
+  },
+  "recortes": {
+    "symptom": "Un texto queda recortado solo en móvil",
+    "rule": "Conservar el tamaño, el selector y la evidencia. Volver a medir los otros tamaños tras el parche.",
+    "entries": [
+      "runtime/verification/inspect.mjs#inspectDraft",
+      "packages/server/src/browser/audit/layout.ts#auditLayout",
+      "runtime/repairs/suggest.mjs#suggestPatch"
+    ],
+    "tests": [
+      "visual-audit",
+      "repairs"
+    ]
+  },
+  "miniaturas": {
+    "symptom": "La vista general tarda en mostrar las miniaturas",
+    "rule": "Priorizar lo visible y descartar capturas obsoletas. No dejar una miniatura incorrecta si faltan glifos.",
+    "entries": [
+      "packages/canvas-ui/src/lib/previewQueue.ts#useThumbnail",
+      "runtime/preview/thumbnails.mjs#thumbnailFor",
+      "packages/server/src/browser/thumbnail.ts#workspaceThumbnail"
+    ],
+    "tests": [
+      "thumbnail-fonts",
+      "workspaces"
+    ]
+  },
+  "reloj": {
+    "symptom": "El reloj se centra al alejar el lienzo",
+    "rule": "Conservar el reloj compacto cuando existe un frame aunque esté fuera del área visible.",
+    "entries": [
+      "packages/canvas-ui/src/features/canvas/selectors.ts#useCanvas",
+      "packages/canvas-ui/src/features/canvas/CanvasClock.tsx#CanvasClock"
+    ],
+    "tests": [
+      "panel-fonts-clock"
+    ]
+  },
+  "formato": {
+    "symptom": "El guardado del editor de formato pisa una edición posterior",
+    "rule": "Comprobar el HTML esperado antes de guardar. Mantener el conflicto visible y el frame intacto.",
+    "entries": [
+      "packages/canvas-ui/src/features/format/save.ts#saveFormat",
+      "runtime/frames/save-format.mjs#saveFormat",
+      "packages/server/src/store.ts#updatePrototypeHtml"
+    ],
+    "tests": [
+      "review-concurrency",
+      "canvas",
+      "panel-fonts-clock"
+    ]
+  },
+  "referencias": {
+    "symptom": "Extraer una referencia y guardar solo la sección elegida",
+    "rule": "Distinguir captura de una URL y revisión local. Vincular la sección correcta con su origen.",
+    "entries": [
+      "packages/canvas-ui/src/features/references/useExtraction.ts#handleExtractUrl",
+      "packages/server/src/references/save-section.ts#saveFromExtraction",
+      "packages/server/src/browser/extraction/extract.ts#extractUrlSections"
+    ],
+    "tests": [
+      "reference-capture",
+      "panel-forms",
+      "panel-sync"
+    ]
+  },
+  "sincronizacion": {
+    "symptom": "Dos paneles editan el mismo frame",
+    "rule": "Conservar una revisión por lector y descartar respuestas anteriores al último reinicio.",
+    "entries": [
+      "packages/canvas-ui/src/features/sync/useCanvasSync.ts#sync",
+      "packages/canvas-ui/src/lib/api.ts#request",
+      "runtime/workspace/changes.mjs#changes"
+    ],
+    "tests": [
+      "panel-sync",
+      "reset",
+      "canvas"
+    ]
+  },
+  "encargo": {
+    "symptom": "El reintento pierde la selección o duplica el frame",
+    "rule": "Mantener el modo de encargo, referencias, selección y reserva durante el reintento.",
+    "entries": [
+      "packages/canvas-ui/src/features/prompt/usePrompt.ts#handleSubmit",
+      "runtime/frames/prepare-request.mjs#prepareRequest",
+      "runtime/context.mjs#contextFor"
+    ],
+    "tests": [
+      "panel-forms",
+      "panel-sync"
+    ]
+  },
+  "comentarios": {
+    "symptom": "El envío de comentarios se duplica",
+    "rule": "Conservar lote y anclaje. Resolver exclusivamente los comentarios pertinentes del frame guardado.",
+    "entries": [
+      "runtime/comments/dispatch.mjs#dispatchComments",
+      "packages/server/src/storage/comments.ts#dispatchComments",
+      "runtime/frames/save.mjs#saveFrame"
+    ],
+    "tests": [
+      "panel-comments",
+      "panel-pins",
+      "canvas"
+    ]
+  }
+}

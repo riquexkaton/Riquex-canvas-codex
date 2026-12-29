@@ -160,3 +160,113 @@ for(const ai of [false,true])test('Nuevo frame conserva los datos y permite un s
  assert.deepEqual(requests[0],requests[1])
  if(!ai)assert.equal((await w.state()).prototypes.length,1)
 })
+
+test('Capturas consecutivas con el mismo ID de sección no comparten el estado de guardado',async t=>{
+ const w=await workspace(t.name)
+ const page=await panel(t,w)
+ const button=name=>page.getByRole('button',{name,exact:true})
+ const captures=[],saves=[]
+ const release=Promise.withResolvers()
+ t.after(()=>release.resolve())
+ const errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ // Hold only the first HTTP response. Do not monopolize the workspace queue.
+ await page.route('**/rpc',async route=>{
+   const {path,body}=route.request().postDataJSON()
+   const reply=json=>route.fulfill({status:200,json})
+   if(path==='api/references/extract'){
+     captures.push(body)
+     const extractionId='captura-'+captures.length
+     return reply({data:{ok:true,extraction:{
+       extractionId,hostname:new URL(body.url).hostname,pageTitle:'Agenda',
+       fontFamilies:[],googleFontsUrls:[],paletteSummary:{tone:'light'},
+       sections:[{sectionId:'uno',suggestedTitle:'Horarios',suggestedCategory:'hero',
+         bbox:{width:1280,height:500},desktopImagePath:'horarios.jpg',
+         metrics:{width:1280,height:500,paddingY:64,layoutType:'stack',fontFamilies:[]}}]
+     }}})
+   }
+   if(path.startsWith('api/references/staging/'))return reply({
+     raw:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+   })
+   if(path==='api/references/save'){
+     saves.push(body)
+     if(saves.length===1)await release.promise
+     return reply({data:{ok:true,reference:{id:'entrada-'+saves.length}}})
+   }
+   return route.continue()
+ })
+ await button('Biblioteca de referencias').click()
+ await page.getByRole('button',{name:/Añadir (?:web|desde una web)/}).click()
+ const url=page.getByRole('textbox',{name:'Enlace de la página'})
+ const analyze=button('Analizar página')
+ await button('Opciones de captura').click()
+ const selector=page.getByRole('textbox',{name:'Selector CSS'})
+ await selector.fill('#agenda')
+ await page.getByRole('checkbox',{name:/Capturar móvil/}).check()
+ await url.fill('uno.example')
+ await url.press('Enter')
+ const title=page.getByRole('textbox',{name:'Título de la sección'})
+ await title.waitFor()
+ assert.match(await title.inputValue(),/uno.example/)
+ await title.fill('Solo horarios')
+ await button('Guardar').click()
+ await button('Guardando sección').waitFor()
+ await url.fill('dos.example')
+ await analyze.click()
+ await page.waitForFunction(()=>document.querySelector('input[aria-label="Título de la sección"]')?.value.includes('dos.example'))
+ const done=page.waitForResponse(r=>r.url().endsWith('/rpc')&&r.request().postDataJSON().path==='api/references/save')
+ release.resolve()
+ await done
+ await page.locator('.rq-dock-top button').getByText('Sección guardada con blueprint en tu biblioteca',{exact:true}).waitFor()
+ assert.equal(await button('Guardada').count(),0)
+ await button('Guardar').click()
+ await button('Guardada').waitFor()
+ assert.deepEqual(captures.map(x=>[x.url,x.selector,x.includeMobile]),[
+   ['https://uno.example','#agenda',true],['https://dos.example','#agenda',true]
+ ])
+ assert.deepEqual(saves.map(x=>[x.extractionId,x.sectionId,x.title]),[
+   ['captura-1','uno','Solo horarios'],['captura-2','uno','dos.example — Horarios']
+ ])
+ assert.deepEqual(errors,[])
+})
+
+test('Campo de URL, acciones y foco caben de 320 a 1280 px',async t=>{
+ const page=await panel(t,await workspace(t.name))
+ await page.getByRole('button',{name:'Biblioteca de referencias'}).click()
+ await page.getByRole('button',{name:/Añadir (?:web|desde una web)/}).click()
+ const url=page.getByRole('textbox',{name:'Enlace de la página'})
+ const action=page.getByRole('button',{name:'Analizar página'})
+ const options=page.getByRole('button',{name:'Opciones de captura'})
+ assert.ok(await action.isDisabled())
+ await url.fill('https://estudio.example/agenda')
+ for(const width of [320,390,768,1280]){
+   await page.setViewportSize({width,height:760})
+   await url.focus()
+   await page.waitForFunction(()=>{
+     const el=document.querySelector('#reference-url')
+     const r=el.getBoundingClientRect()
+     return r.left>=0&&r.right<=innerWidth&&!el.closest('aside').getAnimations().some(a=>a.playState==='running')
+   })
+   await url.press('Tab')
+   await page.keyboard.press('Tab')
+   assert.ok(await action.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'))
+   assert.ok(await action.evaluate(contrastForButton)>=4.5)
+   for(const control of [url,action,options]){
+     const r=await control.boundingBox()
+     assert.ok(r.width>40&&r.x>=0&&r.x+r.width<=width+1&&r.y>=0&&r.y+r.height<760,JSON.stringify({width,r}))
+   }
+   await options.hover()
+   await shot(page,'url-'+width)
+ }
+ function contrastForButton(el){
+   const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+   const light=color=>{
+     ctx.fillStyle=color
+     ctx.fillRect(0,0,1,1)
+     const [r,g,b]=Array.from(ctx.getImageData(0,0,1,1).data,v=>v/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4)
+     return .2126*r+.7152*g+.0722*b
+   }
+   const style=getComputedStyle(el),fg=light(style.color),bg=light(style.backgroundColor)
+   return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)
+ }
+})

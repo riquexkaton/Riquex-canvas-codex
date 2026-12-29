@@ -1,5 +1,9 @@
 # Riquex Canvas para Codex
 
+## Mapa del código
+
+Desde la raíz usa `pnpm run map` para ver las tareas o `pnpm run map fuentes` para localizar la regla, los símbolos y sus pruebas. Lee [el recorrido de una edición](docs/architecture/overview.md) y [el mapa](docs/architecture/tasks.json) según la tarea. Compila en orden con `pnpm run build:node` antes de las pruebas. Para el ejecutable Windows usa `pnpm run build`. Verifica los cambios con `pnpm run check:arch` y `pnpm test`.
+
 ## Desarrollo de la extensión
 
 Antes de cada cambio en la extensión, incluso un ajuste pequeño, aplica Impeccable sin esperar que el usuario lo recuerde. Lee la skill `riquex-canvas:impeccable` o su copia en `market/plugins/riquex-canvas/skills/impeccable/SKILL.md`. Desde `packages/canvas-ui`, ejecuta una vez por sesión el comando `context` del lanzador de la skill y consulta el PRODUCT.md que resuelva.

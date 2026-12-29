@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { dismissCue, type NekoCue } from "../hooks/useNekoFeedback";
-import { useCanvasStore } from "../store/canvasStore";
+import { useMascot } from "../features/shell/selectors";
 import "./neko.css";
 
 const remarks = [
@@ -167,8 +167,7 @@ type Props = {
 };
 
 export function Neko({ open, text, sending, result, feedback, canPrepare, onAdvice }: Props) {
-  const expressive = useCanvasStore(s => s.nekoLevel === "expressive");
-  const busy = useCanvasStore(s => s.prototypes.some(p => p.generationStatus === "generating"));
+  const { expressive, busy } = useMascot();
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (!open || !text) {

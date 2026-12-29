@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import {mkdtemp} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
+import {dispatchPanel} from './transport/panel.mjs'
+import {acquireSharedBrowser,closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 import {dependencies,requirementsFromPrompt} from './kit.mjs'
-import {planFor,ProbeCache,verificationKey} from './verification-plan.mjs'
+import {planFor} from './verification/plan.mjs'
+import {ProbeCache,verificationKey} from './verification/cache.mjs'
 import {review,submit} from './review.mjs'
 import {verifyFrame} from './verify.mjs'
 
@@ -219,4 +221,40 @@ test('Prueba aislada de interacción en reproductor y exportación sin alterar c
  assert.equal(info(await review(w,{id:first.id,ticket:first.ticket,action:'finish'})).quality,'checked')
  assert.equal(await w.html(first.id),html)
  assert.doesNotMatch(await w.exportDocument(html,await w.frame(first.id)),/__rqTrace|data-rq-control/)
+})
+
+test('Cancelar una revisión cierra captura, Player y HTML sin detener otro panel',async t=>{
+ const w=await workspace('abort-render')
+ const {id}=await w.save({html:doc('<button type="button">Abrir</button>')})
+ const browser=await acquireSharedBrowser()
+ const separate=await browser.newContext()
+ t.after(()=>separate.close())
+ const other=await separate.newPage()
+ await other.setContent('<p>Otra conversación</p>')
+
+ // Observe real isolated pages without introducing artificial latency.
+ const opened=Promise.withResolvers(),closed=Promise.withResolvers()
+ const create=browser.newContext.bind(browser)
+ let pages=0,released=0,writes=0
+ t.mock.method(browser,'newContext',async options=>{
+   const context=await create(options)
+   context.once('page',()=>{if(++pages===3)opened.resolve()})
+   context.once('close',()=>{if(++released===3)closed.resolve()})
+   return context
+ })
+ t.mock.method(w.probes,'set',()=>{writes++})
+ const post=action=>dispatchPanel(w,'api/prototypes/'+id+'/'+action,'POST',{})
+ const scan=post('visual-review')
+ const deadline=Promise.withResolvers()
+ const timer=setTimeout(()=>deadline.reject(Error('No se liberaron las tres páginas')),8000)
+ try{
+   await Promise.race([deadline.promise,opened.promise,scan.then(()=>assert.fail('Faltan páginas'))])
+   const rejected=assert.rejects(scan,/cancelada|reemplazada/)
+   await post('cancel')
+   await Promise.race([deadline.promise,Promise.all([rejected,closed.promise])])
+ }finally{clearTimeout(timer)}
+ assert.equal(writes,0)
+ assert.equal((await w.frame(id)).generationStatus,'ready')
+ assert.equal(browser.contexts().length,1)
+ assert.equal(await other.locator('p').textContent(),'Otra conversación')
 })

@@ -1,4 +1,4 @@
-import { DockSurface } from "./CanvasBackground";
+import { DockSurface } from "../features/canvas/CanvasBackground";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -15,11 +15,10 @@ import {
   Trash2,
   X
 } from "lucide-react";
-import { useShallow } from "zustand/react/shallow";
+import { useCommentDrawer } from "../features/comments/selectors";
 import { canDispatchComment, type CanvasComment } from "@riquex/shared";
-import { useCanvasStore } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
-import { dispatchComments } from "../lib/comments";
+import { dispatchComments } from "../features/comments/comments";
 
 const COLLAPSED_HEIGHT = 36;
 const EXPANDED_WIDTH = 440;
@@ -81,24 +80,9 @@ export function TopShellDrawer() {
     upsertComment,
     removeComment,
     requestFocusPrototype,
+    setDialog,
     showToast
-  } = useCanvasStore(
-    useShallow((s) => ({
-      topDrawerTab: s.topDrawerTab,
-      mode: s.mode,
-      prototypes: s.prototypes,
-      comments: s.comments,
-      curatingReferenceIds: s.curatingReferenceIds,
-      activeConversationId: s.activeConversationId,
-      toast: s.toast,
-      setTopDrawerTab: s.setTopDrawerTab,
-      setSelectedCommentId: s.setSelectedCommentId,
-      upsertComment: s.upsertComment,
-      removeComment: s.removeComment,
-      requestFocusPrototype: s.requestFocusPrototype,
-      showToast: s.showToast
-    }))
-  );
+  } = useCommentDrawer();
 
   const isOpen = topDrawerTab !== null;
   useLayoutEffect(() => {
@@ -267,7 +251,7 @@ export function TopShellDrawer() {
       void deleteCommentList(resolvedComments);
       return;
     }
-    useCanvasStore.getState().setDialog({
+    setDialog({
       kind: "confirm",
       title: "Limpiar comentarios",
       message: `¿Seguro que quieres eliminar los ${visibleComments.length} comentarios de este chat?`,
