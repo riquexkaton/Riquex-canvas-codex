@@ -136,9 +136,20 @@ test('Solo se ofrecen cambios en revisiones editables y nunca se aplican al term
 })
 test('Un objetivo solicitado debe existir y permanecer visible en movimiento reducido',async()=>{
  const w=await workspace('hidden-target')
- for(const css of ['@media(prefers-reduced-motion:reduce){#pie{visibility:hidden}}','@media(prefers-reduced-motion:reduce){#pie{display:none}}','']){
-   const first=read(await submit(w,{html:page(css),requirements:{motionTarget:css?'#pie':'#ausente'}}))
-   assert.ok(first.findings.some(f=>f[1]==='integration'&&f[3].startsWith('Movimiento reducido')))
+ // Unlike a CSS rule, this decision is made once, before the first paint.
+ const onLoad='<script>if(matchMedia("(prefers-reduced-motion: reduce)").matches)document.querySelector("#pie").hidden=true</script>'
+ for(const [html,motionTarget] of [
+   [page('@media(prefers-reduced-motion:reduce){#pie{visibility:hidden}}'),'#pie'],
+   [page('@media(prefers-reduced-motion:reduce){#pie{display:none}}'),'#pie'],
+   [page('','<p id="pie">Condiciones de envío</p>'+onLoad),'#pie'],
+   [page(''),'#ausente']
+ ]){
+   const first=read(await submit(w,{html,requirements:{motionTarget}}))
+   const integrations=first.findings.filter(f=>f[1]==='integration')
+   const reduced=integrations.find(f=>f[3].startsWith('Movimiento reducido · Contenido visible'))
+   assert.equal(reduced?.[2],motionTarget,JSON.stringify(integrations))
+   assert.equal(reduced[5],'failed')
+   if(motionTarget==='#pie')assert.equal(integrations.length,1)
    assert.equal((await finish(w,first)).quality,'pending')
  }
 })
@@ -175,7 +186,7 @@ test('La propuesta de GSAP requiere el destino explícito, ambas mediciones y au
  const first=read(await submit(w,{html,requirements}))
  assert.deepEqual(first.suggestedPatch.targets,['#portada'])
  const next=await apply(w,first)
- assert.equal(next.total,0)
+ assert.equal(next.total,0,JSON.stringify(next.findings))
  assert.equal((await finish(w,next)).quality,'checked')
  assert.match(await w.html(first.id),/prefers-reduced-motion: reduce/)
  const pair=['Player','HTML'].map(mode=>({mode,category:'integration',check:'GSAP',status:'failed',idleTarget:'#portada'}))

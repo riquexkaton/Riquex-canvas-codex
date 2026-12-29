@@ -118,6 +118,7 @@ test('Se espera la entrada escalonada de los controles y el desplazamiento de Le
  const r=await w.inspectDraft(html,p,{multiDevice:false,automatic:{budget:0,width:720}})
  for(const mode of ['Player','HTML']){
    assert.ok(r.checks.includes(mode+' button #travel'))
+   assert.ok(r.checks.includes(mode+' GSAP'),JSON.stringify(r.findings))
    assert.ok(r.checks.includes(mode+' GSAP+Lenis'))
    assert.ok(r.findings.some(f=>f.mode===mode&&f.selector==='#dead'&&f.status==='partial'))
  }

@@ -36,7 +36,7 @@ async function checkReadability(frame,mode,plan,record){
 }
 
 const site='http://localhost/'
-const wrapper='<!doctype html><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style><iframe sandbox="allow-scripts allow-forms allow-modals"></iframe>'
+const wrapper='<!doctype html><style>body{margin:0}iframe{display:block;width:100vw;height:100vh;border:0}</style><iframe sandbox="allow-scripts allow-forms allow-modals" srcdoc="<!doctype html>"></iframe>'
 async function probe(browser,viewport,mode,content,plan,signal){
  signal?.throwIfAborted()
  const passed=[],findings=[],states={}
@@ -48,11 +48,12 @@ async function probe(browser,viewport,mode,content,plan,signal){
      code:'verification.'+status,scope:mode,...detail,
      viewport:viewport.width+'×'+viewport.height,status,mode,check:name,message:mode+' · '+name+' · '+reason})
  }
- const context=await browser.newContext({viewport,acceptDownloads:false,serviceWorkers:'block'})
+ const standalone=mode==='HTML',still=mode==='Lienzo',reduced=mode==='Movimiento reducido'
+ const reducedMotion=reduced?'reduce':'no-preference'
+ const context=await browser.newContext({viewport,reducedMotion,acceptDownloads:false,serviceWorkers:'block'})
  const close=closeOnAbort(context,signal)
  try{
    signal?.throwIfAborted()
-   const standalone=mode==='HTML',still=mode==='Lienzo',reduced=mode==='Movimiento reducido'
    const page=await context.newPage()
    page.setDefaultTimeout(3300)
    let blockedScript=false
@@ -63,16 +64,17 @@ async function probe(browser,viewport,mode,content,plan,signal){
    await context.routeWebSocket('**/*',ws=>ws.close())
    context.on('page',popup=>void popup.close().catch(()=>{}))
    page.on('dialog',d=>void d.dismiss().catch(()=>{}))
-   if(reduced)await page.emulateMedia({reducedMotion:'reduce'})
    page.on('pageerror',e=>{if(findings.length<12)record('failed','JavaScript',e.message.slice(0,110),undefined,javascriptError(e.message))})
    const source=still||reduced?content:instrument(content,plan)
    await page.route(site,r=>r.fulfill({contentType:'text/html;charset=utf-8',body:standalone?source:wrapper}),{times:1})
-   await page.goto(site,{waitUntil:'domcontentloaded'})
-   if(!standalone)await page.locator('iframe').evaluate((el,source)=>new Promise(resolve=>{
-     el.onload=()=>resolve(true)
-     el.srcdoc=source
-   }),source)
+   await page.goto(site,{waitUntil:standalone?'domcontentloaded':'load'})
    const frame=standalone?page.mainFrame():page.frames()[1]
+   if(!standalone){
+     // A sandboxed iframe can start in a new process before its media override arrives.
+     // Keep that frame alive so the first script sees the intended motion preference.
+     await frame.waitForFunction(pref=>matchMedia('(prefers-reduced-motion: '+pref+')').matches,reducedMotion)
+     await frame.setContent(source)
+   }
    await frame.waitForFunction(async()=>{await document.fonts.ready;return true},null,{timeout:2400})
    if(still||reduced)await checkReadability(frame,mode,plan,record)
    else{
