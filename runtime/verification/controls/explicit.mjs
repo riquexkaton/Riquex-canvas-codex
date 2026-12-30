@@ -67,8 +67,22 @@ async function closeMenu(frame,{selector,expect},next){
  }catch{return false}
 }
 
+// A closed-state selector matches nothing before dismissal and a hidden
+// element afterwards. Require a transition on the same visible dialog.
+async function closingDialog(frame,expect,visible){
+ if(visible||!/^(?:dialog|(?:dialog)?#[a-zA-Z_][\w-]*):not\(\[open\]\)$/.test(expect))return
+ return frame.evaluate(selector=>{
+   const nodes=document.querySelectorAll(selector+'[open]')
+   const dialog=nodes[0]
+   if(nodes.length!==1||!(dialog instanceof HTMLDialogElement)||!window.__rqTrace.visible(dialog))return false
+   window.__rqTrace.closingDialog=dialog
+   return true
+ },expect.slice(0,-':not([open])'.length))
+}
+
 export async function checkControls(frame,actions,record){
  const menus=[]
+ const startedOutside=await frame.evaluate(()=>!document.querySelector('dialog:modal'))
  for(const {selector,action,expect,visible=true} of actions){
    let watched
    try{
@@ -79,7 +93,7 @@ export async function checkControls(frame,actions,record){
      // Establish the baseline after scrolling and moving the pointer. A
      // hover-only menu must not prove that its click handler works.
      if(action==='click'){
-       try{await el.hover({timeout:650})}catch(error){
+       try{await el.hover({timeout:1500})}catch(error){
          let dismissed=false
          for(const menu of menus)if(await closeMenu(frame,menu,{selector,expect})){dismissed=true;break}
          if(!dismissed)throw error
@@ -87,13 +101,23 @@ export async function checkControls(frame,actions,record){
        }
      }
      const before=await resultState(target,action)
+     const closing=await closingDialog(frame,expect,visible)
+     const gallery=['click','Enter','Space'].includes(action)&&await el.evaluate(n=>window.__rqTrace.watchGallery(n),null,{timeout:650})
      const closed=action==='click'&&visible&&!before&&await el.getAttribute('aria-expanded')==='false'
      const candidate=action==='click'&&visible&&!before&&await watchDisclosure(frame,selector,expect)
-     if(['click','focus','hover'].includes(action))await el[action]({timeout:800})
-     else await el.press(action,{timeout:800})
+     if(['click','focus','hover'].includes(action))await el[action]({timeout:1500})
+     else await el.press(action,{timeout:1500})
      watched=candidate
-     if(!await resultChanged(target,action,before,visible)){
+     if(closing){
+       await frame.waitForFunction(expect=>{
+         const t=window.__rqTrace,d=t.closingDialog
+         return d.isConnected&&!d.open&&d.matches(expect)&&!t.visible(d)&&!document.querySelector('dialog:modal')
+       },expect,{timeout:950})
+       record('verified',action+' '+selector)
+     }else if(!await resultChanged(target,action,before,visible)){
        record('partial',action+' '+selector,'El estado de '+expect+' ya se cumplía y no se observó un cambio',selector)
+     }else if(gallery&&!await frame.waitForFunction(()=>window.__rqTrace.galleryChanged(),null,{timeout:650}).catch(()=>false)){
+       record('partial',action+' '+selector,'No se verificó el cambio de imagen o diapositiva',selector)
      }else{
        if(closed)menus.unshift({selector,expect})
        record('verified',action+' '+selector)
@@ -103,4 +127,10 @@ export async function checkControls(frame,actions,record){
  // End the explicit scenario before sampling unrelated controls. Otherwise
  // menu options that appeared during the scenario block the next probes.
  for(const menu of menus)await closeMenu(frame,menu)
+ // A scenario can finish inside a lightbox. Preserve its live controls
+ // for sampling and let the browser dismiss this exact modal afterwards.
+ if(startedOutside)await frame.evaluate(()=>{
+   const dialogs=document.querySelectorAll('dialog:modal')
+   if(dialogs.length===1)window.__rqTrace.scenarioDialog=dialogs[0]
+ })
 }

@@ -12,10 +12,20 @@ export async function autoControls(frame,plan,record){
    actions:plan.interactions,slider:plan.packages.some(p=>p.name==='swiper'),controlLimit,formLimit
  })
  if(items.limited)record('unverified','Controles','Muestra limitada a '+controlLimit+' controles y '+formLimit+' formularios')
- for(const {i,kind,selector,target,reset,filters,preview} of items.items.sort((a,b)=>Number(a.reset)-Number(b.reset))){
+ let inScenario=items.scenario
+ for(const {i,kind,selector,target,reset,filters,preview,inside,closes} of items.items){
    const el=frame.locator('[data-rq-control="'+i+'"]')
    let watched,clicked=false
    try{
+     if(inScenario&&!inside){
+       inScenario=false
+       const open=()=>window.__rqTrace.scenarioDialog?.matches('dialog:modal')
+       if(await frame.evaluate(open)){
+         await frame.page().keyboard.press('Escape')
+         await frame.waitForFunction(()=>!window.__rqTrace.scenarioDialog?.matches('dialog:modal'),null,{timeout:600})
+           .catch(()=>record('unverified','Diálogo','La ventana sigue bloqueando la página tras Escape'))
+       }
+     }
      if(kind==='validity'){
        const state=await el.evaluate(form=>{
          const field=Array.from(form.querySelectorAll(':required')).find(n=>n.willValidate&&n.validity.valueMissing)
@@ -39,7 +49,11 @@ export async function autoControls(frame,plan,record){
        record('verified','Vista previa editable '+selector)
        continue
      }
-     const read=()=>el.evaluate((n,id)=>window.__rqTrace.controlState(n,id),target)
+     const read=()=>el.evaluate((n,id)=>{
+       const t=window.__rqTrace
+       t.watchGallery(n)
+       return t.controlState(n,id)
+     },target)
      // First paint and image decoding can overlap the initial pointer
      // movement on a large catalogue. Never retry a click with side effects.
      const readyTimeout=i===0?1500:800
@@ -51,13 +65,20 @@ export async function autoControls(frame,plan,record){
        await el.click({timeout:readyTimeout})
        clicked=true
        watched=candidate
-       const response=await frame.waitForFunction(({i,before,target,kind})=>{
+       const response=await frame.waitForFunction(({i,before,target,kind,closes})=>{
          const t=window.__rqTrace,n=t.findControl(i)
+         if(closes)return !t.scenarioDialog.open&&!t.visible(t.scenarioDialog)&&!document.querySelector('dialog:modal')
+         // A dialog outside the bounded text sample can be the only
+         // visible effect. Require a fresh modal from this click dispatch.
+         const opened=t.openedDialogs.get(i)
+         if(opened&&(!opened.matches('dialog:modal')||!t.visible(opened)))return false
          const images=t.changedImages.get(i)
          if(images){
            if(images.some(({img})=>img.complete&&!img.naturalWidth))return 'broken'
            if(!images.every(({img})=>img.complete&&img.naturalWidth&&t.visible(img)))return false
          }
+         if(t.galleryChanged)return t.galleryChanged()
+         if(opened&&kind==='button')return true
          if(!n)return kind==='button'&&t.effectsByControl.has(i)
          const now=t.controlState(n,target)
          if(before.expanded!=null&&now.expanded===before.expanded)return false
@@ -66,7 +87,7 @@ export async function autoControls(frame,plan,record){
          }
          return images?.some(({img,previous})=>img.currentSrc!==previous)||
            t.effectsByControl.has(i)||t.scrollResponse(i)||now.value!==before.value
-       },{i,before,target,kind},{timeout:500})
+       },{i,before,target,kind,closes},{timeout:500})
        if(await response.jsonValue()==='broken')throw Error('broken-media')
        if(await frame.evaluate(i=>window.__rqTrace.scrollPending(i),i))
          await frame.waitForFunction(i=>!window.__rqTrace.scrollPending(i),i,{timeout:2600})
@@ -81,6 +102,7 @@ export async function autoControls(frame,plan,record){
        // Native modal dialogs make all subsequent controls inert. Dismiss
        // only a dialog newly opened by this automatic click.
        await frame.page().keyboard.press('Escape')
+       await frame.waitForFunction(()=>!document.querySelector('dialog:modal'),null,{timeout:600})
      }
      record('verified',kind+' '+selector)
    }catch(error){

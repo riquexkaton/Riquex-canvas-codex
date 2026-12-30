@@ -4,7 +4,10 @@ import {text} from './result.mjs'
 export function reserveInspection(draft,region,target){
  if(!region?.trim()||draft.left<1||draft.looked)throw Error('Se requiere una región y presupuesto de captura disponible')
  const start=Date.now()
- const size=target??draft.findings.find(f=>f.selector===region)?.viewport?.match(/\d+×\d+/)?.[0]
+ const requested=target?.trim().replace(/(\d)\s*[x×]\s*(\d)/i,'$1×$2')
+ if(target!==undefined&&!draft.scope?.some(v=>v===requested||v.match(/\d+×\d+/)?.[0]===requested))
+   throw Error('Elige un tamaño incluido en scope')
+ const size=(requested??draft.findings.find(f=>f.selector===region)?.viewport)?.match(/\d+×\d+/)?.[0]
  if(size&&!draft.scope?.some(v=>v.match(/\d+×\d+/)?.[0]===size))throw Error('Elige un tamaño incluido en scope')
  const [width,height]=size?size.split('×').map(Number):[]
  const frame=size?{...draft.frame,width,height}:draft.frame
@@ -26,7 +29,9 @@ export async function inspect(w,reservation){
    draft.stats.images++
    draft.left--
    draft.looked=true
-   return {content:[text({id,ticket,region,view:shot.label,remaining:draft.left,passesLeft:3-draft.pass}),
+   return {content:[text({id,ticket,region,view:shot.label,remaining:draft.left,passesLeft:3-draft.pass,
+     next:'Inspección utilizada. Examina la captura. Usa finish si está resuelto o informa de los pendientes.'+
+       (draft.pass<3?' Si detectas un fallo, corrígelo con patch y revisa el resultado.':'')}),
      {type:'image',mimeType:'image/webp',data}]}
  })
 }

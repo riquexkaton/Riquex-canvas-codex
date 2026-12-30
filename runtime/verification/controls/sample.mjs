@@ -63,7 +63,10 @@ export function sampleControls({actions,slider,controlLimit,formLimit}){
    const filters=kind==='button'&&/^(?:(?:limpiar|borrar|restablecer) filtros|(?:clear|reset) filters)$/i.test(label)
    const reset=filters||kind==='button'&&/^(?:restablecer|reiniciar|reset|restore defaults)(?: valores| ajustes| settings)?$/i.test(label)
    const preview=kind==='button'&&!!el.closest('.preview,[data-preview],[aria-label],[aria-labelledby]')
-   items.push({kind,selector:selector.slice(0,75),target,reset,filters,preview,i})
+   const inside=!!t.scenarioDialog?.contains(el)
+   const closes=inside&&(el.matches('[command="close"],.close,[id^="close-"],[id$="-close"]')||
+     /^(?:cerrar|close|dismiss|salir|×)(?:\s|$)/i.test(label))
+   items.push({kind,selector:selector.slice(0,75),target,reset,filters,preview,i,inside,closes})
    // A palette can contain only swatches, with no visible text. Require
    // one local disclosure and one options container, even across an input.
    if(!target&&kind==='toggle'&&el.hasAttribute('aria-expanded')){
@@ -140,21 +143,26 @@ export function sampleControls({actions,slider,controlLimit,formLimit}){
  const images=root=>Array.from(root.querySelectorAll('img[src],img[srcset]')).slice(0,32)
    .map(img=>({img,src:img.getAttribute('src'),set:img.getAttribute('srcset'),current:img.currentSrc}))
  t.changedImages=new Map()
+ t.openedDialogs=new Map()
  window.addEventListener('click',event=>{
    const el=event.target.closest?.('[data-rq-control]')
    if(!el)return
    const i=Number(el.dataset.rqControl)
    t.effectsByControl.delete(i)
    t.changedImages.delete(i)
+   t.openedDialogs.delete(i)
+   const modals=new Set(document.querySelectorAll('dialog:modal'))
    scrolls.delete(i)
    const l=t.instances.length===1?t.instances[0]:null
    const from=l?.actualScroll,running=l?.isScrolling==='smooth',events=t.scrolls
-   const local=el.closest('section,article,header,footer,aside')||document.body
+   const local=el.closest('dialog,section,article,header,footer,aside')||document.body
    const roots=new Set([document.body,local])
    const initial=images(local)
    const before=pageState(roots),paint=t.paintState(el)
    window.addEventListener('click',after=>{
      if(after!==event)return
+     const opened=Array.from(document.querySelectorAll('dialog:modal')).filter(n=>!modals.has(n))
+     if(opened.length===1)t.openedDialogs.set(i,opened[0])
      if(l&&!running&&l.isScrolling==='smooth')scrolls.set(i,{l,from,events})
      const changed=[]
      for(const [index,{img,src,set}] of images(local).entries()){
@@ -167,5 +175,9 @@ export function sampleControls({actions,slider,controlLimit,formLimit}){
      if(before!==pageState(roots)||el.isConnected&&paint!==t.paintState(el))t.effectsByControl.add(i)
    },{once:true})
  },true)
- return {items,limited:controls.length>controlLimit||forms.length>formLimit}
+ // Exercise navigation before a dismiss button, then the page behind it.
+ // Preserve relative order within each group, including exclusive choices.
+ const order=item=>item.inside?(item.closes?2:Number(item.reset)):3+Number(item.reset)
+ items.sort((a,b)=>order(a)-order(b))
+ return {items,scenario:!!t.scenarioDialog,limited:controls.length>controlLimit||forms.length>formLimit}
 }

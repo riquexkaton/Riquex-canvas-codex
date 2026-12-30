@@ -16,10 +16,10 @@ const click=(expect,visible=true)=>({selector:'#go',action:'click',expect,visibl
 test('Restablecer se prueba tras cambiar un valor y no se acredita por modificar una etiqueta',async()=>{
  const page=action=>'<input id="level" type="range" value="30"><button onclick="'+action+'">Restablecer valores</button>'
  const good=await check(page('level.value=level.defaultValue'))
- assert.equal(good.summary.verified,2)
+ assert.equal(good.summary.verified,2,JSON.stringify(good.findings))
  assert.ok(good.passed.every(x=>x.includes('Restablecer')))
  const bad=await check(page("this.textContent='Listo'"))
- assert.equal(bad.summary.partial,2)
+ assert.equal(bad.summary.partial,2,JSON.stringify(bad.findings))
 })
 
 test('Restablecer admite cambios pendientes y una devolución diferida al valor nativo',async()=>{
@@ -191,6 +191,69 @@ test('Un diálogo automático se cierra antes de medir el siguiente control y se
  assert.equal(r.summary.partial,2)
  assert.ok(r.findings.every(f=>f.selector==='#dead'))
  assert.ok(r.findings.every(f=>f.noClickEffect))
+})
+
+const gallery=(prev,close='viewer.close()')=>
+  `<button id="go" onclick="viewer.showModal()">Galería</button>
+   <button id="again" onclick="viewer.showModal()">Fotos</button>
+   <button id="outside" onclick="this.ariaPressed='true'">Guardar</button>
+   ${'<p>Una foto del archivo</p>'.repeat(144)}
+   <dialog id="viewer">
+     <button id="close" aria-label="Cerrar galería" onclick="${close}">×</button>
+     <button id="prev" onclick="${prev}">Anterior</button>
+     <button id="next" onclick="photo.textContent='Dos'">Siguiente</button>
+     <output id="photo">Uno</output>
+   </dialog>`
+const sequence=[click('#viewer'),{selector:'#next',action:'Enter',expect:'#photo'}]
+
+test('Galería abierta desde el teclado se comprueba antes de cerrar y volver a la página larga',async()=>{
+ const r=await check(gallery("photo.textContent='Uno'"),sequence)
+ assert.deepEqual(r.findings,[])
+ for(const view of ['Player','HTML']){
+   assert.ok(r.passed.includes(view+' button #prev'))
+   assert.ok(r.passed.includes(view+' button #close'))
+   assert.ok(r.passed.includes(view+' button #again'))
+   assert.ok(r.passed.includes(view+' button #outside'))
+ }
+})
+
+test('Un cierre falso y un botón anterior inerte quedan pendientes aunque Escape permita continuar',async()=>{
+ const r=await check(gallery('',"this.textContent='Cerrado'"),sequence)
+ assert.equal(r.summary.partial,4)
+ assert.deepEqual(r.findings.map(f=>f.selector).sort(),['#close','#close','#prev','#prev'])
+ assert.ok(r.passed.includes('Player button #outside'))
+ assert.ok(r.passed.includes('HTML button #outside'))
+})
+
+test('Cambiar el nombre o el índice sin cambiar el paisaje no acredita la navegación de la galería',async()=>{
+ const art='<svg width="70" height="40"><rect id="land" fill="red" width="60" height="30"/></svg>'
+ const fixture=gallery("photo.textContent='Uno';viewer.dataset.index=0")
+   .replace('<output',art+'<output').replace("photo.textContent='Dos'","photo.textContent='Dos';viewer.dataset.index=1")
+ const broken=await check(fixture,sequence)
+ assert.equal(broken.summary.partial,4,JSON.stringify(broken.findings))
+ assert.deepEqual(broken.findings.map(f=>f.selector).sort(),['#next','#next','#prev','#prev'])
+ const good=await check(fixture.replace('index=1',"index=1;land.setAttribute('fill','blue')")
+   .replace('index=0',"index=0;land.setAttribute('fill','red')"),sequence)
+ assert.deepEqual(good.findings,[])
+})
+
+test('Sustituir la galería por otra ventana no acredita el botón de cierre',async()=>{
+ const fixture=gallery("photo.textContent='Uno'","viewer.close();other.showModal()")+'<dialog id="other">Sigue abierto</dialog>'
+ const bad=await check(fixture,sequence)
+ assert.equal(bad.findings.filter(f=>f.selector==='#close').length,2)
+ assert.ok(!bad.passed.some(label=>label.includes('button #close')))
+})
+
+test('Escape con selector de diálogo cerrado requiere que el mismo diálogo visible cambie de estado',async()=>{
+ const actions=[click('#viewer'),{selector:'#next',action:'Escape',expect:'dialog:not([open])',visible:false}]
+ const fixture=gallery("photo.textContent='Uno'")
+ const good=await check(fixture,actions)
+ assert.deepEqual(good.findings,[])
+ for(const script of ['event.preventDefault()', "event.preventDefault();viewer.outerHTML='<dialog></dialog>'"]){
+   const bad=await check(fixture+'<script>viewer.oncancel=event=>{'+script+'}</script>',actions)
+   assert.ok(bad.findings.some(f=>f.check==='Escape #next'&&f.status==='failed'))
+   assert.ok(!bad.passed.some(label=>label.includes('Escape #next')))
+ }
 })
 
 test('Un control bajo otra capa no genera evidencia de un clic sin efecto',async()=>{

@@ -31,6 +31,7 @@ async function publish(w,d,decision){
  const saved=keepOriginal?await w.s.updatePrototype(d.id,{generationStatus:'ready'}):
    await w.save(retained?.input??d.input,{baseVersion:d.snapshot.version})
  if(corrections)d.stats.corrections=corrections
+ if(!d.manual)w.timings.publish(d.id,quality)
  w.reviewResults.set(d.id,{updatedAt:saved.updatedAt,feedback:{
    phase:'finished',pass:d.pass,incomplete,finding:mainFinding(findings)
  }})

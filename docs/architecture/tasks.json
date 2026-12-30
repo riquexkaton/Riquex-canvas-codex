@@ -147,6 +147,19 @@
       "panel-sync"
     ]
   },
+  "directo": {
+    "symptom": "El modo directo inicia revisiones o publica dos veces un encargo en Auto",
+    "rule": "Conservar el modo de la solicitud, consumir una sola vez el identificador y validar la versión antes de publicar.",
+    "entries": [
+      "runtime/frames/prepare-request.mjs#prepareRequest",
+      "runtime/frames/auto-request.mjs#directRequest",
+      "runtime/review/submit.mjs#submit"
+    ],
+    "tests": [
+      "generation",
+      "panel-forms"
+    ]
+  },
   "comentarios": {
     "symptom": "El envío de comentarios se duplica",
     "rule": "Conservar lote y anclaje. Resolver exclusivamente los comentarios pertinentes del frame guardado.",

@@ -10,6 +10,7 @@ export function usePromptSelection() {
       selectedPrototypeIds: s.selectedPrototypeIds,
       activeConversationId: s.activeConversationId,
       agentapiAvailable: s.agentapiAvailable,
+      directMode: s.directMode,
       useCuratedReferences: s.useCuratedReferences,
       references: s.references,
       pinnedReferenceIds: s.pinnedReferenceIds,

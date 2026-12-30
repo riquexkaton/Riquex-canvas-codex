@@ -95,6 +95,7 @@ export function expire(w,d){
 }
 
 export function discard(w,id){
+ w.timings.drop(id)
  w.reviewResults.delete(id)
  const d=pending(w).get(id)
  if(d)interrupt(w,d)

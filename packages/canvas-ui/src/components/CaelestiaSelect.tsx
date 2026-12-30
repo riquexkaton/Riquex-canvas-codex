@@ -87,9 +87,15 @@ export function CaelestiaSelect<T extends string = string>({
   };
 
   useLayoutEffect(() => {
-    if (isPositioned && activeId) {
-      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
-    }
+    if (!isPositioned || !activeId) return;
+    const option = document.getElementById(activeId);
+    if (!option?.parentElement) return;
+    const reveal = () => option.scrollIntoView({ block: "nearest" });
+    reveal();
+    // The panel can shrink or flip the menu while the same option is active.
+    const resize = new ResizeObserver(reveal);
+    resize.observe(option.parentElement);
+    return () => resize.disconnect();
   }, [activeId, isPositioned]);
 
   useEffect(() => {
@@ -208,7 +214,7 @@ export function CaelestiaSelect<T extends string = string>({
                           ? "bg-[var(--cs-secondary-container)] font-semibold text-[var(--cs-on-secondary)]"
                           : isHighlighted
                             ? "bg-[var(--cs-surface-highest)] font-medium text-[var(--cs-ink)]"
-                            : "font-medium text-[var(--cs-ink)] hover:bg-[var(--cs-surface-highest)]"
+                            : "font-medium text-[var(--cs-ink)]"
                       }`}
                     >
                       <span className="min-w-0 truncate">

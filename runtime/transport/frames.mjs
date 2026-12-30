@@ -2,7 +2,7 @@ import * as schema from '../adapters/shared.mjs'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {manualReview} from '../review/manual.mjs'
-import {discard} from '../review/session.mjs'
+import {discard,reviewFeedback} from '../review/session.mjs'
 import {saveFormat} from '../frames/save-format.mjs'
 import {valid,json,replaceFile} from '../workspace/files.mjs'
 import {data,send} from './result.mjs'
@@ -63,6 +63,11 @@ export async function frames(w,{id,op,method,body:b}){
  // Reserve before any I/O so a later cancellation cannot overtake this request.
  if(op==='visual-review')return manualReview(w,id,{...b,_resetId:w.resetId})
  const p=await w.frame(id)
+ if(op==='timings'){
+   if(method==='GET')return data(w.timings.read(id))
+   if(method==='POST')return data({ok:w.timings.painted(id,b,reviewFeedback(w,p))})
+   throw Error('Operación no disponible')
+ }
  if(op==='html'&&method==='POST')return data(await saveFormat(w,id,b))
  if(op==='html')return {raw:await w.html(id)}
  if(op==='duplicate')return data(await s.duplicatePrototype(id,b.title))

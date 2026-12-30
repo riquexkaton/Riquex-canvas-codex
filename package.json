@@ -17,6 +17,8 @@
     "check:controls": "tsc -p packages/canvas-ui/tsconfig.controls.json",
     "test:arch": "node --test tools/*.test.mjs",
     "bench:reading": "node tools/architecture/reading.mjs",
+    "bench:frames": "node runtime/bench/frames.mjs",
+    "bench:compare": "node runtime/bench/compare.mjs",
     "audit:node": "node runtime/engine-audit.mjs --proposals --compare runtime/baselines/proposals.json && node runtime/engine-audit.mjs --compare runtime/baselines/reference.json",
     "audit:aot": "node runtime/engine-audit.mjs --aot --proposals --compare runtime/baselines/proposals.json && node runtime/engine-audit.mjs --aot --compare runtime/baselines/reference.json",
     "bench:trials": "node tools/architecture/trials.mjs"

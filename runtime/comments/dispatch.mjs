@@ -1,4 +1,4 @@
-import {data,send} from '../transport/result.mjs'
+import {data,send,sendDirect} from '../transport/result.mjs'
 
 export async function dispatchComments(w,ids,source){
  const comments=await w.s.dispatchComments(ids)
@@ -8,7 +8,9 @@ export async function dispatchComments(w,ids,source){
    selector:dom?.selector,text:dom?.textSnippet,
    replies:replies.length?replies.map(({author,body})=>({author,body})):undefined
  }))
- const response=send('Aplica solo los comentarios enviados. Agrúpalos por frame y al guardar incluye en commentIds solo los que hayas resuelto.',items,{commentIds:comments.map(c=>c.id)})
+ const prompt='Aplica solo los comentarios enviados. Agrúpalos por frame y al guardar incluye en commentIds solo los que hayas resuelto.'
+ const extra={commentIds:comments.map(c=>c.id)}
+ const response=(await w.s.readSettings()).directMode?sendDirect({prompt,comments:items},extra):send(prompt,items,extra)
  response.rollback='api/comments/rollback/'+comments[0].dispatchId
  if(source)response.data=source==='reply'?comments[0]:{comment:comments[0]}
  return response

@@ -189,6 +189,113 @@ for(const player of [false,true])test('Un conflicto de formato conserva el borra
  assert.equal(await w.html(id),newer)
 })
 
+test('Los enlaces de la cabecera navegan dentro del frame y conservan las acciones del prototipo',async t=>{
+ const html=`<!doctype html><html lang="es"><head><meta charset="utf-8">
+   <style>header{position:sticky;top:0;background:white;display:flex;gap:12px;flex-wrap:wrap}
+   section{min-height:120vh;scroll-margin-top:90px}</style></head><body>
+   <header>
+     <a href="#">Inicio</a><a href="#env%C3%ADos"><span>Envíos</span></a>
+     <a href="#ausente">Sin sección</a><a href="#/cuenta">Cuenta</a>
+     <a href="#env%C3%ADos" id="menu">Menú</a><button type="button">Cambiar</button>
+     <nav><a href="#env%C3%ADos"><span>Ver envío</span></a><a href="#inicio">Cerrar menú</a></nav>
+     <a href="otra.html">Otra página</a><a href="https://destino.invalid/">Externo</a>
+   </header>
+   <section><output>Portada</output></section><section id="envíos" tabindex="-1">Entrega</section>
+   <script>
+     const statusText=document.querySelector('output')
+     addEventListener('hashchange',()=>{if(location.hash==='#/cuenta')statusText.value='Mi cuenta'})
+     document.querySelector('nav').addEventListener('click',e=>{
+       e.stopPropagation()
+       if(e.target.textContent==='Cerrar menú'){e.preventDefault();statusText.value='Menú cerrado'}
+     })
+     document.addEventListener('click',e=>{
+       if(e.target.id==='menu'){e.preventDefault();statusText.value='Menú abierto'}
+       if(e.target.tagName==='BUTTON')statusText.value='Cambio aplicado'
+     })
+   </script></body></html>`
+ const {w,page,id}=await panel(t,html)
+ const requests=[]
+ await page.route('**/*',route=>{
+   if(!route.request().isNavigationRequest())return route.continue()
+   requests.push(route.request().url())
+   return route.fulfill({contentType:'text/html',body:'Otra página'})
+ })
+ const board=page.frameLocator('iframe[data-prototype-id]')
+ await board.getByText('Envíos').evaluate(el=>el.click())
+ await board.locator('section:target').waitFor()
+ await page.getByRole('button',{name:'Probar prototipo'}).click()
+ await page.getByRole('button',{name:'Ocultar barra superior'}).click()
+ const player=page.frameLocator('iframe[data-player-prototype-id]')
+ const state=()=>player.locator('body').evaluate(()=>[location.hash,scrollY,document.activeElement.id,document.querySelector('output').value])
+ await player.getByRole('link',{name:'Envíos'}).press('Enter')
+ await player.locator('section:target').waitFor()
+ const [hash,y,focus]=await state()
+ assert.equal(hash,'#env%C3%ADos')
+ assert.equal(focus,'envíos')
+ assert.ok(y>0)
+ await player.getByText('Inicio').click()
+ assert.deepEqual((await state()).slice(0,2),['',0])
+ await player.getByText('Sin sección').click()
+ assert.equal((await state())[0],'#ausente')
+ await player.getByText('Cuenta').click()
+ await player.getByText('Mi cuenta').waitFor()
+ await player.getByText('Menú',{exact:true}).click()
+ assert.deepEqual(await state(),['#/cuenta',0,'menu','Menú abierto'])
+ await player.getByText('Ver envío').click()
+ await player.locator('section:target').waitFor()
+ assert.equal((await state())[2],'envíos')
+ await player.getByText('Cerrar menú').click()
+ assert.equal((await state())[0],'#env%C3%ADos')
+ assert.equal((await state())[3],'Menú cerrado')
+ await player.getByText('Cambiar').click()
+ for(const label of ['Otra página','Externo'])await player.getByText(label).click()
+ assert.deepEqual(requests,[])
+ assert.equal((await state())[3],'Cambio aplicado')
+ assert.equal(await w.html(id),html)
+ const exported=await w.exportDocument(html,{id})
+ assert.doesNotMatch(exported,/__RQ_PROTOTYPE_ID__/)
+ await page.setContent(exported)
+ await page.getByText('Envíos').click()
+ assert.equal(new URL(page.url()).hash,'#env%C3%ADos')
+ await page.getByText('Externo').click()
+ assert.deepEqual(requests,['https://destino.invalid/'])
+})
+
+test('La barra del reproductor deja libres los enlaces centrados y todos sus botones caben en el panel',async t=>{
+ const {page}=await panel(t,`<style>body{margin:0}header{display:flex;justify-content:center;gap:12px}</style>
+   <header><a href="#inicio">Inicio</a><a href="#planes">Planes</a></header>
+   <main id="inicio"><section id="planes">Precios</section></main>`)
+ const button=name=>page.getByRole('button',{name,exact:true})
+ await button('Probar prototipo').click()
+ const frame=page.locator('iframe[data-player-prototype-id]')
+ const player=page.frameLocator('iframe[data-player-prototype-id]')
+ const controls=page.locator('.rq-player-controls')
+ await player.getByRole('link',{name:'Planes'}).waitFor()
+ for(const width of [1280,390,320]){
+   await page.setViewportSize({width,height:680})
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.rq-player-controls').parentElement).opacity==='1')
+   assert.ok(await controls.evaluate(el=>{
+     const frame=document.querySelector('iframe[data-player-prototype-id]').getBoundingClientRect()
+     return el.getBoundingClientRect().bottom<=frame.top+1&&[...el.querySelectorAll('button')].every(b=>{
+       const r=b.getBoundingClientRect()
+       return r.left>=frame.left&&r.right<=frame.right&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+     })
+   }))
+   await player.getByRole('link',{name:'Planes'}).click()
+   await player.locator('#planes:target').waitFor()
+   await button('Ocultar barra superior').click()
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.rq-player-controls').parentElement).opacity==='0')
+   await player.getByRole('link',{name:'Inicio'}).click()
+   await player.locator('#inicio:target').waitFor()
+   const box=await frame.boundingBox()
+   await page.mouse.move(box.x+box.width/2,box.y-4)
+   await button('Fijar barra superior').click()
+   await button('Ocultar barra superior').waitFor()
+ }
+ await button('Salir').click()
+ await frame.waitFor({state:'detached'})
+})
+
 test('Player mantiene la vista durante la carga y reinicia una vez aunque el HTML sea idéntico',async t=>{
  const {w,page,id}=await panel(t,'<input aria-label="Buscar" value="Inicio">')
  const frame=page.locator('iframe[data-player-prototype-id]')

@@ -133,7 +133,7 @@ export function BottomPromptBar() {
     setText(fix.prompt);
     setLauncherOpen(true);
   };
-  const collapsedPreview = text.trim() ? text.trim() : "Escribir a Codex…";
+  const collapsedPreview = prompt.directMode ? `Directo · ${text.trim() || "Escribir…"}` : text.trim() || "Escribir a Codex…";
 
 
   if (playingPrototypeId) return null;

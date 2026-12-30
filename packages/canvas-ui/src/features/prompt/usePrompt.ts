@@ -23,6 +23,7 @@ export function usePrompt() {
   // Collapse immediately, but keep the complete request available for retry.
   // A late acknowledgement must not clear another draft or its references.
   const draftVersion = useRef(0);
+  const submission = useRef<{ version: number; at: number } | null>(null);
   const pinnedKey = JSON.stringify(pinnedReferenceIds);
   useLayoutEffect(() => () => { draftVersion.current++; }, [
     text, attachments, intentMode, manualTargetId, selectedProto?.id, activeConversationId,
@@ -37,6 +38,7 @@ export function usePrompt() {
     return () => {
       setResult("sent");
       if (draftVersion.current !== version) return;
+      submission.current = null;
       setText("");
       setIntentMode("auto");
       setManualTargetId(null);
@@ -134,7 +136,12 @@ export function usePrompt() {
           ? null
           : selectedProto?.id ?? null;
 
+    // A retry of the same draft includes the time spent waiting for the first send.
+    if (submission.current?.version !== draftVersion.current) {
+      submission.current = { version: draftVersion.current, at: Date.now() };
+    }
     const requestPayload = {
+      submittedAt: submission.current.at,
       conversationId: activeConversationId,
       prompt: trimmed,
       viewport,

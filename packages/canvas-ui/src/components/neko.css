@@ -15,6 +15,13 @@
   clip-path: none;
 }
 
+/* Keep the shading and pupil contrast when the accent fades to Mono. */
+.rq-neko .neko-hair-shadow { fill: oklch(.33 calc(var(--cs-chroma) * .74) var(--cs-hue)) }
+.rq-neko :is(.neko-hair, .neko-ear) { fill: oklch(.43 var(--cs-chroma) var(--cs-hue)) }
+.rq-neko .neko-hair-shine { fill: oklch(.56 calc(var(--cs-chroma) * 1.12) var(--cs-hue)) }
+.rq-neko .neko-iris { fill: oklch(.76 calc(var(--cs-chroma) * 1.55) var(--cs-hue)) }
+.rq-neko .neko-pupil { fill: oklch(.3 calc(var(--cs-chroma) * .65) var(--cs-hue)) }
+
 .rq-neko .neko-head {
   transform-origin: 40px 56px;
   animation: neko-rest 4s ease-in-out infinite;

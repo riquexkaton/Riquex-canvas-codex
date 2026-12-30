@@ -155,11 +155,13 @@ export function PromptFields({ prompt }: { prompt: Prompt }) {
             }
           }}
           placeholder={
-            explicitEditProto
-              ? `¿Qué quieres cambiar en "${explicitEditProto.title}"? (o usa /polish, /audit)…`
-              : linkedPrototypes.length > 0
-                ? "Describe un cambio o pide un nuevo diseño (la IA decide)…"
-                : "Describe la página o dashboard (puedes pegar imágenes o usar /comandos)…"
+            prompt.directMode
+              ? (explicitEditProto ? `¿Qué quieres cambiar en «${explicitEditProto.title}»?` : "¿Qué quieres diseñar?")
+              : explicitEditProto
+                ? `¿Qué quieres cambiar en "${explicitEditProto.title}"? (o usa /polish, /audit)…`
+                : linkedPrototypes.length > 0
+                  ? "Describe un cambio o pide un nuevo diseño (la IA decide)…"
+                  : "Describe la página o dashboard (puedes pegar imágenes o usar /comandos)…"
           }
           className="rq-composer-input block w-full resize-none bg-transparent text-[12.5px] leading-relaxed text-[var(--cs-ink)] placeholder-[var(--cs-ink-3)] outline-none"
         />

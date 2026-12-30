@@ -4,6 +4,7 @@ import {mkdtemp,readFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {recovery} from './recovery.mjs'
+import {IMPECCABLE_COMMANDS} from './adapters/shared.mjs'
 import {acquireSharedBrowser,closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'rq-forms-'))
@@ -22,7 +23,7 @@ async function panel(t,w){
 }
 async function shot(page,name){
  if(!process.env.RQ_PERF_SHOT)return
- await page.waitForFunction(()=>Array.from(document.querySelectorAll('[role=listbox],dialog[open] > div,.rq-panel')).every(el=>
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('[role=listbox],dialog[open] > div,.rq-panel,.rq-side-drawer,.rq-dock,form:has(#rq-direct-status)')).every(el=>
    getComputedStyle(el).opacity==='1'&&!el.getAnimations().some(a=>a.playState==='running')))
  await page.screenshot({path:process.env.RQ_PERF_SHOT+'-'+name+'.png'})
 }
@@ -38,13 +39,271 @@ function contrast(el,foreground='color'){
  const ratios=['true','false'].map(mode=>{
    shell.dataset.translucent=mode
    light(getComputedStyle(shell).backgroundColor)
-   light(getComputedStyle(el.closest('.rq-panel,.rq-floating-menu')).backgroundColor)
-   const bg=light(getComputedStyle(el).backgroundColor),fg=light(getComputedStyle(el)[foreground])
+   light(getComputedStyle(el.closest('.rq-panel,.rq-floating-menu,.rq-side-drawer,.rq-dock')).backgroundColor)
+   const surface=el.closest('.rq-side-drawer')?el.closest('.os-squircle'):el
+   const bg=light(getComputedStyle(surface).backgroundColor),fg=light(getComputedStyle(el)[foreground])
    return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)
  })
  shell.dataset.translucent=old
  return Math.min(...ratios)
 }
+
+test('Modo directo persiste por chat, se anuncia al escribir y devuelve las preferencias anteriores',async t=>{
+ const w=await workspace(t.name)
+ await w.request('api/settings','PATCH',{saveTokens:true,reviewMode:'full'})
+ const page=await panel(t,w)
+ const button=name=>page.getByRole('button',{name,exact:true})
+ const directToggle=page.getByRole('switch',{name:'Modo directo'})
+ const savings=page.getByRole('switch',{name:'Ahorrar tokens'})
+ const open=async()=>{
+   await button('Ajustes y color').click()
+   await page.getByRole('button',{name:/Automatización/}).click()
+   await directToggle.waitFor()
+ }
+ const persist=enabled=>page.waitForFunction(async value=>(await window.riquex.request('api/settings')).data?.directMode===value,enabled)
+ for(const width of [1280,390,320]){
+   await page.setViewportSize({width,height:width===1280?800:700})
+   await open()
+   assert.equal(await directToggle.isChecked(),false)
+   assert.equal(await savings.isChecked(),true)
+   await directToggle.focus()
+   await page.keyboard.press('Space')
+   await persist(true)
+   assert.equal(await directToggle.isChecked(),true)
+   assert.ok(await directToggle.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'))
+   assert.ok(await page.locator('#rq-direct-help').evaluate(contrast)>=4.5)
+   assert.equal(await savings.count(),0)
+   assert.equal(await page.locator('#rq-saving-tip').count(),0)
+   assert.equal(await button('Exhaustiva').count(),0)
+   assert.equal(await page.getByRole('switch',{name:'Inyectar referencias automáticamente'}).count(),0)
+   assert.ok(await directToggle.evaluate(el=>el.getBoundingClientRect().right<=innerWidth))
+   await shot(page,'directo-'+width)
+   await page.reload()
+   await page.getByRole('button',{name:/Directo · |Abrir chat de Riquex Canvas/}).click()
+   await page.getByPlaceholder('¿Qué quieres diseñar?').fill('Haz una portada')
+   const status=page.locator('#rq-direct-status')
+   await status.waitFor()
+   await page.mouse.move(1,1)
+   assert.equal(await button('Enviar a Codex').getAttribute('aria-describedby'),'rq-direct-status')
+   await page.waitForFunction(()=>{
+     const el=document.getElementById('rq-direct-status')
+     return el&&getComputedStyle(el.closest('form')).opacity==='1'&&el.getBoundingClientRect().width>0
+   })
+   assert.ok(await status.evaluate(contrast)>=4.5)
+   assert.ok(await status.evaluate(el=>{
+     const a=el.getBoundingClientRect()
+     return [...el.closest('form').querySelectorAll('button')].every(button=>{
+       const b=button.getBoundingClientRect()
+       return b.right<=a.left||b.left>=a.right||b.top>=a.bottom||b.bottom<=a.top
+     })
+   }))
+   await shot(page,'redactar-'+width)
+   for(const el of [status,button('Enviar a Codex')])assert.ok(await el.evaluate(node=>{
+     const r=node.getBoundingClientRect()
+     return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+   }))
+   await page.keyboard.press('Escape')
+   await open()
+   assert.ok(await directToggle.isChecked())
+   await directToggle.click()
+   await persist(false)
+   assert.ok(await savings.isChecked())
+   assert.equal(await button('Exhaustiva').getAttribute('aria-pressed'),'true')
+   assert.equal(await page.locator('#rq-saving-tip span').textContent(),'Sugerencia')
+   await button('Cerrar ajustes').click()
+   await page.reload()
+ }
+})
+
+test('El ahorro por conversación conserva la revisión, el foco y el contraste en panel ancho y estrecho',async t=>{
+ const w=await workspace(t.name)
+ const page=await panel(t,w)
+ const toggle=page.getByRole('switch',{name:'Ahorrar tokens'})
+ const balanced=page.getByRole('button',{name:'Equilibrada',exact:true})
+ const tip=page.locator('#rq-saving-tip')
+ for(const width of [1280,390,320]){
+   await page.setViewportSize({width,height:width===1280?800:700})
+   await page.getByRole('button',{name:'Ajustes y color'}).click()
+   await page.getByRole('button',{name:/Automatización/}).click()
+   await toggle.waitFor()
+   assert.equal(await toggle.isChecked(),width===390)
+   assert.match(await toggle.getAttribute('aria-describedby'),/rq-saving-tip/)
+   assert.match(await tip.textContent(),/Ahorrar tokens.*Equilibrada/)
+   assert.equal(await tip.locator('span').textContent(),width===390?'Sugerencia activa':'Sugerencia')
+   await toggle.focus()
+   await page.keyboard.press('Space')
+   assert.equal(await toggle.isChecked(),width!==390)
+   assert.equal(await tip.locator('span').textContent(),width!==390?'Sugerencia activa':'Sugerencia')
+   assert.ok(await tip.evaluate(contrast)>=4.5)
+   assert.ok(await tip.locator('span').evaluate(contrast)>=4.5)
+   assert.ok(await tip.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth))
+   assert.equal(await balanced.getAttribute('aria-pressed'),'true')
+   await toggle.scrollIntoViewIfNeeded()
+   assert.ok(await toggle.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'))
+   const ratio=await page.locator('#rq-save-tokens-help').evaluate(contrast)
+   assert.ok(ratio>=4.5,'Contraste '+ratio)
+   const box=await toggle.boundingBox()
+   assert.ok(box.x>0&&box.x+box.width<=width)
+   await shot(page,'ahorro-'+width)
+   await page.waitForFunction(async enabled=>(await window.riquex.request('api/settings')).data?.saveTokens===enabled,width!==390)
+   assert.equal((await w.s.readSettings()).reviewMode,'balanced')
+   await page.reload()
+ }
+})
+
+test('La ayuda explica el lienzo, permite buscar sin tildes y conserva el foco en paneles estrechos',async t=>{
+ const w=await workspace(t.name)
+ const page=await panel(t,w)
+ const open=page.getByRole('button',{name:'Ayuda de Riquex Canvas'})
+ const help=page.locator('#rq-help')
+ const search=help.getByRole('textbox',{name:'Buscar en la ayuda'})
+ const content=help.getByRole('region',{name:'Contenido de ayuda'})
+ const picker=help.getByRole('combobox',{name:'Tema de ayuda'})
+ const topicList=page.getByRole('listbox',{name:'Tema de ayuda'})
+ const filters=page.getByRole('listbox',{name:'Filtrar comandos'})
+ const focused=locator=>locator.evaluate(el=>el===document.activeElement)
+ const topics=['Primeros pasos','Editar y probar','Referencias','Comentarios','Revisión y ahorro','Impeccable']
+ for(const width of [1280,390,320]){
+   await page.setViewportSize({width,height:width===1280?800:700})
+   await open.press('Enter')
+   await search.waitFor()
+   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Buscar en la ayuda')
+   assert.equal(await help.locator('select').count(),0)
+   assert.match(await content.innerText(),/¿Qué aporta Riquex a Codex\?[^]*comparar versiones[^]*«frame»/)
+   assert.equal(await content.getByRole('article').count(),0)
+   assert.ok(await content.locator('dd').first().evaluate(contrast)>=4.5)
+   await shot(page,'guia-'+width)
+   for(const title of topics){
+     if(width>=768)await help.getByRole('button',{name:new RegExp('^'+title)}).click()
+     else{
+       await picker.click()
+       await topicList.getByRole('option',{name:title,exact:true}).click()
+       await topicList.waitFor({state:'hidden'})
+       assert.ok(await focused(picker))
+     }
+     assert.equal(await help.locator('h2').textContent(),title)
+     assert.ok(await content.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+     if(title!=='Impeccable'){
+       const images=content.getByRole('img')
+       assert.ok(await images.count()>0)
+       assert.equal(await images.count(),await content.locator('dt').count())
+       // Las capturas se cargan al acercarse a la vista, especialmente en el panel estrecho.
+       for(const image of await images.all())await image.scrollIntoViewIfNeeded()
+       await page.waitForFunction(()=>[...document.querySelectorAll('#rq-help-content img')].every(img=>img.complete))
+       assert.ok(await images.evaluateAll(list=>list.every(img=>
+         img.alt&&img.src.startsWith('data:image/webp;base64,')&&img.naturalWidth>=960)))
+       await content.evaluate(el=>el.scrollTop=0)
+     }
+     if(title==='Editar y probar'){
+       const thumb=help.getByRole('button',{name:/Ampliar imagen de Ajustar/})
+       await thumb.press('Enter')
+       const dialog=page.getByRole('dialog',{name:'Ajustar un detalle a mano'})
+       await dialog.waitFor()
+       await shot(page,'ubicacion-'+width)
+       const mark=dialog.locator('[data-help-target="style"]')
+       const initial=await mark.boundingBox()
+       assert.ok(initial.x>=0&&initial.x+initial.width<=width)
+       await dialog.getByRole('button',{name:'Ver de cerca'}).click()
+       assert.ok((await mark.boundingBox()).width>initial.width)
+       await shot(page,'detalle-'+width)
+       await dialog.getByRole('button',{name:'Ver ubicación'}).press('Enter')
+       await page.keyboard.press('Escape')
+       await dialog.waitFor({state:'detached'})
+       assert.ok(await focused(thumb))
+       assert.ok(await thumb.evaluate(el=>getComputedStyle(el).outlineStyle!=='none'))
+     }
+     if(title==='Revisión y ahorro'){
+       assert.match(await content.innerText(),/Ahorrar tokens.*Equilibrada/)
+       await shot(page,'revision-'+width)
+     }
+   }
+   assert.equal(await content.getByRole('article').count(),IMPECCABLE_COMMANDS.length)
+   assert.equal(await content.getByRole('button',{name:/Ejecutar/}).count(),0)
+   const filter=help.getByRole('combobox',{name:'Filtrar comandos'})
+   assert.equal(await help.locator('select').count(),0)
+   await page.mouse.move(1,1)
+   await filter.press('Enter')
+   await filters.waitFor()
+   assert.equal(await filters.getByRole('option').count(),6)
+   assert.equal(await filters.getByRole('option',{selected:true}).textContent(),'Todos los comandos')
+   assert.ok(await filters.getByRole('option',{selected:true}).evaluate(contrast)>=4.5)
+   await page.keyboard.press('ArrowDown')
+   assert.ok(await filter.evaluate(el=>el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'))
+   await shot(page,'filtro-'+width)
+   if(width===320){
+     await page.keyboard.press('End')
+     await page.setViewportSize({width,height:380})
+     await page.waitForFunction(()=>{
+       const option=document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))
+       if(!option||option!==option.parentElement.lastElementChild)return false
+       const r=option.getBoundingClientRect(),box=option.parentElement.getBoundingClientRect()
+       return r.top>=box.top-1&&r.bottom<=box.bottom+1&&box.top>=0&&box.bottom<=innerHeight
+     })
+     await page.setViewportSize({width,height:700})
+   }
+   await page.keyboard.press('Escape')
+   await filters.waitFor({state:'hidden'})
+   assert.ok(await focused(filter))
+   assert.equal(await filter.textContent(),'Todos los comandos')
+   await filter.press('Space')
+   await page.keyboard.press('ArrowDown')
+   await page.keyboard.press('Enter')
+   await filters.waitFor({state:'hidden'})
+   assert.equal(await filter.textContent(),'Revisar sin editar')
+   assert.equal(await content.getByRole('article').count(),3)
+   await search.fill('  MODO DIRECTO ')
+   assert.match(await content.innerText(),/planificación ni revisión automática/)
+   await search.fill('revision automatica')
+   assert.match(await content.innerText(),/Equilibrada/)
+   await search.fill('/polish')
+   assert.equal(await content.getByRole('article').count(),1)
+   assert.match(await content.innerText(),/Pulir los detalles/)
+   await search.fill('inexistente256')
+   assert.match(await content.innerText(),/No encontramos ese tema/)
+   await help.getByRole('button',{name:'Borrar búsqueda'}).click()
+   assert.ok(await focused(search))
+   assert.equal(await filter.textContent(),'Revisar sin editar')
+   await search.fill('movil')
+   assert.match(await content.innerText(),/móvil/)
+   await search.press('Escape')
+   assert.equal(await search.inputValue(),'')
+   await search.press('Escape')
+   await help.waitFor({state:'detached'})
+   assert.ok(await focused(open))
+ }
+})
+
+test('Leer la ayuda no envía comandos y el catálogo solo envía el elegido al frame indicado',async t=>{
+ const w=await workspace(t.name)
+ const {id}=await w.save({title:'Portada del café',html:'<main>Café</main>'})
+ const page=await panel(t,w)
+ await page.evaluate(()=>{
+   window.commands=[]
+   window.riquex.send=async message=>{
+     window.commands.push(message)
+     if(window.commands.length===1)throw Error('Cancelado')
+   }
+ })
+ await page.getByRole('button',{name:'Ayuda de Riquex Canvas'}).click()
+ await page.getByRole('textbox',{name:'Buscar en la ayuda'}).fill('/audit')
+ const run=page.getByRole('button',{name:/Ejecutar en Portada del café/})
+ await run.waitFor()
+ assert.deepEqual(await page.evaluate(()=>window.commands),[])
+ await run.click()
+ const error=page.locator('#rq-help').getByRole('alert')
+ await error.waitFor()
+ assert.match(await error.innerText(),/Vuelve a intentarlo/)
+ assert.ok(await error.evaluate(contrast)>=4.5)
+ assert.equal(await page.locator('#rq-help').isVisible(),true)
+ await run.click()
+ await page.locator('#rq-help').waitFor({state:'detached'})
+ const messages=await page.evaluate(()=>window.commands)
+ assert.equal(messages.length,2)
+ for(const message of messages){
+   assert.match(message,/audit/)
+   assert.ok(message.includes(id))
+ }
+})
 
 test('Categoría mantiene la opción activa en pantalla y separa navegación, selección y cancelación',async t=>{
  const w=await workspace(t.name)

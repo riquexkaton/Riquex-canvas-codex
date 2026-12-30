@@ -35,6 +35,8 @@ export function useSettings() {
       accentIntensity: s.accentIntensity,
       jelly: s.jelly, setJelly: s.setJelly,
       reviewMode: s.reviewMode, setReviewMode: s.setReviewMode,
+      directMode: s.directMode, setDirectMode: s.setDirectMode,
+      saveTokens: s.saveTokens, setSaveTokens: s.setSaveTokens,
       showNeko: s.showNeko, setShowNeko: s.setShowNeko,
       nekoLevel: s.nekoLevel, setNekoLevel: s.setNekoLevel,
       showPins: s.showPins,

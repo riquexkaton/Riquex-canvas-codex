@@ -135,6 +135,8 @@ El diálogo estándar agrupa título, campo y acciones sobre un panel con 20 px 
 
 ### [Selector Caelestia](src/components/CaelestiaSelect.tsx)
 
+En Ayuda, usa `CaelestiaSelect` para el filtro de Impeccable y para elegir el tema en paneles estrechos. Los menús nativos `<select>` quedan fuera de esta sección. Al pulsar Escape con la lista abierta, se cierra solo la lista y se conserva la selección.
+
 La cápsula gira el indicador al abrirse. El menú usa 6 px de relleno y filas de 6 px verticales por 12 px horizontales. El puntero resalta la fila con la superficie más clara. La opción elegida conserva el fondo secundario, peso 600 y una marca de verificación. El disparador muestra un contorno tonal con foco de teclado. Comprueba el foco visible en cualquier modificación.
 
 ### [Menú contextual](src/components/ContextMenu.tsx)

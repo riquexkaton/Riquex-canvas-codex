@@ -233,6 +233,71 @@ test('Gelatina configurable por conversación',async()=>{
  await assert.rejects(t.request('api/settings','PATCH',{jelly:101}))
 })
 
+test('Ordenar frames solo se habilita con dos o más diseños del chat activo',async t=>{
+ const {recovery}=await import('./recovery.mjs')
+ const {acquireSharedBrowser}=await import('../packages/server/dist/urlExtractor.js')
+ const w=await workspace('arrange-menu')
+ const frame=(title,x,y,linkedConversationId='codex')=>w.s.createPrototype({title,x,y,linkedConversationId,html,viewport:'mobile'})
+ const other=await frame('Otro chat',50,200,'otro')
+ const page=await (await acquireSharedBrowser()).newPage({viewport:{width:320,height:700},reducedMotion:'reduce'})
+ t.after(()=>page.context().close())
+ page.setDefaultTimeout(6500)
+ await page.goto(await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8')))
+ await page.getByRole('button',{name:'Ajustes y color'}).waitFor()
+ const button=name=>page.getByRole('button',{name,exact:true})
+ const arrange=button('Ordenar frames')
+ const sync=()=>page.evaluate(()=>window.dispatchEvent(new Event('rq:sync')))
+ const open=async()=>{
+   await page.mouse.click(86,70,{button:'right'})
+   await arrange.waitFor()
+ }
+ const check=async enabled=>{
+   assert.equal(await arrange.isEnabled(),enabled)
+   await arrange.hover()
+   const style=await arrange.evaluate(el=>({
+     cursor:getComputedStyle(el).cursor,
+     muted:getComputedStyle(el).color!==getComputedStyle(el.previousElementSibling).color
+   }))
+   assert.deepEqual(style,{cursor:enabled?'pointer':'not-allowed',muted:!enabled})
+   if(!enabled){
+     const box=await arrange.boundingBox()
+     await page.mouse.click(box.x+box.width/2,box.y+box.height/2)
+     assert.ok(await arrange.isVisible())
+   }
+   await button('Nuevo frame aquí').press('Tab')
+   assert.ok(await button(enabled?'Ordenar frames':'Centrar vista').evaluate(el=>el.matches(':focus-visible')))
+ }
+ await open()
+ await check(false)
+ const a=await frame('Primero',80,80)
+ await sync()
+ await page.locator('.react-flow__node[data-id="'+a.id+'"]').waitFor()
+ await check(false)
+ const b=await frame('Segundo',160,360)
+ await sync()
+ await page.locator('.rq-menu-item:enabled').filter({hasText:'Ordenar frames'}).waitFor()
+ await check(true)
+ const saved=page.waitForResponse(r=>{
+   if(!r.url().endsWith('/rpc'))return false
+   const {path,method}=r.request().postDataJSON()
+   return method==='PATCH'&&(path==='api/positions'||path.startsWith('api/prototypes/'))
+ })
+ await page.keyboard.press('Enter')
+ await saved
+ await arrange.waitFor({state:'detached'})
+ const positions=await w.s.listPrototypes()
+ const current=positions.filter(p=>p.linkedConversationId==='codex')
+ assert.equal(current[0].y,current[1].y)
+ assert.ok(Math.abs(current[0].x-current[1].x)>current[0].width)
+ const untouched=positions.find(p=>p.id===other.id)
+ assert.deepEqual([untouched.x,untouched.y],[other.x,other.y])
+ await open()
+ await w.request('api/prototypes/'+b.id,'DELETE')
+ await sync()
+ await page.locator('.rq-menu-item:disabled').filter({hasText:'Ordenar frames'}).waitFor()
+ await check(false)
+})
+
 import {submit,review} from './review.mjs'
 const details=r=>JSON.parse(r.content[0].text)
 test('Neko conserva el nivel por conversación y respeta el interruptor de visibilidad',async()=>{
@@ -245,6 +310,46 @@ test('Neko conserva el nivel por conversación y respeta el interruptor de visib
    assert.equal((await settings({showNeko:true})).nekoLevel,nekoLevel)
  }
  await assert.rejects(settings({nekoLevel:'other'}))
+})
+test('El pelo y los iris de Neko siguen el tema en el chat y en Ajustes',async t=>{
+ const {recovery}=await import('./recovery.mjs')
+ const {acquireSharedBrowser}=await import('../packages/server/dist/urlExtractor.js')
+ const w=await workspace('neko-theme')
+ const url=await recovery(w,await readFile(new URL('./canvas.html',import.meta.url),'utf8'))
+ const page=await (await acquireSharedBrowser()).newPage({viewport:{width:320,height:700},reducedMotion:'reduce'})
+ t.after(()=>page.context().close())
+ page.setDefaultTimeout(6500)
+ await page.goto(url)
+ const button=name=>page.getByRole('button',{name})
+ const avatar=page.locator('svg.rq-neko')
+ const colors=()=>avatar.evaluate(svg=>{
+   const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+   return ['hair','iris'].map(part=>{
+     ctx.fillStyle=getComputedStyle(svg.querySelector('.neko-'+part)).fill
+     ctx.fillRect(0,0,1,1)
+     return Array.from(ctx.getImageData(0,0,1,1).data).slice(0,3)
+   })
+ })
+ for(const [theme,channel] of [['Mint',1],['Rose',0],['Mono',null]]){
+   await button('Ajustes y color').click()
+   await button(/^Apariencia/).click()
+   await button(theme).click()
+   await button(/^Neko/).click()
+   if(theme==='Mint'){
+     for(const [level,count] of [[/^Expresivo/,1],[/^Silencioso/,0],[/^Equilibrado/,1]]){
+       await button(level).click()
+       assert.equal(await avatar.evaluate(svg=>svg.parentElement.querySelectorAll('p').length),count)
+     }
+   }
+   const preview=await colors()
+   for(const rgb of preview){
+     if(channel===null)assert.equal(Math.max(...rgb),Math.min(...rgb))
+     else assert.ok(rgb[channel]>Math.max(...rgb.filter((_,i)=>i!==channel)))
+   }
+   await button('Cerrar ajustes').click()
+   await page.locator('.rq-side-drawer').waitFor({state:'detached'})
+   assert.deepEqual(await colors(),preview)
+ }
 })
 test('El panel recibe las fases y solo el hallazgo final sin texto de la página',async()=>{
  const t=await workspace('neko-review')

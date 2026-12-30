@@ -1,12 +1,20 @@
 import {CreatePrototypeInputSchema} from '../adapters/shared.mjs'
 import {discard} from '../review/session.mjs'
+import {autoIntent} from './auto-request.mjs'
 
-export async function begin(w,{action,id,title,viewport,interactive,requirements}){
+export async function begin(w,{action,id,title,viewport,interactive,requirements,requestId}){
+ const auto=requestId&&action!=='cancel'?await autoIntent(w,requestId,requirements):undefined
+ const directMode=action!=='cancel'&&(auto?.intent.directMode??(await w.s.readSettings()).directMode)
+ const start=key=>{
+   if(auto)w.autoRequests.delete(requestId)
+   w.intents.set(key,auto?.intent??{directMode,requirements})
+   w.timings.start(key,auto?.submittedAt)
+ }
  if(action==='create'){
    const p=await w.s.createPrototype(CreatePrototypeInputSchema.parse({
      title,viewport,interactive,linkedConversationId:'codex',generationStatus:'generating',generationKind:'create'
    }))
-   if(requirements)w.intents.set(p.id,{requirements})
+   start(p.id)
    w.focus=p.id;w.focusVersion++
    return p
  }
@@ -17,7 +25,7 @@ export async function begin(w,{action,id,title,viewport,interactive,requirements
  }
  if(current.generationStatus==='generating')throw Error('El frame ya tiene una operación activa')
  const p=await w.s.updatePrototype(id,{generationStatus:'generating',generationKind:'edit',generationLabel:'Editando…'})
- if(requirements)w.intents.set(id,{requirements})
+ start(id)
  w.focus=id
  return p
 }

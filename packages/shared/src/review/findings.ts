@@ -2,6 +2,7 @@ import * as z from "zod";
 
 // Transient panel feedback. Never written to prototype metadata.
 export interface ReviewFeedback {
+  run?: string;
   phase: "capture" | "analysis" | "adjustment" | "finished";
   pass: number;
   incomplete?: boolean;

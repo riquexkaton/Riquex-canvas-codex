@@ -291,7 +291,7 @@ export function auditLayout({contrast, geometry, isUltrawide, checkFold: doCheck
     }
   }
 
-  contrast({ findings, texts, entering, describeEl, opacityOwner });
+  const overlays = contrast({ findings, texts, entering, describeEl, opacityOwner });
   geometry({ findings, vw, vh, scrollHeight, doCheckFold, isUltrawide, describeEl, isHiddenAncestor });
 
   // A section hidden in just one layout deserves attention only when
@@ -323,5 +323,5 @@ export function auditLayout({contrast, geometry, isUltrawide, checkFold: doCheck
       sections.push({ selector, absent, canReveal });
     }
   }
-  return { scrollWidth, scrollHeight, findings, sections };
+  return { scrollWidth, scrollHeight, findings, sections, overlays };
 }

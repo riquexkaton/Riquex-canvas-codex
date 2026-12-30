@@ -1,4 +1,5 @@
 import type { VisualReviewFinding } from "@riquex/shared";
+import type { OverlaySample } from "./overlay.js";
 
 interface ContrastInput {
   findings: VisualReviewFinding[];
@@ -78,14 +79,44 @@ export function contrastProbe() {
       return contrastRatio(over(ink, white), over(paper, white));
     };
 
+    // A foreground label and an absolutely positioned illustration are
+    // siblings. Walking the label's CSS ancestors sees only the fallback
+    // color underneath the illustration, which can be completely different.
+    const art = Array.from(document.querySelectorAll("img,svg")).slice(0, 100).flatMap(node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 80 || rect.height < 48 || !node.parentElement ||
+          getComputedStyle(node).position !== "absolute" || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+      return [{ owner: node.parentElement, rect }];
+    });
+    const overlays: OverlaySample[] = [];
+    const range = document.createRange();
     const lowContrast: Array<{ ratio: number; el: HTMLElement; text: string; min: number }> = [];
     for (const [el, text] of texts) {
-      if (text.length < 3 || el.closest(":disabled,[aria-disabled=true]")) continue;
+      if (text.length < 2 || el.closest(":disabled,[aria-disabled=true]")) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 8 || r.height < 8) continue;
       const st = getComputedStyle(el);
       const fg = parseRgba(st.webkitTextFillColor || st.color);
       if (!fg || !fg[3]) continue;
+      if (art.length && overlays.length < 16 && el.childNodes.length === 1 && el.firstChild?.nodeType === Node.TEXT_NODE &&
+          fg[3] === 1 && st.textShadow === "none" && !parseFloat(st.webkitTextStrokeWidth) && st.opacity === "1" &&
+          st.mixBlendMode === "normal" && st.filter === "none" && !entering.has(el)) {
+        range.selectNodeContents(el);
+        const box = range.getBoundingClientRect();
+        const x = Math.ceil(box.left + scrollX), y = Math.ceil(box.top + scrollY);
+        const width = Math.floor(box.width), height = Math.floor(box.height);
+        const spanX = Math.max(x + width, ...overlays.map(o => o.x + o.width)) - Math.min(x, ...overlays.map(o => o.x));
+        const spanY = Math.max(y + height, ...overlays.map(o => o.y + o.height)) - Math.min(y, ...overlays.map(o => o.y));
+        if (width >= 8 && height >= 8 && width <= 800 && height <= 160 && x >= 0 && x + width <= innerWidth &&
+            spanX * spanY <= 2_000_000 &&
+            y >= 0 && y + height <= 6000 && range.getClientRects().length === 1 &&
+            art.some(({owner, rect}) => owner.contains(el) && rect.left <= box.left && rect.right >= box.right &&
+              rect.top <= box.top && rect.bottom >= box.bottom)) {
+          overlays.push({ selector: describeEl(el), text: text.slice(0, 32), color: fg.slice(0, 3), x, y, width, height });
+          continue;
+        }
+      }
+      if (text.length < 3) continue;
       const ratio = textContrast(el, fg);
       if (ratio === null) continue;
       const fontSize = parseFloat(st.fontSize) || 14;
@@ -118,5 +149,6 @@ export function contrastProbe() {
         message: `Contraste bajo (${Math.floor(item.ratio * 100) / 100}:1, mín ${item.min}:1) en "${item.text}"`
       });
     }
+    return overlays;
   };
 }

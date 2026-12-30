@@ -5,6 +5,28 @@ runtime/canvas.html
 *.tsbuildinfo
 *.log
 
+# Informes y capturas locales
+/AUDITORIA*.md
+/AUDITORIA*.csv
+/REAUDITORIA*.md
+/REAUDITORIA*.csv
+/AUTOCORRECCION*.md
+/AUTOCORRECCION*.csv
+/ENCARGOS*.md
+/ENCARGOS*.csv
+/BENCHMARK*.md
+/BENCHMARK*.csv
+/BENCHMARK*.json
+/BENCHMARK*.jsonl
+/RESULTADOS*.md
+/RESULTADOS*.csv
+/RESULTADOS*.json
+/RESULTADOS*.jsonl
+/benchmark-results/
+/test-results/
+/playwright-report/
+/docs/architecture/results.md
+
 # Capturas de revisión y sesiones locales de Impeccable
 **/.impeccable/review/
 **/.impeccable/live/

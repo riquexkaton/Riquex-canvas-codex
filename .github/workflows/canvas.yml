@@ -21,6 +21,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Comprobar que los informes siguen fuera del repositorio
+        shell: pwsh
+        run: |
+          $reports = git ls-files | Where-Object {
+            $_ -match '^(?:AUDITORIA|REAUDITORIA|AUTOCORRECCION|ENCARGOS|BENCHMARK|RESULTADOS)[^/]*\.(?:md|csv|jsonl?)$|^(?:benchmark-results/|test-results/|playwright-report/|docs/architecture/results\.md$)'
+          }
+          if ($reports) { throw "Informes privados en el repositorio: $reports" }
       - uses: pnpm/action-setup@v4
         with:
           version: 10.26.0

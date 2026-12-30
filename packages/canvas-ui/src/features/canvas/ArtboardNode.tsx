@@ -322,6 +322,34 @@ const Board = memo(function Board({
   const isHoldingLoaderForPaint = !previewReady && holdLoaderForReloadRef.current;
   const showMorphLoader = preview?.kind !== "error" && (navigation === undefined || stalled !== navigation)
     && (preparing || isHoldingLoaderForPaint);
+  const { run, pass, phase } = prototype.review ?? {};
+  useEffect(() => {
+    const frame = iframeRef.current;
+    if (!frame || !run || !previewReady || showMorphLoader) return;
+    let sent = false;
+    const acknowledge = () => {
+      if (sent || document.visibilityState !== "visible"
+          || !frame.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
+      const box = frame.getBoundingClientRect();
+      if (!box.width || !box.height || box.right <= 0 || box.bottom <= 0
+          || box.left >= innerWidth || box.top >= innerHeight) return;
+      sent = true;
+      observer.disconnect();
+      void apiFetch("api/prototypes/" + encodeURIComponent(prototype.id) + "/timings", {
+        method: "POST", body: JSON.stringify({ run, pass, phase })
+      }).catch(() => undefined);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) acknowledge();
+    });
+    // A background tab may have intersected before the user opened it.
+    document.addEventListener("visibilitychange", acknowledge);
+    observer.observe(frame);
+    return () => {
+      document.removeEventListener("visibilitychange", acknowledge);
+      observer.disconnect();
+    };
+  }, [prototype.id, run, pass, phase, previewReady, navigation, showMorphLoader]);
   const morphKind = isGenerating ? (prototype.generationKind === "create" ? "create" : "edit") : lastLoaderKindRef.current;
 
   useLayoutEffect(() => {

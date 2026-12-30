@@ -4,7 +4,7 @@ Abre el complemento con «Abre Riquex Canvas». Los controles y el inspector se 
 
 ## Orientarse en el código
 
-Empieza por [el recorrido de una edición](docs/architecture/overview.md). Ejecuta `pnpm run map` para listar los síntomas o `pnpm run map fuentes` para localizar las funciones y sus pruebas. El [informe de la migración](docs/architecture/results.md) recoge las comprobaciones y los límites de las mediciones.
+Empieza por [el recorrido de una edición](docs/architecture/overview.md). Ejecuta `pnpm run map` para listar los síntomas o `pnpm run map fuentes` para localizar las funciones y sus pruebas.
 
 ## Desarrollo local
 
@@ -42,6 +42,10 @@ Para volver a AOT usa `pnpm build`, `node runtime/configure.mjs --aot` y el mism
 Los comentarios y respuestas se guardan por defecto en el lote de la conversación. Abre **Comentarios** para editar o eliminar pendientes, usa el avión de papel para enviar uno o pulsa **Enviar lote** para enviarlos juntos. Los enviados pasan a **En proceso** y salen del lote. Si Codex rechaza el envío, vuelven a quedar pendientes. Las notas libres del lienzo se quedan en el panel.
 
 Para enviar automáticamente los comentarios y respuestas nuevos, activa **Ajustes → Automatización → Enviar comentarios al instante**. El cambio se aplica al chat actual y conserva el lote pendiente. Al actualizar desde una versión anterior, el envío inmediato queda desactivado hasta que lo actives en cada chat.
+
+**Ajustes → Automatización → Modo directo** permite pedir el diseño y recibirlo en el lienzo sin planificación, sugerencias de la Biblioteca ni revisión automática. En Auto, una pregunta deja el lienzo intacto. Las ediciones conservan el frame y comprueban su versión. Puedes usar imágenes, fijar referencias y pedir una revisión manual después. El modo se recuerda en esta conversación, empieza desactivado y conserva tus preferencias anteriores al salir.
+
+**Ajustes → Automatización → Ahorrar tokens** reduce el contexto sin cambiar el nivel de revisión. En una edición local adaptable con revisión equilibrada, la primera respuesta reúne dos vistas. Se siguen comprobando los demás tamaños previstos y cada corrección devuelve una captura nueva. Codex puede reutilizar imágenes adjuntas y editar recursos incrustados mediante identificadores locales. Riquex repone los originales antes de comprobar y exportar el documento. Para pedir el original usa `riquex_context` con `id` y `scope: "frame"`. Para recuperar los estilos usa `scope: "summary"` y para el inventario completo usa `scope: "all"`. El ajuste es opcional y no impone un límite de gasto al plan de Codex.
 
 Para eliminar varios frames, activa **Navegar y mover** y usa Ctrl o Cmd + clic, o mantén Mayús y arrastra desde el fondo del lienzo. Ctrl o Cmd + A selecciona todos los frames de la conversación. Pulsa Supr o Retroceso, o abre el menú contextual de la selección y elige **Eliminar**. En **Ajustes → Frames y Sesión** también puedes filtrar y marcar los resultados. Una sola confirmación elimina los frames y sus comentarios.
 
@@ -147,7 +151,7 @@ El navegador compartido usa contextos aislados en paralelo para el análisis vis
 
 Ejecuta `node --test runtime/verification.test.mjs` tras compilar. El ensayo opcional `node runtime/benchmark.mjs --download` usa paquetes públicos en un espacio temporal y excluye el tiempo de descarga. Para repetirlo sin red, establece `RIQUEX_BENCH_CACHE` con la ruta a una caché de prueba ya preparada y omite `--download`. Añade `--fonts` para probar Inter Tight variable y Roboto Mono de Fontsource y corregir un frame con Anime.js en dos pases. El ensayo de sustitución presupone que esas dos familias no están instaladas en el sistema.
 
-Para comparar versiones del motor, consulta [la auditoría inicial](AUDITORIA-MOTOR.md), [la evaluación de autocorrección](AUTOCORRECCION.md), [las pruebas de encargos completos](ENCARGOS.md) y [la segunda evaluación de autocorrección](AUTOCORRECCION-2.md). `node runtime/engine-audit.mjs --aot` evalúa la reserva del encargo, los defectos con soluciones de referencia y las páginas sanas. Añade `--proposals` para ensayar exclusivamente los parches producidos por el motor local. Con `--briefs encargos.json` se evalúan páginas completas por separado. El campo `summary.brief.documents` agrupa los tamaños por archivo. Para que un documento pase deben aprobarse todos sus tamaños declarados. Una selección parcial con `--only` se indica en `partialSelection`. Cada ejecución inicia un servidor MCP y un almacén temporal aislados.
+Para comparar versiones consulta el [recorrido de una edición](docs/architecture/overview.md#verificación). `node runtime/engine-audit.mjs --aot` evalúa la reserva del encargo, los defectos con soluciones de referencia y las páginas sanas. Añade `--proposals` para ensayar exclusivamente los parches producidos por el motor local. Con `--briefs encargos.json` se evalúan páginas completas por separado. El campo `summary.brief.documents` agrupa los tamaños por archivo. Para que un documento pase deben aprobarse todos sus tamaños declarados. Una selección parcial con `--only` se indica en `partialSelection`. Cada ejecución inicia un servidor MCP y un almacén temporal aislados.
 
 ## Modo desarrollador
 

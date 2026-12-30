@@ -3,7 +3,7 @@ import {imports} from './sources.mjs'
 
 const area = file => file.startsWith('runtime/') ? 'runtime' : file.split('/')[1]
 const builtPackage = /^(packages\/[^/]+)\/dist\/(.+)\.js$/
-const asset = /\.(css|png|svg|woff2?)(?:\?.*)?$/
+const asset = /\.(css|png|svg|webp|woff2?)(?:\?.*)?$/
 
 function resolve(file, spec, files) {
   const name = spec.startsWith('.') ? posix.join(posix.dirname(file), spec) :

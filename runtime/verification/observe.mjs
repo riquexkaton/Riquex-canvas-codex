@@ -1,3 +1,5 @@
+import {installGalleryChecks} from './controls/gallery.mjs'
+
 // This function runs only in isolated browser copies. Keep traces small, local and
 // free of source text. The exported file and the interactive canvas are untouched.
 function observe({packages,motionTarget,libraries}){
@@ -203,5 +205,6 @@ export function instrument(html,plan){
  const end=start<0?(html.match(/^(\s*(?:<!doctype[^>]*>\s*)?(?:<html\b[^>]*>\s*)?(?:<head\b[^>]*>)?)/i)?.[0].length||0):html.indexOf(marker,start)+marker.length
  const {motionTarget,libraries,packages}=plan
  const args=JSON.stringify({motionTarget,libraries,packages}).replaceAll('<','\\u003c')
- return html.slice(0,end)+'<script>('+observe.toString()+')('+args+')</script>'+html.slice(end)
+ const gallery=plan.interactions?.length||plan.autoControls?';('+installGalleryChecks.toString()+')()':''
+ return html.slice(0,end)+'<script>('+observe.toString()+')('+args+')'+gallery+'</script>'+html.slice(end)
 }

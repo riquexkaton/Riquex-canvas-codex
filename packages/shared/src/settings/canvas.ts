@@ -12,6 +12,8 @@ export const CanvasSettingsSchema = z.object({
   autoRun: z.boolean().default(false),
   jelly: z.number().min(0).max(100).default(0),
   developerMode: z.boolean().default(false),
+  directMode: z.boolean().default(false),
+  saveTokens: z.boolean().default(false),
   reviewMode: z.enum(["economy", "balanced", "full", "off"]).default("balanced"),
   showNeko: z.boolean().default(true),
   nekoLevel: z.enum(["silent", "balanced", "expressive"]).default("balanced"),

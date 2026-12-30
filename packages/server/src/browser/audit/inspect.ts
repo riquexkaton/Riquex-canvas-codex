@@ -65,7 +65,7 @@ export async function inspectLocalPreview(params: PreviewOptions): Promise<Visua
     const settleViewport = viewportReadiness(page, pending);
     await triggerReveals(page, params);
     const screenshots: VisualReviewReport["screenshots"] = [];
-    const { runDomAuditAtViewport, dedupFindings, sectionsBySize } = await createViewportAudit(page, presets.length);
+    const { runDomAuditAtViewport, dedupFindings, sectionsBySize } = await createViewportAudit(page, cdp, presets.length, pending);
     const captureBand = createBandCapture(page, cdp, params, screenshots);
     let primaryScrollWidth = baseWidth;
     let primaryScrollHeight = baseHeight;
@@ -103,7 +103,7 @@ export async function inspectLocalPreview(params: PreviewOptions): Promise<Visua
             await control.focus({timeout:600}).catch(() => consoleErrors.push("Control sin foco"));
             await page.waitForTimeout(150);
             // Focus is an interaction sample of the same layout, not a separate size.
-            await runDomAuditAtViewport(vp.label + " (foco)",vp.width,vp.height,false,false);
+            await runDomAuditAtViewport(vp.label + " (foco)",vp.width,vp.height,false,"focus");
             await page.evaluate(() => { (document.activeElement as HTMLElement)?.blur?.(); window.scrollTo(0,0); });
             await page.mouse.move(0,0);
           }

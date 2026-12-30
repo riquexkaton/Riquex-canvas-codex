@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto'
 import {applyChanges} from '../frames/patches.mjs'
+import {expandMedia} from '../frames/media.mjs'
 import {pending,check,expire,claim} from './session.mjs'
 import {resolvePatches} from './proposals.mjs'
 import {reserveInspection,inspect} from './inspect.mjs'
@@ -12,7 +13,7 @@ export async function review(w,request){
    const draft=pending(w).get(id)
    if(!draft || draft.ticket!==ticket || draft.busy)throw Error('Revisión inexistente, ocupada o caducada')
    await check(w,draft)
-   const patches=resolvePatches(draft,request)
+   const patches=expandMedia({patches:resolvePatches(draft,request)},draft.input.html,w.intents.get(id)?.attachments).patches
    if(action!=='patch'&&dependencies)throw Error('Solo patch admite dependencias')
    if(action==='finish')return claim(draft)
    if(action==='inspect')return reserveInspection(draft,region,target)

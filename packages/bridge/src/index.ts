@@ -437,6 +437,35 @@ document.addEventListener(
   true
 );
 
+// srcdoc inherits the panel's base URL. Even href="#section" would otherwise
+// replace the prototype with the panel. Do not change the base URL of assets.
+const previewUrl = "about:srcdoc";
+if (location.href.split("#", 1)[0] === previewUrl) {
+  window.addEventListener("click", (event) => {
+    if (currentMode !== "interact" || event.defaultPrevented) return;
+    const path = event.composedPath();
+    const link = path.find((node): node is Element =>
+      node instanceof Element && node.matches("a, area")
+    );
+    if (!link) return;
+
+    // Menus often stop propagation. Run after the page's handlers at the last
+    // node reached by this click, including when it never bubbles to window.
+    const navigate = (e: Event) => {
+      if (e !== event || e.defaultPrevented || (!e.cancelBubble && e.currentTarget !== window)) return;
+      const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+      if (href == null) return;
+      e.preventDefault();
+      const destination = href.trim();
+      // Preserve native scrolling, focus, :target and hash-based routers.
+      if (destination.startsWith("#")) location.assign(previewUrl + destination);
+    };
+    // Release even the listeners on ancestors skipped by stopPropagation.
+    const signal = AbortSignal.timeout(0);
+    for (const node of path) node.addEventListener("click", navigate, { signal });
+  }, true);
+}
+
 window.addEventListener("message", (event) => {
   if (event.source !== window.parent) return;
   const data: unknown = event.data;

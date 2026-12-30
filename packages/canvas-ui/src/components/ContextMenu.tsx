@@ -39,7 +39,7 @@ import { downloadPrototypeHtml } from "../features/canvas/exportHtml";
 import { M3_SPRING_FAST } from "../lib/motion";
 
 interface ContextMenuProps {
-  onArrange: () => void;
+  onArrange?: () => void;
   onNewPrototypeAt: (pos: { x: number; y: number }) => void;
 }
 
@@ -185,9 +185,9 @@ export function ContextMenu({ onNewPrototypeAt, onArrange }: ContextMenuProps) {
               <span>Nuevo frame aquí</span>
             </button>
 
-            <button type="button" className={ITEM_CLASS}
-              disabled={prototypes.filter(p => p.linkedConversationId === activeConversationId).length < 2}
-              onClick={() => { close(); onArrange(); }}>
+            <button type="button" className={ITEM_CLASS} disabled={!onArrange}
+              title={onArrange ? undefined : "Necesitas al menos dos frames para ordenarlos."}
+              onClick={() => { close(); onArrange?.(); }}>
               <LayoutGrid />
               <span>Ordenar frames</span>
             </button>

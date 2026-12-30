@@ -2,6 +2,7 @@ import {stat,readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {readResetId} from '../reset.mjs'
 import {begin} from '../frames/begin.mjs'
+import {FrameTimings} from '../frames/timing.mjs'
 import {saveFrame} from '../frames/save.mjs'
 import {clearReviews,reviewFeedback,reviewPreview} from '../review/session.mjs'
 import {inspectDraft} from '../verification/inspect.mjs'
@@ -16,6 +17,7 @@ import {json,replaceFile,valid} from './files.mjs'
 import {changes} from './changes.mjs'
 
 export class Workspace{
+ timings=new FrameTimings()
  constructor(store,resetId,{root,refs,resources,appearance,canRun,resetCanvas}){
    this.root=root
    this.refs=refs
@@ -31,6 +33,7 @@ export class Workspace{
    this.focus=null
    this.revisions=new Map()
    this.intents=new Map()
+   this.autoRequests=new Map()
    this.reviewResults=new Map()
    this.panelSeenAt=0
    this.focusVersion=0
@@ -39,6 +42,8 @@ export class Workspace{
    clearReviews(this)
    this.revisions.clear()
    this.intents.clear()
+   this.autoRequests.clear()
+   this.timings.clear()
    this.thumbnails.clear()
    this.probes=new ProbeCache()
    this.focus=null
@@ -110,7 +115,10 @@ export class Workspace{
    const state=await this.state()
    for(const p of state.prototypes){
      const feedback=reviewFeedback(this,p)
-     if(feedback)p.review=feedback
+     if(feedback){
+       const run=this.timings.display(p.id,feedback)
+       p.review=run?{...feedback,run}:feedback
+     }
    }
    return state
  }

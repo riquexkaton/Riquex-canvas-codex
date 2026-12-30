@@ -140,44 +140,48 @@ export function InteractivePlayerModal() {
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.985 }}
           transition={M3_EASE_EFFECTS}
-          className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-[var(--cs-canvas)]"
+          className="@container absolute inset-0 z-40 flex flex-col overflow-hidden bg-[var(--cs-canvas)]"
         >
           {/* Hover sensor strip to peek the notch back when folded in fullscreen */}
           {viewport === "full" && notchHidden && !notchPeeking && (
             <div
-              onMouseEnter={() => setNotchPeeking(true)}
-              className="absolute left-1/2 top-0 z-50 flex h-3.5 w-44 -translate-x-1/2 cursor-pointer items-start justify-center"
+              onPointerEnter={event => event.pointerType === "touch" ? setNotchHidden(false) : setNotchPeeking(true)}
+              className="absolute left-1/2 top-0 z-50 flex h-2 w-44 -translate-x-1/2 cursor-pointer items-center justify-center"
             >
-              <span className="mt-1 h-1 w-12 rounded-full bg-[var(--cs-ink)]/35 transition-colors hover:bg-[var(--cs-primary)]" />
+              <span className="h-1 w-12 rounded-full bg-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-primary)]" />
             </div>
           )}
 
-          {/* Welded Top Caelestia Control Notch for Interactive Play Mode */}
-          <div className="pointer-events-none absolute left-0 right-0 top-0 z-50 flex justify-center">
+          {/* Reserve the actual toolbar height, including the folded handle, above the page's links. */}
+          <div className={`pointer-events-none relative z-50 flex shrink-0 items-start justify-center ${isNotchVisible ? "" : "h-2"}`}>
             <motion.div
-              initial={{ y: -40, opacity: 0 }}
+              initial={{ y: "-100%", opacity: 0 }}
               animate={{
-                y: isNotchVisible ? 0 : -46,
+                y: isNotchVisible ? "0%" : "-100%",
                 opacity: isNotchVisible ? 1 : 0
               }}
-              exit={{ y: -40, opacity: 0 }}
+              exit={{ y: "-100%", opacity: 0 }}
               transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-              onMouseLeave={() => {
-                if (notchHidden) setNotchPeeking(false);
+              onFocusCapture={() => { if (notchHidden) setNotchPeeking(true); }}
+              onBlurCapture={event => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setNotchPeeking(false);
+              }}
+              onMouseLeave={event => {
+                if (!event.currentTarget.querySelector(":focus-visible")) setNotchPeeking(false);
               }}
               className={`${isNotchVisible ? "pointer-events-auto" : "pointer-events-none"} relative -mt-[1px]`}
             >
-              <div className="os-squircle flex h-[41px] items-center gap-2 relative rq-dock rq-dock-top rq-player-controls px-3 pt-[1px]">
+              <div className="os-squircle relative flex h-[41px] items-center gap-2 rq-dock rq-dock-top rq-player-controls px-3 pt-px @max-[440px]:h-[72px] @max-[440px]:flex-col @max-[440px]:justify-center @max-[440px]:gap-1">
                 <DockSurface />
                 {/* Frame Title */}
-                <div className="flex max-w-[180px] items-center gap-2 pr-1">
+                <div className="hidden max-w-[180px] items-center gap-2 pr-1 @min-[640px]:flex">
                   <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--cs-primary)]" />
                   <span className="truncate text-[11.5px] font-medium text-[var(--cs-ink)]">
                     {prototype.title}
                   </span>
                 </div>
 
-                <span className="h-4 w-px bg-[var(--cs-outline)]" />
+                <span className="hidden h-4 w-px bg-[var(--cs-outline)] @min-[640px]:block" />
 
                 {/* Responsive Viewport Switcher */}
                 <PillGroup label="Viewport del reproductor" value={viewport} className="flex items-center gap-0.5 rounded-full bg-[var(--cs-surface)] p-0.5">
@@ -205,90 +209,92 @@ export function InteractivePlayerModal() {
                   })}
                 </PillGroup>
 
-                <span className="h-4 w-px bg-[var(--cs-outline)]" />
+                <span className="hidden h-4 w-px bg-[var(--cs-outline)] @min-[440px]:block" />
 
-                {/* Copy / Download Artifact HTML */}
-                <Tooltip label={copiedHtml ? "Copiado" : "Copiar código HTML"} placement="bottom">
-                  <button
-                    type="button"
-                    aria-label={copiedHtml ? "Copiado" : "Copiar código HTML"}
-                    onClick={() => void handleCopyHtml()}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                  >
-                    {copiedHtml ? (
-                      <Check className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
-                    ) : (
-                      <Code2 className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </Tooltip>
-
-                <Tooltip label="Descargar .html" placement="bottom">
-                  <button
-                    type="button"
-                    aria-label="Descargar .html"
-                    onClick={() => void handleDownloadHtml()}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
-
-                {/* Reload Interactive State */}
-                <Tooltip label="Reiniciar vista" placement="bottom">
-                  <button
-                    type="button"
-                    aria-label="Reiniciar vista"
-                    onClick={() => bumpReload(prototype.id)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
-                </Tooltip>
-
-                {/* Fold notch in fullscreen so top-center navigation is never obstructed */}
-                {viewport === "full" && (
-                  <Tooltip
-                    label={notchHidden ? "Fijar barra superior" : "Ocultar barra superior"}
-                    description="Deja libre el borde superior (pasa el cursor arriba para mostrarla)"
-                    placement="bottom"
-                  >
+                <div className="flex items-center gap-2 @max-[440px]:gap-1">
+                  {/* Copy / Download Artifact HTML */}
+                  <Tooltip label={copiedHtml ? "Copiado" : "Copiar código HTML"} placement="bottom">
                     <button
                       type="button"
-                      aria-label={notchHidden ? "Fijar barra superior" : "Ocultar barra superior"}
-                      onClick={() => {
-                        if (notchHidden) {
-                          setNotchHidden(false);
-                          setNotchPeeking(false);
-                        } else {
-                          setNotchHidden(true);
-                          setNotchPeeking(false);
-                        }
-                      }}
-                      className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-                        notchHidden
-                          ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
-                          : "text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
-                      }`}
+                      aria-label={copiedHtml ? "Copiado" : "Copiar código HTML"}
+                      onClick={() => void handleCopyHtml()}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
                     >
-                      <ChevronUp
-                        className={`h-3.5 w-3.5 transition-transform ${notchHidden ? "rotate-180" : ""}`}
-                      />
+                      {copiedHtml ? (
+                        <Check className="h-3.5 w-3.5 text-[var(--cs-primary)]" />
+                      ) : (
+                        <Code2 className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   </Tooltip>
-                )}
 
-                {/* Exit Back to Canvas */}
-                <Tooltip label="Volver al canvas" shortcut="ESC" placement="bottom">
-                  <button
-                    type="button"
-                    onClick={() => setPlayingPrototypeId(null)}
-                    className="flex h-7 items-center gap-1 rounded-full bg-[var(--cs-surface-high)] px-2.5 text-[11px] font-medium text-[var(--cs-ink)] transition hover:bg-[var(--cs-surface-highest)]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    <span>Salir</span>
-                  </button>
-                </Tooltip>
+                  <Tooltip label="Descargar .html" placement="bottom">
+                    <button
+                      type="button"
+                      aria-label="Descargar .html"
+                      onClick={() => void handleDownloadHtml()}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
+
+                  {/* Reload Interactive State */}
+                  <Tooltip label="Reiniciar vista" placement="bottom">
+                    <button
+                      type="button"
+                      aria-label="Reiniciar vista"
+                      onClick={() => bumpReload(prototype.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--cs-ink-2)] transition-colors hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                  </Tooltip>
+
+                  {/* Fold notch in fullscreen so top-center navigation is never obstructed */}
+                  {viewport === "full" && (
+                    <Tooltip
+                      label={notchHidden ? "Fijar barra superior" : "Ocultar barra superior"}
+                      description="Deja libre el borde superior (pasa el cursor arriba para mostrarla)"
+                      placement="bottom"
+                    >
+                      <button
+                        type="button"
+                        aria-label={notchHidden ? "Fijar barra superior" : "Ocultar barra superior"}
+                        onClick={() => {
+                          if (notchHidden) {
+                            setNotchHidden(false);
+                            setNotchPeeking(false);
+                          } else {
+                            setNotchHidden(true);
+                            setNotchPeeking(false);
+                          }
+                        }}
+                        className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                          notchHidden
+                            ? "bg-[var(--cs-secondary-container)] text-[var(--cs-on-secondary)]"
+                            : "text-[var(--cs-ink-2)] hover:bg-[var(--cs-surface-high)] hover:text-[var(--cs-ink)]"
+                        }`}
+                      >
+                        <ChevronUp
+                          className={`h-3.5 w-3.5 transition-transform ${notchHidden ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                    </Tooltip>
+                  )}
+
+                  {/* Exit Back to Canvas */}
+                  <Tooltip label="Volver al canvas" shortcut="ESC" placement="bottom">
+                    <button
+                      type="button"
+                      onClick={() => setPlayingPrototypeId(null)}
+                      className="flex h-7 items-center gap-1 rounded-full bg-[var(--cs-surface-high)] px-2.5 text-[11px] font-medium text-[var(--cs-ink)] transition hover:bg-[var(--cs-surface-highest)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Salir</span>
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
             </motion.div>
           </div>
@@ -296,7 +302,7 @@ export function InteractivePlayerModal() {
           {/* Interactive Live Webpage Stage */}
           <div
             className={`rq-stage flex flex-1 items-center justify-center overflow-hidden ${
-              viewport === "full" ? "p-0" : "px-6 pb-6 pt-14"
+              viewport === "full" ? "p-0" : "px-6 pb-6 pt-4"
             }`}
           >
             <motion.div

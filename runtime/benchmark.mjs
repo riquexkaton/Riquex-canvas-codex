@@ -11,6 +11,8 @@ import {closeCaptureBrowser} from '../packages/server/dist/urlExtractor.js'
 process.env.RIQUEX_CODEX_DATA=await mkdtemp(join(tmpdir(),'riquex-benchmark-'))
 const {workspace}=await import('./core.mjs')
 const w=await workspace('benchmark')
+const saving=process.argv.includes('--save-tokens')
+if(saving)await w.request('api/settings','PATCH',{saveTokens:true,reviewMode:'balanced'})
 const dir=process.env.RIQUEX_BENCH_CACHE||join(process.env.RIQUEX_CODEX_DATA,'dependencies')
 w.resources=new ResourceStore(dir,{request:process.argv.includes('--download')?fetch:async()=>{throw Error('Sin caché. Usa --download para resolver los paquetes de prueba')}})
 const frame={id:'synthetic',width:1200,height:780,viewport:'desktop',interactive:true}
@@ -43,6 +45,24 @@ async function repairTypography(fonts){
  assert.equal(end.quality,'checked')
  assert.deepEqual(end.metrics.corrections,{initial:5,resolved:5,introduced:0,pending:0})
  console.log('Revisión de fuentes y Anime.js',end.metrics.corrections)
+ if(saving){
+   const {id}=first
+   await w.begin({action:'edit',id})
+   const ctx=await w.context(id,{match:['Ñandú','anime.animate']})
+   assert.ok(ctx.saveTokens&&ctx.reviewMode==='balanced')
+   assert.deepEqual(ctx.missing,undefined)
+   assert.equal(ctx.requirements.packages[0].name,'animejs')
+   for(const font of fonts)assert.ok(ctx.requirements.fonts.some(f=>f.family===font.family&&f.weight===font.weight))
+   const patch={before:'Ñandú 42',after:'Ñandú 73'}
+   const edit=result(await submit(w,{id,baseVersion:ctx.baseVersion,patches:[patch],region:'p'}))
+   assert.equal(edit.total,0)
+   assert.ok(edit.evidence.length)
+   const saved=await advance(edit,'finish')
+   assert.equal(saved.quality,'checked')
+   assert.equal(saved.verification.verified,end.verification.verified)
+   assert.equal((await w.context(id)).html,html.replace('h1{font:','h1{width:fit-content;font:').replace(patch.before,patch.after))
+   console.log('Edición con ahorro',saved.quality,saved.verification.verified)
+ }
 }
 
 try{

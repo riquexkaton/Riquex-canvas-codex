@@ -76,11 +76,11 @@ test('solo el adaptador del runtime consume compilados y shared no reimporta su 
 
 test('sigue recursos inline y raw con rutas relativas a la hoja que los consume', () => {
   const sources = {
-    'packages/canvas-ui/src/a.tsx': "import css from './a.css?inline'; import icon from './icon.svg?raw'"
+    'packages/canvas-ui/src/a.tsx': "import css from './a.css?inline'; import icon from './icon.svg?raw'; import shot from './ayuda.webp?inline'"
   }
-  const assets = ['packages/canvas-ui/src/a.css', 'packages/canvas-ui/src/icon.svg']
+  const assets = ['packages/canvas-ui/src/a.css', 'packages/canvas-ui/src/icon.svg', 'packages/canvas-ui/src/ayuda.webp']
   assert.deepEqual(problems(sources, assets), [])
-  assert.equal(problems(sources).length, 2)
+  assert.equal(problems(sources).length, 3)
 })
 
 test('la consulta JSON sirve desde otro directorio y rechaza tareas ajenas al mapa', () => {

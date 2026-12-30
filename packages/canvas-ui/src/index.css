@@ -847,7 +847,11 @@ svg:is(.lucide-chevron-left, .lucide-chevron-right, .lucide-chevron-up, .lucide-
 .rq-menu-item > svg { width: 17px; height: 17px; flex: none; stroke-width: 1.85; }
 .rq-menu-item > .rq-menu-chevron { width: 14px; opacity: .8; }
 .rq-menu-group[data-open="true"] .rq-menu-chevron { transform: rotate(180deg); }
-.rq-menu-item:is(:hover,:focus-visible,[aria-pressed="true"]) {
+.rq-menu-item:disabled {
+  color: var(--cs-ink-3);
+  cursor: not-allowed;
+}
+.rq-menu-item:enabled:is(:hover,:focus-visible,[aria-pressed="true"]) {
   background: color-mix(in srgb, var(--cs-primary) 15%, transparent);
 }
 .rq-menu-group {

@@ -6,6 +6,7 @@ import {
   AppWindow,
   Cat,
   CodeXml,
+  Lightbulb,
   PanelsTopLeft,
   Workflow,
   Focus,
@@ -17,6 +18,7 @@ import {
   X
 } from "lucide-react";
 import { useSettings } from "../features/shell/selectors";
+import { SAVING_SUGGESTION } from "../features/shell/helpGuide";
 import { confirmDeleteFrames } from "../features/canvas/deleteFrames";
 import type { SettingsCategory } from "../store/canvasStore";
 import { apiFetch } from "../lib/api";
@@ -112,11 +114,13 @@ function ColorRange({ label, value, max, gradient, onChange }: {
 function ToggleSwitch({
   checked,
   onChange,
-  ariaLabel
+  ariaLabel,
+  describedBy
 }: {
   checked: boolean;
   onChange: () => void;
   ariaLabel: string;
+  describedBy?: string;
 }) {
   const reduced = useReducedMotion();
   const [requested, setRequested] = useState<boolean>();
@@ -127,6 +131,7 @@ function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
+      aria-describedby={describedBy}
       onAnimationEnd={() => setRequested(undefined)}
       onClick={() => {
         setRequested(!checked);
@@ -166,7 +171,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
     accentHue,
     accentIntensity,
     jelly, setJelly,
-    reviewMode, setReviewMode, showNeko, setShowNeko, nekoLevel, setNekoLevel,
+    reviewMode, setReviewMode, saveTokens, setSaveTokens, directMode, setDirectMode,
+    showNeko, setShowNeko, nekoLevel, setNekoLevel,
     showPins,
     prototypes,
     activeConversationId,
@@ -298,7 +304,7 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                             Color de la interfaz
                           </h3>
                           <p className="mt-0.5 text-[12px] text-[var(--cs-ink-2)]">
-                            Genera toda la paleta OKLCH tonal del shell en tiempo real.
+                            El color del panel también cambia el pelo y los ojos de Neko.
                           </p>
                         </div>
 
@@ -408,8 +414,8 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                       <ToggleSwitch checked={showNeko} onChange={() => setShowNeko(!showNeko)} ariaLabel="Mostrar a Neko sobre el chat" />
                     </div>
                     {showNeko && <div className="os-squircle rounded-[22px] bg-[var(--cs-surface)] p-4">
-                      <div className="relative mb-4 flex min-h-20 items-center justify-end gap-3 os-squircle rounded-2xl bg-[var(--cs-shell)] pr-2 pl-3">
-                        {nekoLevel !== "silent" && <p key={nekoLevel} className="os-squircle rounded-[18px_18px_5px_18px] bg-[var(--cs-secondary-container)] px-3 py-2 text-xs text-[var(--cs-on-secondary)]">
+                      <div className="relative mb-4 flex min-h-20 items-center justify-end gap-3 os-squircle rounded-2xl bg-[var(--cs-shell)] pr-2 pl-3 max-[370px]:flex-col max-[370px]:gap-1 max-[370px]:pt-2">
+                        {nekoLevel !== "silent" && <p className="os-squircle rounded-[18px_18px_5px_18px] bg-[var(--cs-secondary-container)] px-3 py-2 text-xs text-[var(--cs-on-secondary)]">
                           {nekoLevel === "balanced" ? "Pulsa C para comentar un elemento." : "¡Gemelos! ¿Probamos otra idea en la copia?"}
                         </p>}
                         <NekoAvatar key={nekoLevel} preview mood={nekoLevel === "silent" ? "sleep" : nekoLevel === "balanced" ? "alert" : "sent"} />
@@ -436,6 +442,58 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                 ) : settingsCategory === "automation" ? (
                   <>
                     <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Modo directo</div>
+                        <div className="col-start-2 row-start-1 min-[429px]:row-span-2">
+                          <ToggleSwitch checked={directMode} onChange={() => setDirectMode(!directMode)}
+                            ariaLabel="Modo directo" describedBy="rq-direct-help" />
+                        </div>
+                        <p id="rq-direct-help" className="text-xs text-[var(--cs-ink-2)] max-[428px]:col-span-2">
+                          {directMode
+                            ? "Codex entrega el diseño en el lienzo sin revisión automática. Tus otros ajustes se conservan."
+                            : "Codex diseña sin planificación ni revisión automática. Solo usa las referencias que eliges."}
+                        </p>
+                      </div>
+                      {!directMode && (
+                        <>
+                          <div className="h-px bg-[var(--cs-outline)]/40" />
+                          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                            <div className="text-[13px] font-medium text-[var(--cs-ink)]">Ahorrar tokens</div>
+                            <div className="col-start-2 row-start-1 min-[429px]:row-span-2">
+                              <ToggleSwitch
+                                checked={saveTokens}
+                                onChange={() => setSaveTokens(!saveTokens)}
+                                ariaLabel="Ahorrar tokens"
+                                describedBy="rq-save-tokens-help rq-saving-tip"
+                              />
+                            </div>
+                            <p id="rq-save-tokens-help" className="text-xs text-[var(--cs-ink-2)] max-[428px]:col-span-2">
+                              Envía menos datos a Codex y conserva la revisión que elijas.
+                            </p>
+                            <p id="rq-saving-tip" className="col-span-2 mt-2 text-xs text-[var(--cs-ink-2)]">
+                              <span className="mb-1 flex items-center gap-1.5 font-medium text-[var(--cs-primary)]">
+                                <Lightbulb aria-hidden="true" size={14} />
+                                {saveTokens && reviewMode === "balanced" ? "Sugerencia activa" : "Sugerencia"}
+                              </span>
+                              {SAVING_SUGGESTION}
+                            </p>
+                          </div>
+                          <div className="h-px bg-[var(--cs-outline)]/40" />
+                          <div role="group" aria-label="Revisión automática" className="space-y-2">
+                            <div className="text-[13px] font-medium text-[var(--cs-ink)]">Revisión automática de frames</div>
+                            <div className="grid grid-cols-2 gap-2">
+                              {([["economy","Económica"],["balanced","Equilibrada"],["full","Exhaustiva"],["off","Desactivada"]] as const).map(([mode,label]) =>
+                                <button key={mode} type="button" aria-pressed={reviewMode === mode} onClick={() => setReviewMode(mode)}
+                                  className={"os-squircle rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
+                                    ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
+                                    : "bg-[var(--cs-surface-highest)] text-[var(--cs-ink)]")}>{label}</button>)}
+                            </div>
+                            <p className="text-xs text-[var(--cs-ink-2)]">{{economy:"Revisa una imagen pequeña del diseño y hace pruebas rápidas.",balanced:"Revisa el diseño y prueba cómo funciona. Vuelve a mirarlo tras cada corrección.",full:"Prueba más tamaños y situaciones. Puede tomar hasta cuatro capturas si hay correcciones.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <div className="text-[13px] font-medium text-[var(--cs-ink)]">Enviar comentarios al instante</div>
@@ -452,34 +510,25 @@ export function SettingsDrawer({ onNewPrototype }: SettingsDrawerProps) {
                         />
                       </div>
 
-                      <div className="h-px bg-[var(--cs-outline)]/40" />
+                      {!directMode && (
+                        <>
+                          <div className="h-px bg-[var(--cs-outline)]/40" />
 
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[13px] font-medium text-[var(--cs-ink)]">Inyectar referencias automáticamente</div>
-                          <div className="text-[11px] text-[var(--cs-ink-2)]">
-                            Sugiere patrones de tu Biblioteca en cada prompt (desactivado ahorra tokens; siempre puedes fijarlas manualmente)
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <div className="text-[13px] font-medium text-[var(--cs-ink)]">Inyectar referencias automáticamente</div>
+                              <div className="text-[11px] text-[var(--cs-ink-2)]">
+                                Sugiere ejemplos de tu biblioteca con cada pedido. Puedes desactivar las sugerencias y elegirlos tú.
+                              </div>
+                            </div>
+                            <ToggleSwitch
+                              checked={useCuratedReferences}
+                              onChange={toggleAutoReferences}
+                              ariaLabel="Inyectar referencias automáticamente"
+                            />
                           </div>
-                        </div>
-                        <ToggleSwitch
-                          checked={useCuratedReferences}
-                          onChange={toggleAutoReferences}
-                          ariaLabel="Inyectar referencias automáticamente"
-                        />
-                      </div>
-                    </div>
-                    <div className="os-squircle space-y-4 rounded-[22px] bg-[var(--cs-surface)] p-5">
-                      <div role="group" aria-label="Revisión automática" className="space-y-2">
-                        <div className="text-[13px] font-medium text-[var(--cs-ink)]">Revisión automática de frames</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {([["economy","Económica"],["balanced","Equilibrada"],["full","Exhaustiva"],["off","Desactivada"]] as const).map(([mode,label]) =>
-                            <button key={mode} type="button" aria-pressed={reviewMode === mode} onClick={() => setReviewMode(mode)}
-                              className={"os-squircle rounded-xl py-2 text-xs font-medium transition-colors hover:brightness-125 " + (reviewMode === mode
-                                ? "bg-[var(--cs-primary)] text-[var(--cs-on-primary)]"
-                                : "bg-[var(--cs-surface-highest)] text-[var(--cs-ink)]")}>{label}</button>)}
-                        </div>
-                        <p className="text-xs text-[var(--cs-ink-2)]">{{economy:"Una captura reducida y pruebas locales.",balanced:"Comprueba el diseño y las funciones. Repite la captura tras cada corrección.",full:"Prueba más tamaños y estados. Incluye hasta cuatro capturas si hay correcciones.",off:"Guarda directamente, sin revisión automática."}[reviewMode]}</p>
-                      </div>
+                        </>
+                      )}
                     </div>
                   </>
                 ) : settingsCategory === "reset" ? (

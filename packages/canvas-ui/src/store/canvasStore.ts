@@ -125,6 +125,10 @@ export interface CanvasState {
   jelly: number;
   setJelly: (value: number) => void;
   reviewMode: CanvasSettings["reviewMode"];
+  directMode: boolean;
+  setDirectMode: (enabled: boolean) => void;
+  saveTokens: boolean;
+  setSaveTokens: (enabled: boolean) => void;
   setReviewMode: (mode: CanvasSettings["reviewMode"]) => void;
   translucentUI: boolean;
   setTranslucentUI: (value: boolean) => void;
@@ -249,6 +253,16 @@ export const useCanvasStore = create<CanvasState>()(
         persistSettingsToServer({ jelly }, 160);
       },
       reviewMode: "balanced",
+      directMode: false,
+      setDirectMode: (directMode) => {
+        set({ directMode });
+        persistSettingsToServer({ directMode });
+      },
+      saveTokens: false,
+      setSaveTokens: (saveTokens) => {
+        set({ saveTokens });
+        persistSettingsToServer({ saveTokens });
+      },
       setReviewMode: (reviewMode) => {
         set({ reviewMode });
         persistSettingsToServer({ reviewMode });
@@ -343,6 +357,8 @@ export const useCanvasStore = create<CanvasState>()(
                   autoRun: immediateDelivery(settings, state.autoRun),
                   jelly: settings.jelly ?? 0,
                   reviewMode: settings.reviewMode ?? "balanced",
+                  directMode: settings.directMode ?? false,
+                  saveTokens: settings.saveTokens ?? false,
                   nekoLevel: settings.nekoLevel ?? "balanced",
                   showNeko: settings.showNeko ?? true,
                   showPins: settings.showPins
@@ -367,6 +383,8 @@ export const useCanvasStore = create<CanvasState>()(
             autoRun: immediateDelivery(settings, state.autoRun),
             jelly: settings.jelly ?? 0,
             reviewMode: settings.reviewMode ?? "balanced",
+            directMode: settings.directMode ?? false,
+            saveTokens: settings.saveTokens ?? false,
             nekoLevel: settings.nekoLevel ?? "balanced",
             showNeko: settings.showNeko ?? true,
             showPins: settings.showPins

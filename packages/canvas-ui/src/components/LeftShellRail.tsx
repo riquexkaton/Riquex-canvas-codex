@@ -283,7 +283,7 @@ export function LeftShellRail() {
           description={
             isExtendedView
               ? "Sal de la vista extendida para abrir ajustes"
-              : "Color OKLCH personalizado, frames y preferencias"
+              : "Tema, fondo, frames y preferencias"
           }
           placement="right"
         >
@@ -307,11 +307,11 @@ export function LeftShellRail() {
         </Tooltip>
 
         <Tooltip
-          label="Ayudas de Impeccable"
+          label="Ayuda de Riquex Canvas"
           description={
             isExtendedView
-              ? "Sal de la vista extendida para abrir Impeccable"
-              : "Comandos opcionales (/polish, /audit, /bolder, /distill…) bajo demanda"
+              ? "Sal de la vista extendida para abrir la ayuda"
+              : "Guía de uso y comandos de Impeccable"
           }
           placement="right"
         >
@@ -319,7 +319,8 @@ export function LeftShellRail() {
             whileTap={isExtendedView ? undefined : { scale: 0.88 }}
             transition={M3_SPRING_FAST}
             type="button"
-            aria-label="Ayudas de Impeccable" aria-expanded={helpOpen}
+            id="rq-help-toggle" aria-label="Ayuda de Riquex Canvas" aria-expanded={helpOpen}
+            aria-controls={helpOpen ? "rq-help" : undefined}
             disabled={isExtendedView}
             onClick={() => {
               if (!isExtendedView) setHelpOpen(!helpOpen);

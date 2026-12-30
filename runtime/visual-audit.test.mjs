@@ -9,6 +9,35 @@ import {applyChanges} from './review.mjs'
 
 const outDir=await mkdtemp(join(tmpdir(),'riquex-visual-'))
 test.after(closeCaptureBrowser)
+
+test('Detecta un número ilegible al recortar la ilustración en móvil y comprueba el nuevo encuadre',async()=>{
+ const art='<svg viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="200" height="300" fill="#132132"/><rect width="200" height="65" fill="#fed588"/></svg>'
+ const card='<button>'+art+'<span class="index">01</span></button>'
+ const css='button{position:relative;width:200px;height:300px;padding:0;border:0;background:white;color:#132132}'+
+   'svg{position:absolute;inset:0;width:100%;height:100%}span{position:absolute;top:12px;left:18px;font:bold 16px sans-serif}'+
+   '@media(max-width:600px){button{height:150px}}'
+ const options={multiDevice:true,automatic:{budget:2,width:1024,compact:true}}
+ const first=await inspect('<style>'+css+'</style>'+card,options)
+ const issues=first.findings.filter(f=>f.code==='contrast.image')
+ assert.equal(issues.length,1)
+ assert.equal(issues[0].viewport,'Mobile 390×820')
+ assert.match(issues[0].message,/01/)
+ assert.equal(issues[0].suggestedColor,undefined)
+ assert.equal(first.screenshots.length,2)
+ const fixed=await inspect('<style>'+css+'</style>'+card.replace('xMidYMid','xMidYMin'),options)
+ assert.deepEqual(fixed.testedViewports,first.testedViewports)
+ assert.equal(fixed.findings.some(f=>f.category==='contrast'),false)
+})
+
+test('El fondo real de un rótulo puede ser legible aunque el contenedor tenga el mismo color que el texto',async()=>{
+ const html='<style>article{position:relative;background:#fff;color:#fff;width:250px;height:150px}'+
+   'svg{position:absolute;inset:0}span{position:absolute;left:15px;top:15px}</style>'+
+   '<article><svg width="250" height="150"><rect width="250" height="150" fill="#102331"/></svg><span>Costa norte</span></article>'
+ const report=await inspect(html)
+ assert.equal(report.findings.some(f=>f.category==='contrast'),false)
+ assert.equal(report.screenshots.length,0)
+})
+
 function inspect(body,options={}){
  const html='<!doctype html><meta charset="utf-8"><style>body{margin:0;color:black;background:white}</style>'+body
  return inspectLocalPreview({outDir,filePrefix:'audit',url:'data:text/html;charset=utf-8,'+encodeURIComponent(html),

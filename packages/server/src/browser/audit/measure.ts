@@ -1,10 +1,12 @@
 import { contrastProbe } from "./contrast.js";
 import { geometryProbe } from "./geometry.js";
-import type { Page } from "playwright-core";
+import type { CDPSession, Page } from "playwright-core";
+import { overlayFindings } from "./overlay.js";
+import type { Unverified } from "./settle.js";
 import type { VisualReviewFinding } from "@riquex/shared";
 import { auditLayout } from "./layout.js";
 
-export async function createViewportAudit(page: Page, count: number) {
+export async function createViewportAudit(page: Page, cdp: CDPSession, count: number, pending: Unverified[]) {
   // Keep the probes in this page until its context closes. All rules read
   // the same layout synchronously, without replaying focus or hover.
   const [contrast, geometry] = await Promise.all([
@@ -18,12 +20,21 @@ export async function createViewportAudit(page: Page, count: number) {
     vpW: number,
     _vpH: number,
     checkFold: boolean,
-    compareSections = count > 1
+    phase: "layout" | "focus" = "layout"
   ) => {
     const domAudit = await page.evaluate(auditLayout,
-      { contrast, geometry, isUltrawide: vpW >= 2560, checkFold, compareSections }
+      { contrast, geometry, isUltrawide: vpW >= 2560, checkFold, compareSections: count > 1 && phase === "layout" }
     );
 
+    // The extra focus pass has the same layout and no independent capture.
+    if (domAudit.overlays.length && phase === "layout") {
+      try {
+        domAudit.findings.push(...await overlayFindings(page, cdp, domAudit.overlays));
+      } catch {
+        pending.push({ code: "contrast.unverified", category: "contrast", severity: "warn", status: "unverified",
+          viewport: vpLabel, message: "No se pudo comprobar el contraste del texto sobre las imágenes." });
+      }
+    }
     for (const section of domAudit.sections) {
       const record = sectionsBySize.get(section.selector) ?? { visible: 0, absent: [] as string[], canReveal: true };
       record.canReveal &&= section.canReveal;

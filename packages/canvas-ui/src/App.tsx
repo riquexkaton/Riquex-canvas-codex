@@ -86,7 +86,6 @@ export default function App() {
 
   const arrangeFrames = async () => {
     learnedTip("arrange");
-    if (nodes.length < 2) return;
     const columns = Math.ceil(Math.sqrt(nodes.length));
     const left = Math.min(...nodes.map(n => n.position.x));
     let y = Math.min(...nodes.map(n => n.position.y));
@@ -232,7 +231,7 @@ export default function App() {
         <ReferencesDrawer />
         <InteractivePlayerModal />
 
-        <ContextMenu onArrange={arrangeFrames} onNewPrototypeAt={(pos) => openNewModal(pos)} />
+        <ContextMenu onArrange={nodes.length >= 2 ? arrangeFrames : undefined} onNewPrototypeAt={(pos) => openNewModal(pos)} />
         <DialogModal />
         <CommentPopover />
         <CommentThreadPopover />

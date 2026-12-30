@@ -235,7 +235,7 @@ export function NekoAvatar({ mood, speaking, preview, avatar }: {
       <g fill="#25252a" stroke="none">
         <path fill="#1c1c21" d="M6 80Q6 57 30 51H58Q76 54 72 80Z"/>
         <g className="neko-head">
-          <path fill="#1e1e23" d="M15 30Q18 14 41 11Q58 8 69 19L74 23L70 22Q72 29 76 30L73 31Q77 34 76 38L73 35Q74 42 77 41Q76 44 72 44L72 49L70 47Q70 50 67 51L69 55L55 57L21 58L19 52L15 54L16 51L12 52Q16 50 13 45L12 48Q8 43 12 38L7 40Z"/>
+          <path className="neko-hair-shadow" d="M15 30Q18 14 41 11Q58 8 69 19L74 23L70 22Q72 29 76 30L73 31Q77 34 76 38L73 35Q74 42 77 41Q76 44 72 44L72 49L70 47Q70 50 67 51L69 55L55 57L21 58L19 52L15 54L16 51L12 52Q16 50 13 45L12 48Q8 43 12 38L7 40Z"/>
           <g className="neko-ear">
             <path d="M14 29Q7 15 9 11Q18 10 32 15Z"/>
             <path fill="#edbcb9" d="M15 26L10.5 13.5L24 20Z"/>
@@ -249,8 +249,8 @@ export function NekoAvatar({ mood, speaking, preview, avatar }: {
           <path fill="#fbe5df" d="M20 39Q24 26 39 28L58 45L57 51Q61 47 63 52Q64 56 58 56L48 64L26 61Q20 58 20 39Z"/>
           <g className="neko-eyes">
             <path fill="#fffafa" d="M21 45H31V51Q23 53 21 45M40 46H50L48 52Q42 54 40 46"/>
-            <path fill="var(--cs-primary)" d="M24 45H31V49Q31 52 28 52T24 45M42 46H49V49Q49 53 45 53T42 46"/>
-            <path fill="#303045" d="M24 45H31V50Q28 47 25 50ZM42 46H49L48 51Q45 48 42 51Z"/>
+            <path className="neko-iris" d="M24 45H31V49Q31 52 28 52T24 45M42 46H49V49Q49 53 45 53T42 46"/>
+            <path className="neko-pupil" d="M24 45H31V50Q28 47 25 50ZM42 46H49L48 51Q45 48 42 51Z"/>
             <path fill="#17161c" d="M20 45H32V47L20 46.5ZM39 45.5L51 46V48L39 47Z"/>
             <circle fill="white" cx="29" cy="51" r=".8"/>
             <circle fill="white" cx="46" cy="52" r=".8"/>
@@ -261,8 +261,8 @@ export function NekoAvatar({ mood, speaking, preview, avatar }: {
           <ellipse fill="#efaead" cx="24" cy="53" rx="2.2" ry=".9"/>
           <ellipse fill="#efaead" cx="50" cy="54" rx="2.2" ry=".9"/>
           <path fill="#855e60" d="M32 56l2 .3v.6l-2-.3Z"/>
-          <path d="M40 13Q34 6 26 10Q34 3 40 10Q45 7 51 12L46 14Q58 16 64 32L63 26Q69 31 70 42L66 39Q67 49 61 48L62 45Q60 51 54 54L55 49L48 53Q52 48 46 43L40 34Q39 43 42 47L39 46L41 49Q33 49 30 42L32 48Q26 42 26 35Q19 44 24 51Q16 50 15 41L14 44L12 37L7 40Q13 34 14 28L8 34Q11 22 22 18Q31 9 40 13Z"/>
-          <path fill="#333338" d="M19 25Q20 22 24 21L23 24L21 23ZM49 23L52 24L54 22L57 27L54 26L50 27Z"/>
+          <path className="neko-hair" d="M40 13Q34 6 26 10Q34 3 40 10Q45 7 51 12L46 14Q58 16 64 32L63 26Q69 31 70 42L66 39Q67 49 61 48L62 45Q60 51 54 54L55 49L48 53Q52 48 46 43L40 34Q39 43 42 47L39 46L41 49Q33 49 30 42L32 48Q26 42 26 35Q19 44 24 51Q16 50 15 41L14 44L12 37L7 40Q13 34 14 28L8 34Q11 22 22 18Q31 9 40 13Z"/>
+          <path className="neko-hair-shine" d="M19 25Q20 22 24 21L23 24L21 23ZM49 23L52 24L54 22L57 27L54 26L50 27Z"/>
         </g>
         <path fill="#28282d" d="M3 80Q2 69 18 61L23 58L38 60Q53 50 69 56Q73 57 71 61Q78 69 72 76L70 80Z"/>
         <path fill="#1c1c22" d="M12 80Q15 57 29 58L42 60Q58 57 70 63Q56 60 49 62Q66 64 73 76L74 80Z"/>

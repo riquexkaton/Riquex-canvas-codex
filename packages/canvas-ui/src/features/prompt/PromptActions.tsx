@@ -237,12 +237,18 @@ export function PromptActions({ prompt }: { prompt: Prompt }) {
               </Tooltip>
             </>
           )}
+          {prompt.directMode && (
+            <span id="rq-direct-status" className="shrink-0 px-1 text-[11px] font-medium text-[var(--cs-primary)]">
+              Directo<span className="sr-only">, entrega sin revisión automática</span>
+            </span>
+          )}
         </div>
 
         <motion.button
           whileTap={{ scale: 0.9 }}
           type="submit"
           aria-label="Enviar a Codex"
+          aria-describedby={prompt.directMode ? "rq-direct-status" : undefined}
           disabled={(!text.trim() && attachments.length === 0) || sending}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--cs-primary)] text-[var(--cs-on-primary)] transition hover:brightness-105 disabled:opacity-35"
         >
